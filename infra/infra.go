@@ -78,14 +78,6 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 
 	httpApi := awsapigatewayv2.NewHttpApi(stack, jsii.String("JobsApi"), &awsapigatewayv2.HttpApiProps{
 		ApiName: jsii.String("pyeonhee-jobs"),
-		CorsPreflight: &awsapigatewayv2.CorsPreflightOptions{
-			AllowOrigins: jsii.Strings("*"),
-			AllowHeaders: jsii.Strings("Content-Type"),
-			AllowMethods: &[]awsapigatewayv2.CorsHttpMethod{
-				awsapigatewayv2.CorsHttpMethod_GET,
-				awsapigatewayv2.CorsHttpMethod_POST,
-			},
-		},
 	})
 
 	integration := awsapigatewayv2integrations.NewHttpLambdaIntegration(
