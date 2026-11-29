@@ -152,6 +152,26 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 		Integration: integration,
 	})
 
+	if cfnStage, ok := httpApi.DefaultStage().Node().DefaultChild().(awsapigatewayv2.CfnStage); ok {
+		cfnStage.SetDefaultRouteSettings(&awsapigatewayv2.CfnStage_RouteSettingsProperty{
+			ThrottlingRateLimit:  jsii.Number(20),
+			ThrottlingBurstLimit: jsii.Number(40),
+		})
+		writeThrottle := map[string]interface{}{
+			"ThrottlingRateLimit":  5,
+			"ThrottlingBurstLimit": 10,
+		}
+		cfnStage.SetRouteSettings(map[string]interface{}{
+			"POST /api/jobs":              writeThrottle,
+			"POST /api/market":            writeThrottle,
+			"POST /api/services":          writeThrottle,
+			"POST /api/payments/checkout": writeThrottle,
+			"POST /api/payments/confirm":  writeThrottle,
+			"POST /api/contact":           writeThrottle,
+			"POST /api/report":            writeThrottle,
+		})
+	}
+
 	siteBucket := awss3.NewBucket(stack, jsii.String("SiteBucket"), &awss3.BucketProps{
 		BlockPublicAccess: awss3.BlockPublicAccess_BLOCK_ALL(),
 		Encryption:        awss3.BucketEncryption_S3_MANAGED,
