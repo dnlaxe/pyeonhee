@@ -10,12 +10,14 @@ func (a *App) NewRouter() *chi.Mux {
 	r := chi.NewRouter()
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
-	r.Use(cors.Handler(cors.Options{
-		AllowedOrigins: a.CORSOrigins,
-		AllowedMethods: []string{"GET", "POST", "OPTIONS"},
-		AllowedHeaders: []string{"Accept", "Content-Type"},
-		MaxAge:         300,
-	}))
+	if len(a.CORSOrigins) > 0 {
+		r.Use(cors.Handler(cors.Options{
+			AllowedOrigins: a.CORSOrigins,
+			AllowedMethods: []string{"GET", "POST", "OPTIONS"},
+			AllowedHeaders: []string{"Accept", "Content-Type"},
+			MaxAge:         300,
+		}))
+	}
 
 	r.Route("/api", func(r chi.Router) {
 		r.Get("/listings", a.listListings)
