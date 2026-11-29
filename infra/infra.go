@@ -48,9 +48,11 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 	})
 
 	fn := awscdklambdagoalpha.NewGoFunction(stack, jsii.String("JobsFunction"), &awscdklambdagoalpha.GoFunctionProps{
-		Entry:        jsii.String("../backend/cmd/lambda"),
-		Runtime:      awslambda.Runtime_PROVIDED_AL2023(),
-		Architecture: awslambda.Architecture_ARM_64(),
+		Entry:                        jsii.String("../backend/cmd/lambda"),
+		Runtime:                      awslambda.Runtime_PROVIDED_AL2023(),
+		Architecture:                 awslambda.Architecture_ARM_64(),
+		Timeout:                      awscdk.Duration_Seconds(jsii.Number(15)),
+		ReservedConcurrentExecutions: jsii.Number(10),
 		Environment: &map[string]*string{
 			"TABLE_NAME":              table.TableName(),
 			"MOCK_BOT_CHECK_PASSWORD": jsii.String(os.Getenv("MOCK_BOT_CHECK_PASSWORD")),
