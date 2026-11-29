@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"strings"
 
 	"github.com/aws/aws-cdk-go/awscdk/v2"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsapigatewayv2"
@@ -182,6 +183,8 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 		AutoDeleteObjects: jsii.Bool(true),
 	})
 
+	uploadCorsOrigins := parseOrigins(os.Getenv("UPLOAD_CORS_ORIGINS"))
+
 	uploadsBucket := awss3.NewBucket(stack, jsii.String("UploadsBucket"), &awss3.BucketProps{
 		BlockPublicAccess: awss3.BlockPublicAccess_BLOCK_ALL(),
 		Encryption:        awss3.BucketEncryption_S3_MANAGED,
@@ -198,7 +201,7 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 		Cors: &[]*awss3.CorsRule{
 			{
 				AllowedMethods: &[]awss3.HttpMethods{awss3.HttpMethods_PUT},
-				AllowedOrigins: jsii.Strings("*"),
+				AllowedOrigins: &uploadCorsOrigins,
 				AllowedHeaders: jsii.Strings("Content-Type"),
 				MaxAge:         jsii.Number(3000),
 			},
@@ -365,4 +368,18 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func parseOrigins(raw string) []*string {
+	var origins []*string
+	for _, part := range strings.Split(raw, ",") {
+		o := strings.TrimRight(strings.TrimSpace(part), "/")
+		if o != "" {
+			origins = append(origins, jsii.String(o))
+		}
+	}
+	if len(origins) == 0 {
+		panic("UPLOAD_CORS_ORIGINS must be set (e.g. https://yourdomain.com)")
+	}
+	return origins
 }
