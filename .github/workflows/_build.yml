@@ -90,4 +90,6 @@ jobs:
           path: frontend/dist
 
       - name: Synth
+        env:
+          UPLOAD_CORS_ORIGINS: https://example.com
         run: cdk synth
