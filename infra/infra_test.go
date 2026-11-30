@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/aws/aws-cdk-go/awscdk/v2"
@@ -141,6 +142,83 @@ func TestBudgetCustomLimit(t *testing.T) {
 				"Amount": 15,
 				"Unit":   "USD",
 			},
+		},
+	})
+}
+
+func TestCustomDomainAndRedirect(t *testing.T) {
+	certArn := "arn:aws:acm:us-east-1:123456789012:certificate/test-cert"
+	t.Setenv("SITE_DOMAIN", "example.com")
+	t.Setenv("SITE_CERTIFICATE_ARN", certArn)
+
+	template := synthTestTemplate(t)
+
+	template.HasResourceProperties(jsii.String("AWS::CloudFront::Distribution"), map[string]interface{}{
+		"DistributionConfig": map[string]interface{}{
+			"Aliases": []interface{}{"example.com", "www.example.com"},
+			"ViewerCertificate": map[string]interface{}{
+				"AcmCertificateArn": certArn,
+			},
+		},
+	})
+
+	template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]interface{}{
+		"Environment": map[string]interface{}{
+			"Variables": map[string]interface{}{
+				"MEDIA_BASE_URL": "https://example.com",
+			},
+		},
+	})
+
+	template.HasOutput(jsii.String("SiteUrl"), map[string]interface{}{
+		"Value": "https://example.com",
+	})
+
+	fns := template.FindResources(jsii.String("AWS::CloudFront::Function"), nil)
+	if len(*fns) != 1 {
+		t.Fatalf("expected 1 CloudFront Function, got %d", len(*fns))
+	}
+	for _, raw := range *fns {
+		props := (*raw)["Properties"].(map[string]interface{})
+		code := props["FunctionCode"].(string)
+		if !strings.Contains(code, `var canonical = "example.com";`) || !strings.Contains(code, "statusCode: 301") {
+			t.Fatalf("expected canonical redirect in FunctionCode, got:\n%s", code)
+		}
+	}
+}
+
+func TestSesDomainIdentityPolicy(t *testing.T) {
+	t.Setenv("SES_FROM_EMAIL", "noreply@example.com")
+
+	template := synthTestTemplate(t)
+
+	template.HasResourceProperties(jsii.String("AWS::IAM::Policy"), map[string]interface{}{
+		"PolicyDocument": map[string]interface{}{
+			"Statement": assertions.Match_ArrayWith(&[]interface{}{
+				assertions.Match_ObjectLike(&map[string]interface{}{
+					"Effect": "Allow",
+					"Action": []interface{}{"ses:SendEmail", "ses:SendRawEmail"},
+					"Resource": []interface{}{
+						map[string]interface{}{
+							"Fn::Join": []interface{}{
+								"",
+								assertions.Match_ArrayWith(&[]interface{}{":identity/noreply@example.com"}),
+							},
+						},
+						map[string]interface{}{
+							"Fn::Join": []interface{}{
+								"",
+								assertions.Match_ArrayWith(&[]interface{}{":identity/example.com"}),
+							},
+						},
+					},
+					"Condition": map[string]interface{}{
+						"StringEquals": map[string]interface{}{
+							"ses:FromAddress": "noreply@example.com",
+						},
+					},
+				}),
+			}),
 		},
 	})
 }

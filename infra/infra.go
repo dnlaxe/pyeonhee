@@ -9,6 +9,7 @@ import (
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsapigatewayv2"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsapigatewayv2integrations"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsbudgets"
+	"github.com/aws/aws-cdk-go/awscdk/v2/awscertificatemanager"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awscloudwatch"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awscloudwatchactions"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsdynamodb"
@@ -81,17 +82,33 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 
 	table.GrantReadWriteData(fn)
 
-	sesFrom := os.Getenv("SES_FROM_EMAIL")
+	sesFrom := strings.TrimSpace(os.Getenv("SES_FROM_EMAIL"))
 	if sesFrom != "" {
-		fn.AddToRolePolicy(awsiam.NewPolicyStatement(&awsiam.PolicyStatementProps{
-			Effect:  awsiam.Effect_ALLOW,
-			Actions: jsii.Strings("ses:SendEmail", "ses:SendRawEmail"),
-			Resources: jsii.Strings(*stack.FormatArn(&awscdk.ArnComponents{
+		sesResources := []*string{
+			stack.FormatArn(&awscdk.ArnComponents{
 				Service:      jsii.String("ses"),
 				Resource:     jsii.String("identity"),
 				ResourceName: jsii.String(sesFrom),
 				ArnFormat:    awscdk.ArnFormat_SLASH_RESOURCE_NAME,
-			})),
+			}),
+		}
+		if _, domain, ok := strings.Cut(sesFrom, "@"); ok && domain != "" {
+			sesResources = append(sesResources, stack.FormatArn(&awscdk.ArnComponents{
+				Service:      jsii.String("ses"),
+				Resource:     jsii.String("identity"),
+				ResourceName: jsii.String(domain),
+				ArnFormat:    awscdk.ArnFormat_SLASH_RESOURCE_NAME,
+			}))
+		}
+		fn.AddToRolePolicy(awsiam.NewPolicyStatement(&awsiam.PolicyStatementProps{
+			Effect:    awsiam.Effect_ALLOW,
+			Actions:   jsii.Strings("ses:SendEmail", "ses:SendRawEmail"),
+			Resources: &sesResources,
+			Conditions: &map[string]interface{}{
+				"StringEquals": map[string]interface{}{
+					"ses:FromAddress": sesFrom,
+				},
+			},
 		}))
 	}
 
@@ -230,21 +247,18 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 	uploadsBucket.GrantRead(fn, jsii.String("media/*"))
 	fn.AddEnvironment(jsii.String("UPLOADS_BUCKET"), uploadsBucket.BucketName(), nil)
 
+	siteDomain := strings.TrimSpace(os.Getenv("SITE_DOMAIN"))
+	siteCertArn := strings.TrimSpace(os.Getenv("SITE_CERTIFICATE_ARN"))
+	if (siteDomain == "") != (siteCertArn == "") {
+		panic("SITE_DOMAIN and SITE_CERTIFICATE_ARN must both be set or both be empty")
+	}
+
 	spaRewriteFn := awscloudfront.NewFunction(stack, jsii.String("SpaRewriteFunction"), &awscloudfront.FunctionProps{
 		Runtime: awscloudfront.FunctionRuntime_JS_2_0(),
-		Code: awscloudfront.FunctionCode_FromInline(jsii.String(`
-function handler(event) {
-  var request = event.request;
-  var uri = request.uri;
-  if (uri.endsWith('/') || !uri.includes('.')) {
-    request.uri = '/index.html';
-  }
-  return request;
-}
-`)),
+		Code:    awscloudfront.FunctionCode_FromInline(jsii.String(spaRewriteCode(siteDomain))),
 	})
 
-	distribution := awscloudfront.NewDistribution(stack, jsii.String("SiteDistribution"), &awscloudfront.DistributionProps{
+	distProps := &awscloudfront.DistributionProps{
 		DefaultRootObject: jsii.String("index.html"),
 		DefaultBehavior: &awscloudfront.BehaviorOptions{
 			Origin: awscloudfrontorigins.S3BucketOrigin_WithOriginAccessControl(
@@ -259,7 +273,17 @@ function handler(event) {
 				},
 			},
 		},
-	})
+	}
+	if siteDomain != "" {
+		distProps.DomainNames = jsii.Strings(siteDomain, "www."+siteDomain)
+		distProps.Certificate = awscertificatemanager.Certificate_FromCertificateArn(
+			stack,
+			jsii.String("SiteCertificate"),
+			jsii.String(siteCertArn),
+		)
+	}
+
+	distribution := awscloudfront.NewDistribution(stack, jsii.String("SiteDistribution"), distProps)
 
 	uploadsOrigin := awscloudfrontorigins.S3BucketOrigin_WithOriginAccessControl(
 		uploadsBucket,
@@ -293,9 +317,14 @@ function handler(event) {
 		},
 	)
 
+	siteURL := "https://" + *distribution.DistributionDomainName()
+	if siteDomain != "" {
+		siteURL = "https://" + siteDomain
+	}
+
 	fn.AddEnvironment(
 		jsii.String("MEDIA_BASE_URL"),
-		jsii.String("https://"+*distribution.DistributionDomainName()),
+		jsii.String(siteURL),
 		nil,
 	)
 
@@ -455,7 +484,7 @@ function handler(event) {
 		Value: httpApi.ApiEndpoint(),
 	})
 	awscdk.NewCfnOutput(stack, jsii.String("SiteUrl"), &awscdk.CfnOutputProps{
-		Value: jsii.String("https://" + *distribution.DistributionDomainName()),
+		Value: jsii.String(siteURL),
 	})
 
 	awscdk.NewCfnOutput(stack, jsii.String("UploadsBucketName"), &awscdk.CfnOutputProps{
@@ -549,4 +578,44 @@ func parseBudgetUSD(raw string, fallback float64) float64 {
 		panic("MONTHLY_BUDGET_USD must be a positive number (e.g. 5)")
 	}
 	return v
+}
+
+func spaRewriteCode(canonicalHost string) string {
+	redirectBlock := ""
+	if canonicalHost != "" {
+		redirectBlock = `
+  var canonical = ` + strconv.Quote(canonicalHost) + `;
+  var host = request.headers.host && request.headers.host.value;
+  if (host && host !== canonical) {
+    var qs = request.querystring;
+    var parts = [];
+    for (var k in qs) {
+      if (qs[k].multiValue) {
+        for (var i = 0; i < qs[k].multiValue.length; i++) {
+          parts.push(qs[k].multiValue[i].value ? k + '=' + qs[k].multiValue[i].value : k);
+        }
+      } else {
+        parts.push(qs[k].value ? k + '=' + qs[k].value : k);
+      }
+    }
+    var query = parts.length ? '?' + parts.join('&') : '';
+    return {
+      statusCode: 301,
+      statusDescription: 'Moved Permanently',
+      headers: {
+        location: { value: 'https://' + canonical + uri + query }
+      }
+    };
+  }`
+	}
+	return `
+function handler(event) {
+  var request = event.request;
+  var uri = request.uri;` + redirectBlock + `
+  if (uri.endsWith('/') || !uri.includes('.')) {
+    request.uri = '/index.html';
+  }
+  return request;
+}
+`
 }
