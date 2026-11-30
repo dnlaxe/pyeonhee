@@ -82,17 +82,33 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 
 	table.GrantReadWriteData(fn)
 
-	sesFrom := os.Getenv("SES_FROM_EMAIL")
+	sesFrom := strings.TrimSpace(os.Getenv("SES_FROM_EMAIL"))
 	if sesFrom != "" {
-		fn.AddToRolePolicy(awsiam.NewPolicyStatement(&awsiam.PolicyStatementProps{
-			Effect:  awsiam.Effect_ALLOW,
-			Actions: jsii.Strings("ses:SendEmail", "ses:SendRawEmail"),
-			Resources: jsii.Strings(*stack.FormatArn(&awscdk.ArnComponents{
+		sesResources := []*string{
+			stack.FormatArn(&awscdk.ArnComponents{
 				Service:      jsii.String("ses"),
 				Resource:     jsii.String("identity"),
 				ResourceName: jsii.String(sesFrom),
 				ArnFormat:    awscdk.ArnFormat_SLASH_RESOURCE_NAME,
-			})),
+			}),
+		}
+		if _, domain, ok := strings.Cut(sesFrom, "@"); ok && domain != "" {
+			sesResources = append(sesResources, stack.FormatArn(&awscdk.ArnComponents{
+				Service:      jsii.String("ses"),
+				Resource:     jsii.String("identity"),
+				ResourceName: jsii.String(domain),
+				ArnFormat:    awscdk.ArnFormat_SLASH_RESOURCE_NAME,
+			}))
+		}
+		fn.AddToRolePolicy(awsiam.NewPolicyStatement(&awsiam.PolicyStatementProps{
+			Effect:    awsiam.Effect_ALLOW,
+			Actions:   jsii.Strings("ses:SendEmail", "ses:SendRawEmail"),
+			Resources: &sesResources,
+			Conditions: &map[string]interface{}{
+				"StringEquals": map[string]interface{}{
+					"ses:FromAddress": sesFrom,
+				},
+			},
 		}))
 	}
 
