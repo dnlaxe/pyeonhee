@@ -16,3 +16,6 @@ cdk.out/
 .DS_Store
 .idea/
 .vscode/
+
+# Local dev notes
+/dev/
