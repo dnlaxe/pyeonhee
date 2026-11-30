@@ -9,6 +9,7 @@ import (
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsapigatewayv2"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsapigatewayv2integrations"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsbudgets"
+	"github.com/aws/aws-cdk-go/awscdk/v2/awscertificatemanager"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awscloudwatch"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awscloudwatchactions"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsdynamodb"
@@ -244,7 +245,13 @@ function handler(event) {
 `)),
 	})
 
-	distribution := awscloudfront.NewDistribution(stack, jsii.String("SiteDistribution"), &awscloudfront.DistributionProps{
+	siteDomain := strings.TrimSpace(os.Getenv("SITE_DOMAIN"))
+	siteCertArn := strings.TrimSpace(os.Getenv("SITE_CERTIFICATE_ARN"))
+	if (siteDomain == "") != (siteCertArn == "") {
+		panic("SITE_DOMAIN and SITE_CERTIFICATE_ARN must both be set or both be empty")
+	}
+
+	distProps := &awscloudfront.DistributionProps{
 		DefaultRootObject: jsii.String("index.html"),
 		DefaultBehavior: &awscloudfront.BehaviorOptions{
 			Origin: awscloudfrontorigins.S3BucketOrigin_WithOriginAccessControl(
@@ -259,7 +266,17 @@ function handler(event) {
 				},
 			},
 		},
-	})
+	}
+	if siteDomain != "" {
+		distProps.DomainNames = jsii.Strings(siteDomain, "www."+siteDomain)
+		distProps.Certificate = awscertificatemanager.Certificate_FromCertificateArn(
+			stack,
+			jsii.String("SiteCertificate"),
+			jsii.String(siteCertArn),
+		)
+	}
+
+	distribution := awscloudfront.NewDistribution(stack, jsii.String("SiteDistribution"), distProps)
 
 	uploadsOrigin := awscloudfrontorigins.S3BucketOrigin_WithOriginAccessControl(
 		uploadsBucket,
@@ -293,9 +310,14 @@ function handler(event) {
 		},
 	)
 
+	siteURL := "https://" + *distribution.DistributionDomainName()
+	if siteDomain != "" {
+		siteURL = "https://" + siteDomain
+	}
+
 	fn.AddEnvironment(
 		jsii.String("MEDIA_BASE_URL"),
-		jsii.String("https://"+*distribution.DistributionDomainName()),
+		jsii.String(siteURL),
 		nil,
 	)
 
@@ -455,7 +477,7 @@ function handler(event) {
 		Value: httpApi.ApiEndpoint(),
 	})
 	awscdk.NewCfnOutput(stack, jsii.String("SiteUrl"), &awscdk.CfnOutputProps{
-		Value: jsii.String("https://" + *distribution.DistributionDomainName()),
+		Value: jsii.String(siteURL),
 	})
 
 	awscdk.NewCfnOutput(stack, jsii.String("UploadsBucketName"), &awscdk.CfnOutputProps{
