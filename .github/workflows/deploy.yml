@@ -63,4 +63,5 @@ jobs:
           SES_FROM_EMAIL: ${{ secrets.SES_FROM_EMAIL }}
           UPLOAD_CORS_ORIGINS: ${{ secrets.UPLOAD_CORS_ORIGINS }}
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+          MONTHLY_BUDGET_USD: ${{ vars.MONTHLY_BUDGET_USD }}
         run: cdk deploy --require-approval never --ci
