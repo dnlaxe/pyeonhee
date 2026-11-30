@@ -21,6 +21,7 @@ type LatestPostsSectionProps = {
   query: string;
   onKindChange: (kind: FeedKindFilter) => void;
   onQueryChange: (query: string) => void;
+  onSuggestionSelect: (query: string) => void;
   onResetFilters: () => void;
 };
 
@@ -35,6 +36,7 @@ export function LatestPostsSection({
   query,
   onKindChange,
   onQueryChange,
+  onSuggestionSelect,
   onResetFilters,
 }: LatestPostsSectionProps) {
   const deferredQuery = useDeferredValue(query);
@@ -114,6 +116,7 @@ export function LatestPostsSection({
         query={query}
         onKindChange={onKindChange}
         onQueryChange={onQueryChange}
+        onSuggestionSelect={onSuggestionSelect}
       />
 
       <div className="surface-bg w-full pt-2 pb-20 max-md:pb-14">
@@ -128,34 +131,30 @@ export function LatestPostsSection({
             </div>
           )}
 
-          {!isPending &&
-            !error &&
-            hasActiveFilters && (
-              <p className="sr-only" role="status" aria-live="polite">
-                {filteredPosts.length === 1
-                  ? "1 matching post"
-                  : `${filteredPosts.length} matching posts`}
-              </p>
-            )}
+          {!isPending && !error && hasActiveFilters && (
+            <p className="sr-only" role="status" aria-live="polite">
+              {filteredPosts.length === 1
+                ? "1 matching post"
+                : `${filteredPosts.length} matching posts`}
+            </p>
+          )}
 
-          {!isPending &&
-            filteredPosts.length === 0 &&
-            !error && (
-              <div className="mt-9 text-center">
-                <p className="text-meta m-0">
-                  {hasActiveFilters ? "No matching posts." : "No posts yet."}
-                </p>
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    className={styles.resetBtn}
-                    onClick={onResetFilters}
-                  >
-                    Clear filters
-                  </button>
-                )}
-              </div>
-            )}
+          {!isPending && filteredPosts.length === 0 && !error && (
+            <div className="mt-9 text-center">
+              <p className="text-meta m-0">
+                {hasActiveFilters ? "No matching posts." : "No posts yet."}
+              </p>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  className={styles.resetBtn}
+                  onClick={onResetFilters}
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
+          )}
 
           {!isPending && filteredPosts.length > 0 && (
             <>

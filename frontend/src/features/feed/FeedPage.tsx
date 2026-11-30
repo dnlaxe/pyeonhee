@@ -21,9 +21,14 @@ export function FeedPage() {
   }
 
   function handleQueryChange(nextQuery: string) {
-    setSearchParams(
-      (prev) => buildFeedSearchParams(prev, { q: nextQuery }),
-      { replace: true },
+    setSearchParams((prev) => buildFeedSearchParams(prev, { q: nextQuery }), {
+      replace: true,
+    });
+  }
+
+  function handleSuggestionSelect(nextQuery: string) {
+    setSearchParams((prev) =>
+      buildFeedSearchParams(prev, { kind: "", q: nextQuery }),
     );
   }
 
@@ -47,6 +52,7 @@ export function FeedPage() {
         query={query}
         onKindChange={handleKindChange}
         onQueryChange={handleQueryChange}
+        onSuggestionSelect={handleSuggestionSelect}
         onResetFilters={handleResetFilters}
       />
     </main>
