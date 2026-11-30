@@ -10,8 +10,8 @@ import (
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsdynamodb"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsiam"
 
-	// "github.com/aws/aws-cdk-go/awscdk/v2/awssqs"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awslambda"
+	"github.com/aws/aws-cdk-go/awscdk/v2/awslogs"
 	"github.com/aws/aws-cdk-go/awscdklambdagoalpha/v2"
 	"github.com/aws/constructs-go/constructs/v10"
 	"github.com/aws/jsii-runtime-go"
@@ -48,11 +48,17 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 		RemovalPolicy:       awscdk.RemovalPolicy_DESTROY,
 	})
 
+	fnLogGroup := awslogs.NewLogGroup(stack, jsii.String("JobsFunctionLogGroup"), &awslogs.LogGroupProps{
+		Retention:     awslogs.RetentionDays_ONE_MONTH,
+		RemovalPolicy: awscdk.RemovalPolicy_DESTROY,
+	})
+
 	fn := awscdklambdagoalpha.NewGoFunction(stack, jsii.String("JobsFunction"), &awscdklambdagoalpha.GoFunctionProps{
 		Entry:        jsii.String("../backend/cmd/lambda"),
 		Runtime:      awslambda.Runtime_PROVIDED_AL2023(),
 		Architecture: awslambda.Architecture_ARM_64(),
 		Timeout:      awscdk.Duration_Seconds(jsii.Number(15)),
+		LogGroup:     fnLogGroup,
 		Environment: &map[string]*string{
 			"TABLE_NAME":              table.TableName(),
 			"MOCK_BOT_CHECK_PASSWORD": jsii.String(os.Getenv("MOCK_BOT_CHECK_PASSWORD")),
@@ -282,6 +288,11 @@ function handler(event) {
 		nil,
 	)
 
+	deployLogGroup := awslogs.NewLogGroup(stack, jsii.String("DeployWebsiteLogGroup"), &awslogs.LogGroupProps{
+		Retention:     awslogs.RetentionDays_TWO_WEEKS,
+		RemovalPolicy: awscdk.RemovalPolicy_DESTROY,
+	})
+
 	awss3deployment.NewBucketDeployment(stack, jsii.String("DeployWebsite"), &awss3deployment.BucketDeploymentProps{
 		Sources: &[]awss3deployment.ISource{
 			awss3deployment.Source_Asset(jsii.String("../frontend/dist"), nil),
@@ -289,6 +300,7 @@ function handler(event) {
 		DestinationBucket: siteBucket,
 		Distribution:      distribution,
 		DistributionPaths: jsii.Strings("/*"),
+		LogGroup:          deployLogGroup,
 	})
 
 	awscdk.NewCfnOutput(stack, jsii.String("SiteBucketName"), &awscdk.CfnOutputProps{
