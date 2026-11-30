@@ -64,4 +64,6 @@ jobs:
           UPLOAD_CORS_ORIGINS: ${{ secrets.UPLOAD_CORS_ORIGINS }}
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
           MONTHLY_BUDGET_USD: ${{ vars.MONTHLY_BUDGET_USD }}
+          SITE_DOMAIN: ${{ secrets.SITE_DOMAIN }}
+          SITE_CERTIFICATE_ARN: ${{ secrets.SITE_CERTIFICATE_ARN }}
         run: cdk deploy --require-approval never --ci
