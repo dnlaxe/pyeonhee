@@ -288,6 +288,11 @@ function handler(event) {
 		nil,
 	)
 
+	deployLogGroup := awslogs.NewLogGroup(stack, jsii.String("DeployWebsiteLogGroup"), &awslogs.LogGroupProps{
+		Retention:     awslogs.RetentionDays_TWO_WEEKS,
+		RemovalPolicy: awscdk.RemovalPolicy_DESTROY,
+	})
+
 	awss3deployment.NewBucketDeployment(stack, jsii.String("DeployWebsite"), &awss3deployment.BucketDeploymentProps{
 		Sources: &[]awss3deployment.ISource{
 			awss3deployment.Source_Asset(jsii.String("../frontend/dist"), nil),
@@ -295,6 +300,7 @@ function handler(event) {
 		DestinationBucket: siteBucket,
 		Distribution:      distribution,
 		DistributionPaths: jsii.Strings("/*"),
+		LogGroup:          deployLogGroup,
 	})
 
 	awscdk.NewCfnOutput(stack, jsii.String("SiteBucketName"), &awscdk.CfnOutputProps{
