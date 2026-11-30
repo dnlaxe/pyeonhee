@@ -7,11 +7,15 @@ import (
 	"github.com/aws/aws-cdk-go/awscdk/v2"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsapigatewayv2"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsapigatewayv2integrations"
+	"github.com/aws/aws-cdk-go/awscdk/v2/awscloudwatch"
+	"github.com/aws/aws-cdk-go/awscdk/v2/awscloudwatchactions"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsdynamodb"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsiam"
 
 	"github.com/aws/aws-cdk-go/awscdk/v2/awslambda"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awslogs"
+	"github.com/aws/aws-cdk-go/awscdk/v2/awssns"
+	"github.com/aws/aws-cdk-go/awscdk/v2/awssnssubscriptions"
 	"github.com/aws/aws-cdk-go/awscdklambdagoalpha/v2"
 	"github.com/aws/constructs-go/constructs/v10"
 	"github.com/aws/jsii-runtime-go"
@@ -303,6 +307,64 @@ function handler(event) {
 		LogGroup:          deployLogGroup,
 	})
 
+	alertsTopic := awssns.NewTopic(stack, jsii.String("AlertsTopic"), &awssns.TopicProps{
+		DisplayName: jsii.String("Pyeonhee Alerts"),
+		EnforceSSL:  jsii.Bool(true),
+	})
+	if alertEmail := strings.TrimSpace(os.Getenv("ALERT_EMAIL")); alertEmail != "" {
+		alertsTopic.AddSubscription(awssnssubscriptions.NewEmailSubscription(jsii.String(alertEmail), nil))
+	}
+
+	alarmAction := awscloudwatchactions.NewSnsAction(alertsTopic)
+
+	alarms := []awscloudwatch.Alarm{
+		awscloudwatch.NewAlarm(stack, jsii.String("JobsFunctionErrorsAlarm"), &awscloudwatch.AlarmProps{
+			AlarmDescription:   jsii.String("JobsFunction recorded Lambda invocation errors"),
+			Metric:             fn.MetricErrors(&awscloudwatch.MetricOptions{Period: awscdk.Duration_Minutes(jsii.Number(5)), Statistic: awscloudwatch.Stats_SUM()}),
+			Threshold:          jsii.Number(1),
+			EvaluationPeriods:  jsii.Number(1),
+			ComparisonOperator: awscloudwatch.ComparisonOperator_GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+			TreatMissingData:   awscloudwatch.TreatMissingData_NOT_BREACHING,
+		}),
+		awscloudwatch.NewAlarm(stack, jsii.String("JobsApi5xxAlarm"), &awscloudwatch.AlarmProps{
+			AlarmDescription:   jsii.String("JobsApi returned HTTP 5xx server errors"),
+			Metric:             httpApi.MetricServerError(&awscloudwatch.MetricOptions{Period: awscdk.Duration_Minutes(jsii.Number(5)), Statistic: awscloudwatch.Stats_SUM()}),
+			Threshold:          jsii.Number(1),
+			EvaluationPeriods:  jsii.Number(1),
+			ComparisonOperator: awscloudwatch.ComparisonOperator_GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+			TreatMissingData:   awscloudwatch.TreatMissingData_NOT_BREACHING,
+		}),
+		awscloudwatch.NewAlarm(stack, jsii.String("SesBounceRateAlarm"), &awscloudwatch.AlarmProps{
+			AlarmDescription: jsii.String("AWS SES bounce rate reached 5% warning threshold"),
+			Metric: awscloudwatch.NewMetric(&awscloudwatch.MetricProps{
+				Namespace:  jsii.String("AWS/SES"),
+				MetricName: jsii.String("Reputation.BounceRate"),
+				Statistic:  awscloudwatch.Stats_AVERAGE(),
+				Period:     awscdk.Duration_Minutes(jsii.Number(5)),
+			}),
+			Threshold:          jsii.Number(0.05),
+			EvaluationPeriods:  jsii.Number(1),
+			ComparisonOperator: awscloudwatch.ComparisonOperator_GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+			TreatMissingData:   awscloudwatch.TreatMissingData_NOT_BREACHING,
+		}),
+		awscloudwatch.NewAlarm(stack, jsii.String("SesComplaintRateAlarm"), &awscloudwatch.AlarmProps{
+			AlarmDescription: jsii.String("AWS SES complaint rate reached 0.1% warning threshold"),
+			Metric: awscloudwatch.NewMetric(&awscloudwatch.MetricProps{
+				Namespace:  jsii.String("AWS/SES"),
+				MetricName: jsii.String("Reputation.ComplaintRate"),
+				Statistic:  awscloudwatch.Stats_AVERAGE(),
+				Period:     awscdk.Duration_Minutes(jsii.Number(5)),
+			}),
+			Threshold:          jsii.Number(0.001),
+			EvaluationPeriods:  jsii.Number(1),
+			ComparisonOperator: awscloudwatch.ComparisonOperator_GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+			TreatMissingData:   awscloudwatch.TreatMissingData_NOT_BREACHING,
+		}),
+	}
+	for _, alarm := range alarms {
+		alarm.AddAlarmAction(alarmAction)
+	}
+
 	awscdk.NewCfnOutput(stack, jsii.String("SiteBucketName"), &awscdk.CfnOutputProps{
 		Value: siteBucket.BucketName(),
 	})
@@ -319,6 +381,9 @@ function handler(event) {
 
 	awscdk.NewCfnOutput(stack, jsii.String("UploadsBucketName"), &awscdk.CfnOutputProps{
 		Value: uploadsBucket.BucketName(),
+	})
+	awscdk.NewCfnOutput(stack, jsii.String("AlertsTopicArn"), &awscdk.CfnOutputProps{
+		Value: alertsTopic.TopicArn(),
 	})
 
 	return stack
