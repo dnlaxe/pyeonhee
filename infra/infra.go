@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"strings"
 
 	"github.com/aws/aws-cdk-go/awscdk/v2"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsapigatewayv2"
@@ -51,6 +52,7 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 		Entry:        jsii.String("../backend/cmd/lambda"),
 		Runtime:      awslambda.Runtime_PROVIDED_AL2023(),
 		Architecture: awslambda.Architecture_ARM_64(),
+		Timeout:      awscdk.Duration_Seconds(jsii.Number(15)),
 		Environment: &map[string]*string{
 			"TABLE_NAME":              table.TableName(),
 			"MOCK_BOT_CHECK_PASSWORD": jsii.String(os.Getenv("MOCK_BOT_CHECK_PASSWORD")),
@@ -78,14 +80,6 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 
 	httpApi := awsapigatewayv2.NewHttpApi(stack, jsii.String("JobsApi"), &awsapigatewayv2.HttpApiProps{
 		ApiName: jsii.String("pyeonhee-jobs"),
-		CorsPreflight: &awsapigatewayv2.CorsPreflightOptions{
-			AllowOrigins: jsii.Strings("*"),
-			AllowHeaders: jsii.Strings("Content-Type"),
-			AllowMethods: &[]awsapigatewayv2.CorsHttpMethod{
-				awsapigatewayv2.CorsHttpMethod_GET,
-				awsapigatewayv2.CorsHttpMethod_POST,
-			},
-		},
 	})
 
 	integration := awsapigatewayv2integrations.NewHttpLambdaIntegration(
@@ -160,6 +154,26 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 		Integration: integration,
 	})
 
+	if cfnStage, ok := httpApi.DefaultStage().Node().DefaultChild().(awsapigatewayv2.CfnStage); ok {
+		cfnStage.SetDefaultRouteSettings(&awsapigatewayv2.CfnStage_RouteSettingsProperty{
+			ThrottlingRateLimit:  jsii.Number(20),
+			ThrottlingBurstLimit: jsii.Number(40),
+		})
+		writeThrottle := map[string]interface{}{
+			"ThrottlingRateLimit":  5,
+			"ThrottlingBurstLimit": 10,
+		}
+		cfnStage.SetRouteSettings(map[string]interface{}{
+			"POST /api/jobs":              writeThrottle,
+			"POST /api/market":            writeThrottle,
+			"POST /api/services":          writeThrottle,
+			"POST /api/payments/checkout": writeThrottle,
+			"POST /api/payments/confirm":  writeThrottle,
+			"POST /api/contact":           writeThrottle,
+			"POST /api/report":            writeThrottle,
+		})
+	}
+
 	siteBucket := awss3.NewBucket(stack, jsii.String("SiteBucket"), &awss3.BucketProps{
 		BlockPublicAccess: awss3.BlockPublicAccess_BLOCK_ALL(),
 		Encryption:        awss3.BucketEncryption_S3_MANAGED,
@@ -167,6 +181,8 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 		RemovalPolicy:     awscdk.RemovalPolicy_DESTROY,
 		AutoDeleteObjects: jsii.Bool(true),
 	})
+
+	uploadCorsOrigins := parseOrigins(os.Getenv("UPLOAD_CORS_ORIGINS"))
 
 	uploadsBucket := awss3.NewBucket(stack, jsii.String("UploadsBucket"), &awss3.BucketProps{
 		BlockPublicAccess: awss3.BlockPublicAccess_BLOCK_ALL(),
@@ -184,7 +200,7 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 		Cors: &[]*awss3.CorsRule{
 			{
 				AllowedMethods: &[]awss3.HttpMethods{awss3.HttpMethods_PUT},
-				AllowedOrigins: jsii.Strings("*"),
+				AllowedOrigins: &uploadCorsOrigins,
 				AllowedHeaders: jsii.Strings("Content-Type"),
 				MaxAge:         jsii.Number(3000),
 			},
@@ -351,4 +367,18 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func parseOrigins(raw string) []*string {
+	var origins []*string
+	for _, part := range strings.Split(raw, ",") {
+		o := strings.TrimRight(strings.TrimSpace(part), "/")
+		if o != "" {
+			origins = append(origins, jsii.String(o))
+		}
+	}
+	if len(origins) == 0 {
+		panic("UPLOAD_CORS_ORIGINS must be set (e.g. https://yourdomain.com)")
+	}
+	return origins
 }

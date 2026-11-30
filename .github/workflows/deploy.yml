@@ -61,4 +61,5 @@ jobs:
           BOT_CHECK_PROVIDER: ${{ secrets.BOT_CHECK_PROVIDER }}
           PAYMENT_PROVIDER: ${{ secrets.PAYMENT_PROVIDER }}
           SES_FROM_EMAIL: ${{ secrets.SES_FROM_EMAIL }}
+          UPLOAD_CORS_ORIGINS: ${{ secrets.UPLOAD_CORS_ORIGINS }}
         run: cdk deploy --require-approval never --ci

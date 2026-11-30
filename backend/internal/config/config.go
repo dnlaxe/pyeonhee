@@ -23,7 +23,6 @@ func Defaults() Config {
 	return Config{
 		Port:             "3000",
 		TableName:        "",
-		CORSOrigins:      []string{"http://localhost:5173"},
 		BotCheckProvider: "mock",
 		PaymentProvider:  "mock",
 	}
