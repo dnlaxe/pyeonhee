@@ -16,6 +16,7 @@ type Props = {
   query: string;
   onKindChange: (kind: FeedKindFilter) => void;
   onQueryChange: (query: string) => void;
+  onSuggestionSelect: (query: string) => void;
 };
 
 export function FeedSearchBar({
@@ -23,6 +24,7 @@ export function FeedSearchBar({
   query,
   onKindChange,
   onQueryChange,
+  onSuggestionSelect,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(query);
@@ -108,7 +110,7 @@ export function FeedSearchBar({
               className={styles.pill}
               onClick={() => {
                 setDraft(word);
-                onQueryChange(word);
+                onSuggestionSelect(word);
                 inputRef.current?.blur();
               }}
             >
