@@ -92,4 +92,5 @@ jobs:
       - name: Synth
         env:
           UPLOAD_CORS_ORIGINS: https://example.com
+          ALERT_EMAIL: alerts@example.com
         run: cdk synth
