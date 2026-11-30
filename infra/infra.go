@@ -231,25 +231,16 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 	uploadsBucket.GrantRead(fn, jsii.String("media/*"))
 	fn.AddEnvironment(jsii.String("UPLOADS_BUCKET"), uploadsBucket.BucketName(), nil)
 
-	spaRewriteFn := awscloudfront.NewFunction(stack, jsii.String("SpaRewriteFunction"), &awscloudfront.FunctionProps{
-		Runtime: awscloudfront.FunctionRuntime_JS_2_0(),
-		Code: awscloudfront.FunctionCode_FromInline(jsii.String(`
-function handler(event) {
-  var request = event.request;
-  var uri = request.uri;
-  if (uri.endsWith('/') || !uri.includes('.')) {
-    request.uri = '/index.html';
-  }
-  return request;
-}
-`)),
-	})
-
 	siteDomain := strings.TrimSpace(os.Getenv("SITE_DOMAIN"))
 	siteCertArn := strings.TrimSpace(os.Getenv("SITE_CERTIFICATE_ARN"))
 	if (siteDomain == "") != (siteCertArn == "") {
 		panic("SITE_DOMAIN and SITE_CERTIFICATE_ARN must both be set or both be empty")
 	}
+
+	spaRewriteFn := awscloudfront.NewFunction(stack, jsii.String("SpaRewriteFunction"), &awscloudfront.FunctionProps{
+		Runtime: awscloudfront.FunctionRuntime_JS_2_0(),
+		Code:    awscloudfront.FunctionCode_FromInline(jsii.String(spaRewriteCode(siteDomain))),
+	})
 
 	distProps := &awscloudfront.DistributionProps{
 		DefaultRootObject: jsii.String("index.html"),
@@ -571,4 +562,44 @@ func parseBudgetUSD(raw string, fallback float64) float64 {
 		panic("MONTHLY_BUDGET_USD must be a positive number (e.g. 5)")
 	}
 	return v
+}
+
+func spaRewriteCode(canonicalHost string) string {
+	redirectBlock := ""
+	if canonicalHost != "" {
+		redirectBlock = `
+  var canonical = ` + strconv.Quote(canonicalHost) + `;
+  var host = request.headers.host && request.headers.host.value;
+  if (host && host !== canonical) {
+    var qs = request.querystring;
+    var parts = [];
+    for (var k in qs) {
+      if (qs[k].multiValue) {
+        for (var i = 0; i < qs[k].multiValue.length; i++) {
+          parts.push(qs[k].multiValue[i].value ? k + '=' + qs[k].multiValue[i].value : k);
+        }
+      } else {
+        parts.push(qs[k].value ? k + '=' + qs[k].value : k);
+      }
+    }
+    var query = parts.length ? '?' + parts.join('&') : '';
+    return {
+      statusCode: 301,
+      statusDescription: 'Moved Permanently',
+      headers: {
+        location: { value: 'https://' + canonical + uri + query }
+      }
+    };
+  }`
+	}
+	return `
+function handler(event) {
+  var request = event.request;
+  var uri = request.uri;` + redirectBlock + `
+  if (uri.endsWith('/') || !uri.includes('.')) {
+    request.uri = '/index.html';
+  }
+  return request;
+}
+`
 }
