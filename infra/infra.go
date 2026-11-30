@@ -2,11 +2,13 @@ package main
 
 import (
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/aws/aws-cdk-go/awscdk/v2"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsapigatewayv2"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsapigatewayv2integrations"
+	"github.com/aws/aws-cdk-go/awscdk/v2/awsbudgets"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awscloudwatch"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awscloudwatchactions"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsdynamodb"
@@ -29,12 +31,17 @@ import (
 
 type InfraStackProps struct {
 	awscdk.StackProps
+	FrontendDistPath string
 }
 
 func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps) awscdk.Stack {
 	var sprops awscdk.StackProps
+	frontendDistPath := "../frontend/dist"
 	if props != nil {
 		sprops = props.StackProps
+		if props.FrontendDistPath != "" {
+			frontendDistPath = props.FrontendDistPath
+		}
 	}
 	stack := awscdk.NewStack(scope, &id, &sprops)
 
@@ -299,7 +306,7 @@ function handler(event) {
 
 	awss3deployment.NewBucketDeployment(stack, jsii.String("DeployWebsite"), &awss3deployment.BucketDeploymentProps{
 		Sources: &[]awss3deployment.ISource{
-			awss3deployment.Source_Asset(jsii.String("../frontend/dist"), nil),
+			awss3deployment.Source_Asset(jsii.String(frontendDistPath), nil),
 		},
 		DestinationBucket: siteBucket,
 		Distribution:      distribution,
@@ -365,6 +372,78 @@ function handler(event) {
 		alarm.AddAlarmAction(alarmAction)
 	}
 
+	budgetPolicy := alertsTopic.AddToResourcePolicy(awsiam.NewPolicyStatement(&awsiam.PolicyStatementProps{
+		Sid:        jsii.String("AWSBudgetsSNSPublishingPermissions"),
+		Effect:     awsiam.Effect_ALLOW,
+		Principals: &[]awsiam.IPrincipal{awsiam.NewServicePrincipal(jsii.String("budgets.amazonaws.com"), nil)},
+		Actions:    jsii.Strings("sns:Publish"),
+		Resources:  &[]*string{alertsTopic.TopicArn()},
+		Conditions: &map[string]interface{}{
+			"StringEquals": map[string]interface{}{
+				"aws:SourceAccount": stack.Account(),
+			},
+			"ArnLike": map[string]interface{}{
+				"aws:SourceArn": stack.FormatArn(&awscdk.ArnComponents{
+					Service:  jsii.String("budgets"),
+					Region:   jsii.String(""),
+					Resource: jsii.String("*"),
+				}),
+			},
+		},
+	}))
+
+	monthlyBudgetUSD := parseBudgetUSD(os.Getenv("MONTHLY_BUDGET_USD"), 5)
+	budgetSubscribers := []interface{}{
+		&awsbudgets.CfnBudget_SubscriberProperty{
+			SubscriptionType: jsii.String("SNS"),
+			Address:          alertsTopic.TopicArn(),
+		},
+	}
+
+	budget := awsbudgets.NewCfnBudget(stack, jsii.String("MonthlyCostBudget"), &awsbudgets.CfnBudgetProps{
+		Budget: &awsbudgets.CfnBudget_BudgetDataProperty{
+			BudgetName: jsii.String("pyeonhee-monthly-cost"),
+			BudgetType: jsii.String("COST"),
+			TimeUnit:   jsii.String("MONTHLY"),
+			BudgetLimit: &awsbudgets.CfnBudget_SpendProperty{
+				Amount: jsii.Number(monthlyBudgetUSD),
+				Unit:   jsii.String("USD"),
+			},
+		},
+		NotificationsWithSubscribers: []interface{}{
+			&awsbudgets.CfnBudget_NotificationWithSubscribersProperty{
+				Notification: &awsbudgets.CfnBudget_NotificationProperty{
+					NotificationType:   jsii.String("ACTUAL"),
+					ComparisonOperator: jsii.String("GREATER_THAN"),
+					Threshold:          jsii.Number(80),
+					ThresholdType:      jsii.String("PERCENTAGE"),
+				},
+				Subscribers: budgetSubscribers,
+			},
+			&awsbudgets.CfnBudget_NotificationWithSubscribersProperty{
+				Notification: &awsbudgets.CfnBudget_NotificationProperty{
+					NotificationType:   jsii.String("ACTUAL"),
+					ComparisonOperator: jsii.String("GREATER_THAN"),
+					Threshold:          jsii.Number(100),
+					ThresholdType:      jsii.String("PERCENTAGE"),
+				},
+				Subscribers: budgetSubscribers,
+			},
+			&awsbudgets.CfnBudget_NotificationWithSubscribersProperty{
+				Notification: &awsbudgets.CfnBudget_NotificationProperty{
+					NotificationType:   jsii.String("FORECASTED"),
+					ComparisonOperator: jsii.String("GREATER_THAN"),
+					Threshold:          jsii.Number(100),
+					ThresholdType:      jsii.String("PERCENTAGE"),
+				},
+				Subscribers: budgetSubscribers,
+			},
+		},
+	})
+	if budgetPolicy.PolicyDependable != nil {
+		budget.Node().AddDependency(budgetPolicy.PolicyDependable)
+	}
+
 	awscdk.NewCfnOutput(stack, jsii.String("SiteBucketName"), &awscdk.CfnOutputProps{
 		Value: siteBucket.BucketName(),
 	})
@@ -395,7 +474,7 @@ func main() {
 	app := awscdk.NewApp(nil)
 
 	NewInfraStack(app, "InfraStack", &InfraStackProps{
-		awscdk.StackProps{
+		StackProps: awscdk.StackProps{
 			Env: env(),
 		},
 	})
@@ -458,4 +537,16 @@ func parseOrigins(raw string) []*string {
 		panic("UPLOAD_CORS_ORIGINS must be set (e.g. https://yourdomain.com)")
 	}
 	return origins
+}
+
+func parseBudgetUSD(raw string, fallback float64) float64 {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return fallback
+	}
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil || v <= 0 {
+		panic("MONTHLY_BUDGET_USD must be a positive number (e.g. 5)")
+	}
+	return v
 }
