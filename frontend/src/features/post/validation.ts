@@ -161,10 +161,39 @@ export type ServiceErrors = {
   category?: string;
   location?: string;
   email?: string;
+  contactEmail?: string;
   webpage?: string;
+  kakaoTalk?: string;
+  whatsApp?: string;
+  instagram?: string;
+  contact?: string;
   message?: string;
   logo?: string;
 };
+
+function isValidKakaoTalk(value: string): boolean {
+  const { urlPattern, idPattern } = formRules.service.kakaoTalk;
+  return urlPattern.test(value) || idPattern.test(value);
+}
+
+function isValidWhatsApp(value: string): boolean {
+  const { urlPattern, phonePattern, minDigits, maxDigits } =
+    formRules.service.whatsApp;
+  if (urlPattern.test(value)) return true;
+  if (!phonePattern.test(value)) return false;
+  const digits = value.replace(/\D/g, "").length;
+  return digits >= minDigits && digits <= maxDigits;
+}
+
+function isValidInstagram(value: string): boolean {
+  const { urlPattern, handlePattern } = formRules.service.instagram;
+  const urlMatch = urlPattern.exec(value);
+  if (urlMatch) {
+    const handle = urlMatch[1];
+    return Boolean(handle) && !handle.includes("..");
+  }
+  return handlePattern.test(value) && !value.includes("..");
+}
 
 export function validateService(data: FormData): ServiceErrors {
   const errors: ServiceErrors = {};
@@ -174,7 +203,11 @@ export function validateService(data: FormData): ServiceErrors {
   const category = String(data.get("category") ?? "").trim();
   const location = String(data.get("location") ?? "").trim();
   const email = String(data.get("email") ?? "").trim();
+  const contactEmail = String(data.get("contactEmail") ?? "").trim();
   const webpage = String(data.get("webpage") ?? "").trim();
+  const kakaoTalk = String(data.get("kakaoTalk") ?? "").trim();
+  const whatsApp = String(data.get("whatsApp") ?? "").trim();
+  const instagram = String(data.get("instagram") ?? "").trim();
   const message = String(data.get("message") ?? "").trim();
 
   if (company === "") {
@@ -205,12 +238,51 @@ export function validateService(data: FormData): ServiceErrors {
     errors.email = "Enter a full email address, like name@example.com.";
   }
 
+  if (contactEmail !== "") {
+    if (contactEmail.length > rules.email.maxLength) {
+      errors.contactEmail = "Shorten the email address.";
+    } else if (!rules.email.pattern.test(contactEmail)) {
+      errors.contactEmail = "Enter a full email address, like name@example.com.";
+    }
+  }
+
   if (webpage !== "") {
     if (webpage.length > rules.webpage.maxLength) {
       errors.webpage = "Shorten the link.";
     } else if (!rules.webpage.pattern.test(webpage)) {
       errors.webpage = "Enter a full link, like https://example.com.";
     }
+  }
+
+  if (kakaoTalk !== "") {
+    if (kakaoTalk.length > rules.kakaoTalk.maxLength) {
+      errors.kakaoTalk = "Shorten the KakaoTalk ID or link.";
+    } else if (!isValidKakaoTalk(kakaoTalk)) {
+      errors.kakaoTalk =
+        "Enter a KakaoTalk ID (like immikorea) or a full https:// link.";
+    }
+  }
+
+  if (whatsApp !== "") {
+    if (whatsApp.length > rules.whatsApp.maxLength) {
+      errors.whatsApp = "Shorten the WhatsApp number or link.";
+    } else if (!isValidWhatsApp(whatsApp)) {
+      errors.whatsApp =
+        "Enter a phone number (like +82-10-1234-5678) or a wa.me link.";
+    }
+  }
+
+  if (instagram !== "") {
+    if (instagram.length > rules.instagram.maxLength) {
+      errors.instagram = "Shorten the Instagram handle or link.";
+    } else if (!isValidInstagram(instagram)) {
+      errors.instagram =
+        "Enter an Instagram handle (like @clinic) or profile link.";
+    }
+  }
+
+  if (!contactEmail && !webpage && !kakaoTalk && !whatsApp && !instagram) {
+    errors.contact = "Add at least one way to reach you.";
   }
 
   if (message === "") {

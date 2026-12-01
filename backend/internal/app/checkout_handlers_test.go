@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -369,6 +370,57 @@ func TestConfirmRejects(t *testing.T) {
 			}
 			if st.published {
 				t.Fatal("job published on a rejected confirm")
+			}
+		})
+	}
+}
+
+type fakeMail struct {
+	mail.Nop
+	publishedTo string
+}
+
+func (f *fakeMail) SendPublished(_ context.Context, to, _, _ string) error {
+	f.publishedTo = to
+	return nil
+}
+
+func TestConfirmServiceSendsReceiptToPosterEmail(t *testing.T) {
+	tests := []struct {
+		name        string
+		posterEmail string
+		contact     string
+		wantTo      string
+	}{
+		{"messenger-only service uses posterEmail", "owner@example.com", "", "owner@example.com"},
+		{"prefers posterEmail over public contact", "owner@example.com", "public@example.com", "owner@example.com"},
+		{"legacy service falls back to contact", "", "legacy@example.com", "legacy@example.com"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st := &fakeStore{service: &store.ServiceItem{
+				ID:          "S1",
+				Company:     "Seoul Dental",
+				PosterEmail: tt.posterEmail,
+				Contact:     tt.contact,
+				Status:      store.StatusPending,
+				OrderID:     "ORDER1",
+				Amount:      servicePriceKRW,
+			}}
+			mailer := &fakeMail{}
+			a := &App{Store: st, Payments: payment.Mock{}, Mail: mailer}
+
+			body := `{"kind":"service","id":"S1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`
+			req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(body))
+			rec := httptest.NewRecorder()
+			a.confirmPayment(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+			}
+			if mailer.publishedTo != tt.wantTo {
+				t.Fatalf("SendPublished to = %q, want %q", mailer.publishedTo, tt.wantTo)
 			}
 		})
 	}

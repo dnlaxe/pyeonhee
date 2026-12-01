@@ -166,7 +166,11 @@ func (a *App) getPayListing(ctx context.Context, kind, id string) (payListing, e
 		if item.Logo != "" {
 			photos = []string{item.Logo}
 		}
-		return payListing{id: item.ID, status: item.Status, orderID: item.OrderID, amount: item.Amount, email: item.Contact, title: item.Company, photos: photos, ttl: item.TTL}, nil
+		email := item.PosterEmail
+		if email == "" {
+			email = item.Contact
+		}
+		return payListing{id: item.ID, status: item.Status, orderID: item.OrderID, amount: item.Amount, email: email, title: item.Company, photos: photos, ttl: item.TTL}, nil
 	default:
 		return payListing{}, store.ErrNotFound
 	}

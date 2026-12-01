@@ -224,7 +224,10 @@ func TestGetService(t *testing.T) {
 			Logo:      "media/services/logo.png",
 			Blurb:     "We help with visas.",
 			Contact:   "hi@example.com",
-			Tags:      []string{"Visa"},
+			KakaoTalk: "immikorea",
+			WhatsApp:  "+82-10-1234-5678",
+			Instagram: "@visahelp",
+			Tags:      []string{"Visa & Legal"},
 			Status:    store.StatusPublished,
 			CreatedAt: "2026-01-02T00:00:00Z",
 		}},
@@ -238,12 +241,15 @@ func TestGetService(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d body = %s", rec.Code, rec.Body.String())
 	}
-	body := rec.Body.String()
-	if !strings.Contains(body, "Visa Help") {
-		t.Fatalf("body = %s", body)
+	var resp ServiceResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode response: %v", err)
 	}
-	if !strings.Contains(body, "https://cdn.example/media/services/logo.png") {
-		t.Fatalf("logo url missing: %s", body)
+	if resp.Company != "Visa Help" || resp.Logo != "https://cdn.example/media/services/logo.png" {
+		t.Fatalf("resp = %+v", resp)
+	}
+	if resp.KakaoTalk != "immikorea" || resp.WhatsApp != "+82-10-1234-5678" || resp.Instagram != "@visahelp" {
+		t.Fatalf("messenger fields = %+v", resp)
 	}
 }
 
@@ -378,6 +384,70 @@ func TestCreateMarketPresignsPhotosOnce(t *testing.T) {
 	if st.market.TTL == 0 {
 		t.Fatal("expected pending market TTL to be set")
 	}
+}
+
+func TestCreateServiceContacts(t *testing.T) {
+	t.Run("creates service with messenger contacts only", func(t *testing.T) {
+		st := &fakeStore{}
+		a := &App{
+			Store:    st,
+			BotCheck: botcheck.Mock{Password: "secret"},
+		}
+
+		body := `{
+			"email":"  owner@example.com  ",
+			"company":"Seoul Dental",
+			"category":"Dental",
+			"location":"Gangnam",
+			"kakaoTalk":"  seouldental  ",
+			"whatsApp":" +82-10-1234-5678 ",
+			"instagram":" @seouldental ",
+			"message":"` + strings.Repeat("a", minBodyLength) + `",
+			"password":"secret"
+		}`
+
+		req := httptest.NewRequest(http.MethodPost, "/api/services", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		a.NewRouter().ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d body = %s", rec.Code, rec.Body.String())
+		}
+		if st.service == nil || st.service.PosterEmail != "owner@example.com" ||
+			st.service.Contact != "" ||
+			st.service.KakaoTalk != "seouldental" ||
+			st.service.WhatsApp != "+82-10-1234-5678" ||
+			st.service.Instagram != "@seouldental" {
+			t.Fatalf("saved service = %+v", st.service)
+		}
+	})
+
+	t.Run("rejects service with no contact methods", func(t *testing.T) {
+		a := &App{
+			Store:    &fakeStore{},
+			BotCheck: botcheck.Mock{Password: "secret"},
+		}
+
+		body := `{
+			"email":"owner@example.com",
+			"company":"Seoul Dental",
+			"category":"Dental",
+			"location":"Gangnam",
+			"message":"` + strings.Repeat("a", minBodyLength) + `",
+			"password":"secret"
+		}`
+
+		req := httptest.NewRequest(http.MethodPost, "/api/services", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		a.NewRouter().ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d body = %s", rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), `"contact"`) {
+			t.Fatalf("body = %s, want contact error", rec.Body.String())
+		}
+	})
 }
 
 func TestNewRequiresTableName(t *testing.T) {
