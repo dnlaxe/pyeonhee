@@ -5,6 +5,7 @@ import { formRules } from "../../config";
 import {
   Button,
   Form,
+  focusFirstInvalid,
   FormField,
   TextInput,
   TextareaInput,
@@ -129,7 +130,10 @@ export function ContactForm({ actionLabel, extraClass, email, kind, id }: Props)
               const next = validateContact(data);
               setSubmitted(true);
               setErrors(next);
-              if (Object.keys(next).length > 0) return;
+              if (Object.keys(next).length > 0) {
+                focusFirstInvalid(e.currentTarget);
+                return;
+              }
               setFields({
                 email: String(data.get("email") ?? "").trim(),
                 message: String(data.get("message") ?? "").trim(),
@@ -150,6 +154,11 @@ export function ContactForm({ actionLabel, extraClass, email, kind, id }: Props)
                 <TextInput
                   type="email"
                   name="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   required
                   invalid={Boolean(errors.email)}
                 />

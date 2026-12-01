@@ -3,16 +3,20 @@ type Props = {
 };
 
 export function FormErrorSummary({ count }: Props) {
-  if (count === 0) return null;
-
   const text =
-    count === 1
-      ? "1 field still needs a fix."
-      : `${count} fields still need a fix.`;
+    count === 0
+      ? ""
+      : count === 1
+        ? "1 field still needs a fix."
+        : `${count} fields still need a fix.`;
 
   return (
-    <div role="alert" className="alert-error">
+    <p
+      role="status"
+      aria-live="polite"
+      className={count === 0 ? "sr-only" : "field-error m-0"}
+    >
       {text}
-    </div>
+    </p>
   );
 }

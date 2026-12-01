@@ -76,33 +76,70 @@
 }
 
 .lightbox {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: grid;
-  place-items: center;
-  padding: 12px;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  max-width: 96dvw;
+  max-height: 96dvh;
+  overflow: hidden;
+}
+
+.lightbox:modal {
+  overscroll-behavior: contain;
+}
+
+.lightbox::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
   background: color-mix(in srgb, var(--color-scrim) 76%, transparent);
   cursor: zoom-out;
 }
 
 .lightboxStage {
   position: relative;
-  display: inline-block;
+  display: block;
   line-height: 0;
-  max-width: 96vw;
-  max-height: 96vh;
   cursor: default;
 }
 
 .lightboxImage {
   display: block;
-  max-width: 96vw;
-  max-height: 96vh;
+  max-width: 96dvw;
+  max-height: 96dvh;
   width: auto;
   height: auto;
   border-radius: var(--radius-sm);
   box-shadow: none;
+}
+
+.lightboxClose {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  border: var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-bg) 90%, transparent);
+  color: var(--color-text);
+  font-size: 0;
+  line-height: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.lightboxClose:focus-visible,
+.lightboxNav:focus-visible,
+.navBtn:focus-visible,
+.mediaFrame:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
 }
 
 .lightboxNav {

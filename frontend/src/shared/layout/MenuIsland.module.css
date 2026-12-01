@@ -61,36 +61,44 @@
     list-style: none;
   }
 
-  .list [role="menuitem"] {
+  .item {
     display: flex;
     align-items: center;
     justify-content: flex-start;
     gap: 12px;
     width: 100%;
     padding: 12px;
-    border: none;
     border-radius: var(--radius-sm);
-    background: transparent;
     color: var(--color-text);
-    font: inherit;
     font-size: 40px;
     font-weight: 600;
     line-height: var(--leading-display);
     letter-spacing: var(--tracking-display);
-    text-align: left;
+    text-decoration: none;
     cursor: pointer;
   }
 
-  .list [role="menuitem"]:hover {
+  .item:hover {
     background: var(--color-surface);
     color: var(--color-muted);
   }
 
-  .list .accentItem[role="menuitem"] {
+  .item:focus-visible {
+    outline: 2px solid var(--color-text);
+    outline-offset: -2px;
+  }
+
+  .item[aria-current="page"] {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-thickness: 2px;
+  }
+
+  .item.accentItem {
     color: var(--color-accent);
   }
 
-  .list .accentItem[role="menuitem"]:hover {
+  .item.accentItem:hover {
     background: var(--color-surface);
     color: var(--color-accent-hover);
   }
@@ -102,7 +110,7 @@
       max-width: 92vw;
     }
 
-    .list [role="menuitem"] {
+    .item {
       white-space: nowrap;
     }
   }

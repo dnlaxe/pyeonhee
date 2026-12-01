@@ -9,6 +9,7 @@ import {
   formatTimeSince,
   ErrorMessage,
   PinIcon,
+  useDocumentTitle,
 } from "../../shared";
 import { jobDetailQueryOptions } from "./queries";
 import { DetailSkeleton } from "./DetailSkeleton";
@@ -25,6 +26,8 @@ export function JobDetails() {
     error,
     refetch,
   } = useQuery(jobDetailQueryOptions(queryClient, id));
+
+  useDocumentTitle(job?.title);
 
   if (isPending) {
     return <DetailSkeleton kind="job" />;

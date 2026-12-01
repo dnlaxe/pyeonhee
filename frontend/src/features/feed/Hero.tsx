@@ -52,9 +52,9 @@ export function Hero() {
   return (
     <div className={styles.heroBanner}>
       <div className={styles.heroBannerInner}>
-        <div className={styles.heroBannerCopy}>
-          <p className={styles.heroBannerLead}>Living in Korea?</p>
-          <p className={styles.heroBannerRotating}>
+        <h1 className={styles.heroBannerCopy}>
+          <span className={styles.heroBannerLead}>Living in Korea?</span>
+          <span className={styles.heroBannerRotating}>
             <span
               className={`inline-block ${motionClass(part1Phase, styles.heroOutUp, styles.heroInUp)}`}
             >
@@ -67,8 +67,8 @@ export function Hero() {
               {part2}
             </span>
             ?
-          </p>
-        </div>
+          </span>
+        </h1>
         <p className={styles.heroBannerJoin}>Join the community!</p>
       </div>
     </div>

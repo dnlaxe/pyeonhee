@@ -1,6 +1,8 @@
-import { Button, Container } from "../../shared";
+import { Button, Container, useDocumentTitle } from "../../shared";
 
 export function NotFound() {
+  useDocumentTitle("Page not found");
+
   return (
     <main>
       <section className="py-20 max-md:py-14">

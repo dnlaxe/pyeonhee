@@ -9,6 +9,7 @@ export { ErrorMessage } from "./ui/ErrorMessage";
 export { Skeleton } from "./ui/Skeleton";
 
 export { Form } from "./forms/Form";
+export { focusFirstInvalid } from "./forms/focusFirstInvalid";
 export { FormField } from "./forms/FormField";
 export { RadioGroup } from "./forms/RadioGroup";
 export { SelectInput } from "./forms/SelectInput";
@@ -24,6 +25,7 @@ export { FaqLink } from "./ui/FaqLink.tsx";
 
 export { formatTimeSince } from "./helpers/time.ts";
 export { useImageStatus } from "./helpers/useImageStatus";
+export { useDocumentTitle } from "./helpers/useDocumentTitle";
 export { richText } from "./helpers/richText";
 
 export { PinIcon } from "./icons/PinIcon";

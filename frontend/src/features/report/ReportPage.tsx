@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Navigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formRules } from "../../config";
@@ -11,11 +11,13 @@ import {
   ErrorMessage,
   FaqLink,
   Form,
+  focusFirstInvalid,
   FormField,
   PageHeader,
   Skeleton,
   TextareaInput,
   TextInput,
+  useDocumentTitle,
 } from "../../shared";
 
 type ReportErrors = {
@@ -60,6 +62,7 @@ export function ReportPage() {
     null,
   );
   const [botCheckError, setBotCheckError] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
 
   const path =
     kind === "job"
@@ -134,6 +137,14 @@ export function ReportPage() {
       return { kind: "received" as const };
     },
   });
+
+  useDocumentTitle(
+    sent
+      ? "Report received"
+      : data
+        ? `Reporting ${data.title ?? data.company}`
+        : "Report post",
+  );
 
   if (!path) {
     return <Navigate to="/" replace />;
@@ -220,13 +231,17 @@ export function ReportPage() {
           ) : (
             <>
               <Form
+                ref={formRef}
                 noValidate
                 onSubmit={(e) => {
                   const formData = new FormData(e.currentTarget);
                   const next = validateReport(formData);
                   setSubmitted(true);
                   setErrors(next);
-                  if (Object.keys(next).length > 0) return;
+                  if (Object.keys(next).length > 0) {
+                    focusFirstInvalid(e.currentTarget);
+                    return;
+                  }
                   setFields({
                     email: String(formData.get("email") ?? "").trim(),
                     message: String(formData.get("message") ?? "").trim(),
@@ -247,6 +262,11 @@ export function ReportPage() {
                     <TextInput
                       type="email"
                       name="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       required
                       invalid={Boolean(errors.email)}
                     />
@@ -283,6 +303,7 @@ export function ReportPage() {
                         if (result.kind === "invalid") {
                           setErrors(result.errors);
                           setReady(false);
+                          focusFirstInvalid(formRef.current);
                           return;
                         }
                         setSent(true);

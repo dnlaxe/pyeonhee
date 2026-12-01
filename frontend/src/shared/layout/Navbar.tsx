@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, useLocation } from "react-router";
 import { ArrowLeftIcon } from "../icons/ArrowLeftIcon";
 import { Logo } from "../icons/Logo";
 import { Container } from "./Container";
@@ -30,16 +30,17 @@ function detailBackTo(pathname: string, state: unknown): string | null {
 
 export function Navbar() {
   const [open, setOpen] = useState(false);
-  const { pathname, state } = useLocation();
+  const { pathname, search, state } = useLocation();
+  const locationKey = `${pathname}${search}`;
 
-  const [prevPathname, setPrevPathname] = useState(pathname);
-  if (pathname !== prevPathname) {
-    setPrevPathname(pathname);
+  const [prevLocationKey, setPrevLocationKey] = useState(locationKey);
+  if (locationKey !== prevLocationKey) {
+    setPrevLocationKey(locationKey);
     setOpen(false);
   }
 
-  const navigate = useNavigate();
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const backTo = detailBackTo(pathname, state);
 
   useEffect(() => {
@@ -52,7 +53,10 @@ export function Navbar() {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     };
 
     document.addEventListener("pointerdown", onPointerDown);
@@ -82,18 +86,13 @@ export function Navbar() {
           <nav className="flex items-center gap-[18px]" aria-label="Main">
             <div className="relative" ref={dropdownRef}>
               <Hamburger
+                ref={triggerRef}
                 open={open}
                 onToggle={() => setOpen((v) => !v)}
                 extraClass="relative z-71"
               />
 
-              <MenuIsland
-                open={open}
-                onSelect={(path) => {
-                  setOpen(false);
-                  navigate(path);
-                }}
-              />
+              <MenuIsland open={open} onClose={() => setOpen(false)} />
             </div>
           </nav>
         </Container>

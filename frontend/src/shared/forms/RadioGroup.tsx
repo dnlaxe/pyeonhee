@@ -34,6 +34,7 @@ export function RadioGroup({
               name={name}
               value={opt.value}
               defaultChecked={opt.value === defaultValue}
+              aria-invalid={Boolean(error)}
               required
             />
             <span>{opt.label}</span>

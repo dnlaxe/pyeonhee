@@ -39,6 +39,7 @@ export function PhotoUpload({
               accept={accept}
               multiple={multiple}
               disabled={atLimit}
+              aria-invalid={Boolean(error)}
               onChange={onChange}
               className="sr-only"
             />

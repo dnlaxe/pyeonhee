@@ -27,27 +27,35 @@
 }
 
 .item {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  width: 100%;
-  margin: 0;
-  padding: 16px 0;
-  text-align: left;
-  cursor: pointer;
-  background: transparent;
-  border: 0;
   border-bottom: var(--border-subtle);
   color: inherit;
   font-size: 16px;
 }
 
-.open {
-  padding-bottom: 18px;
+.item::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.item:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .item::details-content {
+    transition: block-size, content-visibility, display;
+    transition-duration: 0.25s;
+    transition-timing-function: ease-in-out;
+    transition-behavior: allow-discrete;
+  }
 }
 
 .q {
+  display: block;
+  list-style: none;
+  padding: 16px 0;
+  cursor: pointer;
   font-size: 17px;
   font-weight: 500;
   line-height: 1.4;
@@ -55,16 +63,23 @@
   color: var(--color-text);
 }
 
-.a {
+.q::-webkit-details-marker {
   display: none;
+}
+
+.q:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.a {
+  margin: 0;
+  padding: 0 0 18px;
   font-size: 16px;
   line-height: var(--leading-prose);
   letter-spacing: var(--tracking-prose);
   color: var(--color-body);
-}
-
-.aOpen {
-  display: block;
 }
 
 .a :global(strong) {

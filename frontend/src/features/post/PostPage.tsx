@@ -5,6 +5,7 @@ import {
   Container,
   FaqLink,
   PageHeader,
+  useDocumentTitle,
   UsersIcon,
 } from "../../shared";
 import { config, postCopy } from "../../config";
@@ -17,6 +18,8 @@ const kindIcons = {
 } as const;
 
 export function PostPage() {
+  useDocumentTitle("Create a post");
+
   return (
     <main>
       <article className="py-8 pb-20 md:py-10">

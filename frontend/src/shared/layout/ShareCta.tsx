@@ -1,7 +1,19 @@
+import { useLocation } from "react-router";
 import { Button } from "../ui/Button";
 import { Container } from "./Container";
 
+const HIDDEN_PREFIXES = ["/post", "/pay", "/report"];
+
 export function ShareCta() {
+  const { pathname } = useLocation();
+  if (
+    HIDDEN_PREFIXES.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    )
+  ) {
+    return null;
+  }
+
   return (
     <div className="surface-bg mt-auto">
       <Container extraClass="pt-6 pb-0">

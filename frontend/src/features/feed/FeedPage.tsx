@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
+import { useDocumentTitle } from "../../shared";
 import { listingsQueryOptions } from "../listings";
-import type { FeedKindFilter } from "../listings/types";
+import { listingKindLabel, type FeedKindFilter } from "../listings/types";
 import { buildFeedSearchParams, parseKindParam } from "./feedFilters";
 import { Hero } from "./Hero";
 import { LatestPostsSection } from "./LatestPostsSection";
@@ -13,6 +14,8 @@ export function FeedPage() {
 
   const kind = parseKindParam(searchParams.get("kind"));
   const query = searchParams.get("q") ?? "";
+
+  useDocumentTitle(kind ? listingKindLabel[kind] : undefined);
 
   const listingsQuery = useQuery(listingsQueryOptions());
 

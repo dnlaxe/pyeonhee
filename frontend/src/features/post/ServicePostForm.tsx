@@ -1,10 +1,11 @@
-import { useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import { useNavigate } from "react-router";
 import { useMutation } from "@tanstack/react-query";
 import {
   BotCheck,
   Button,
   Form,
+  focusFirstInvalid,
   FormErrorSummary,
   FormField,
   PhotoUpload,
@@ -59,6 +60,7 @@ export function ServicePostForm() {
     remaining: PendingUpload[];
   } | null>(null);
   const navigate = useNavigate();
+  const formRef = useRef<HTMLFormElement>(null);
 
   const mutation = useMutation({
     mutationFn: async ({
@@ -129,7 +131,7 @@ export function ServicePostForm() {
           if (result.kind === "invalid") {
             setErrors(result.errors);
             setReady(false);
-            window.scrollTo({ top: 0, behavior: "smooth" });
+            focusFirstInvalid(formRef.current);
             return;
           }
           if (result.kind === "uploadFailed") {
@@ -169,6 +171,7 @@ export function ServicePostForm() {
   return (
     <>
       <Form
+        ref={formRef}
         noValidate
         onSubmit={(e) => {
           const data = new FormData(e.currentTarget);
@@ -176,7 +179,7 @@ export function ServicePostForm() {
           setSubmitted(true);
           setErrors(next);
           if (Object.keys(next).length > 0) {
-            window.scrollTo({ top: 0, behavior: "smooth" });
+            focusFirstInvalid(e.currentTarget);
             return;
           }
           setFields({
@@ -196,7 +199,6 @@ export function ServicePostForm() {
           setErrors(validateService(data));
         }}
       >
-        <FormErrorSummary count={Object.keys(errors).length} />
         <fieldset
           disabled={ready}
           className="field-fieldset m-0 flex min-w-0 flex-col gap-5 p-0"
@@ -205,6 +207,7 @@ export function ServicePostForm() {
             <TextInput
               type="text"
               name="company"
+              autoComplete="organization"
               required
               defaultValue={draft?.company ?? ""}
               invalid={Boolean(errors.company)}
@@ -251,6 +254,11 @@ export function ServicePostForm() {
             <TextInput
               type="email"
               name="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               required
               invalid={Boolean(errors.email)}
               defaultValue={draft?.email ?? ""}
@@ -260,6 +268,11 @@ export function ServicePostForm() {
             <TextInput
               type="url"
               name="webpage"
+              inputMode="url"
+              autoComplete="url"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               placeholder="https://"
               invalid={Boolean(errors.webpage)}
               defaultValue={draft?.webpage ?? ""}
@@ -284,9 +297,10 @@ export function ServicePostForm() {
         </fieldset>
 
         {!ready ? (
-          <Button type="submit" extraClass="mt-2">
-            Send
-          </Button>
+          <div className="mt-2 flex flex-col gap-2">
+            <FormErrorSummary count={Object.keys(errors).length} />
+            <Button type="submit">Send</Button>
+          </div>
         ) : null}
       </Form>
       {ready && fields && failedUpload ? (

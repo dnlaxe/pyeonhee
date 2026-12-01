@@ -293,6 +293,11 @@
     background-color: var(--color-surface);
   }
 
+  .btn-upload:has(:focus-visible) {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 1px;
+  }
+
   .btn-upload-disabled {
     pointer-events: none;
     opacity: 0.5;
@@ -313,15 +318,15 @@
     border-radius: var(--radius-sm);
     background-color: var(--color-bg);
     padding: 10px 12px;
-    font-size: 15px;
+    font-size: max(1rem, 1em);
     line-height: 1.4;
     color: var(--color-text);
   }
 
-  .field-input:focus,
-  .field-select:focus,
-  .field-textarea:focus {
-    outline: 2px solid var(--color-accent);
+  .field-input:focus-visible,
+  .field-select:focus-visible,
+  .field-textarea:focus-visible {
+    outline: 2px solid var(--color-focus);
     outline-offset: 1px;
   }
 
@@ -342,7 +347,7 @@
     border-color: var(--color-danger);
   }
 
-  .field-invalid:focus {
+  .field-invalid:focus-visible {
     outline-color: var(--color-danger);
   }
 
@@ -377,16 +382,6 @@
     width: 16px;
     height: 16px;
     accent-color: var(--color-accent);
-  }
-
-  .alert-error {
-    border: var(--border-strong);
-    border-radius: var(--radius-sm);
-    background-color: var(--color-danger);
-    padding: 10px 12px;
-    font-size: 14px;
-    line-height: 1.4;
-    color: var(--color-on-danger);
   }
 
   .error-box {

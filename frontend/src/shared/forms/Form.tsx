@@ -1,6 +1,6 @@
-import type { ReactNode, FormHTMLAttributes } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
-type Props = Omit<FormHTMLAttributes<HTMLFormElement>, "className"> & {
+type Props = Omit<ComponentProps<"form">, "className"> & {
   children: ReactNode;
   extraClass?: string;
 };
