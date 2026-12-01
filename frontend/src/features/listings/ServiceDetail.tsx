@@ -7,6 +7,7 @@ import {
   TagList,
   formatTimeSince,
   ErrorMessage,
+  useDocumentTitle,
 } from "../../shared";
 import { serviceDetailQueryOptions } from "./queries";
 import { DetailSkeleton } from "./DetailSkeleton";
@@ -23,6 +24,8 @@ export function ServiceDetail() {
     error,
     refetch,
   } = useQuery(serviceDetailQueryOptions(queryClient, id));
+
+  useDocumentTitle(service?.company);
 
   if (isPending) {
     return <DetailSkeleton kind="service" />;

@@ -8,6 +8,7 @@ import {
   ErrorMessage,
   formatTimeSince,
   PinIcon,
+  useDocumentTitle,
 } from "../../shared";
 import { marketDetailQueryOptions } from "./queries";
 import { DetailSkeleton } from "./DetailSkeleton";
@@ -25,6 +26,8 @@ export function MarketDetail() {
     error,
     refetch,
   } = useQuery(marketDetailQueryOptions(queryClient, id));
+
+  useDocumentTitle(market?.title);
 
   if (isPending) {
     return <DetailSkeleton kind="market" />;

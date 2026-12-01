@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Button, Container, ErrorMessage } from "../../shared";
+import { Button, Container, ErrorMessage, useDocumentTitle } from "../../shared";
 import { AppError, throwIfNotOk } from "../../lib/httpError";
 import { listingsQueryOptions } from "../listings";
 import { PaymentStep } from "./PaymentStep";
@@ -158,6 +158,8 @@ async function confirmPayment(body: ConfirmVars): Promise<PayKind> {
 }
 
 function PayLayout({ title, children }: { title: string; children: ReactNode }) {
+  useDocumentTitle(title);
+
   return (
     <main>
       <article className="py-8 pb-20 md:py-10">

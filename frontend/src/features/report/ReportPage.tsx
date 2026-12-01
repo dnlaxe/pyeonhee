@@ -17,6 +17,7 @@ import {
   Skeleton,
   TextareaInput,
   TextInput,
+  useDocumentTitle,
 } from "../../shared";
 
 type ReportErrors = {
@@ -136,6 +137,14 @@ export function ReportPage() {
       return { kind: "received" as const };
     },
   });
+
+  useDocumentTitle(
+    sent
+      ? "Report received"
+      : data
+        ? `Reporting ${data.title ?? data.company}`
+        : "Report post",
+  );
 
   if (!path) {
     return <Navigate to="/" replace />;

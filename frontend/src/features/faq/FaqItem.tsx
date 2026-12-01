@@ -30,7 +30,7 @@ export function FaqList({ sections }: { sections: FaqSection[] }) {
     <div className={styles.list}>
       {sections.map((section) => (
         <section key={section.title} className={styles.section}>
-          <h3 className={styles.heading}>{section.title}</h3>
+          <h2 className={styles.heading}>{section.title}</h2>
           <div className={styles.grid}>
             {section.faqs.map((faq) => {
               const key = `${section.title}:${faq.question}`;

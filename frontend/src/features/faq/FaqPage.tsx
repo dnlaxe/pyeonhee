@@ -1,8 +1,10 @@
-import { Container } from "../../shared";
+import { Container, useDocumentTitle } from "../../shared";
 import { faqSections } from "./constants";
 import { FaqList } from "./FaqItem";
 
 export function FaqPage() {
+  useDocumentTitle("FAQs");
+
   return (
     <main>
       <section className="scroll-mt-20 py-20 max-md:py-14">

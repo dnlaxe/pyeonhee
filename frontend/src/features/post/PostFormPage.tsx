@@ -1,5 +1,5 @@
 import { Navigate, useParams } from "react-router";
-import { Container, FaqLink, PageHeader } from "../../shared";
+import { Container, FaqLink, PageHeader, useDocumentTitle } from "../../shared";
 import { config, postCopy } from "../../config";
 import { JobPostForm } from "./JobPostForm";
 import { MarketPostForm } from "./MarketPostForm";
@@ -9,6 +9,8 @@ export function PostFormPage() {
   const { kind } = useParams();
   const postKind = config.postKinds.find((item) => item === kind);
   const kindInfo = postKind ? postCopy[postKind] : null;
+  useDocumentTitle(kindInfo?.title);
+
   if (!kindInfo) {
     return <Navigate to="/post" replace />;
   }

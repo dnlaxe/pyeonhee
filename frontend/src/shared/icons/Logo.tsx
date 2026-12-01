@@ -32,7 +32,11 @@ export function Logo({ to = "/", showWordmark = true, extraClass }: Props) {
   }`;
 
   return (
-    <Link to={to} className={logoClass}>
+    <Link
+      to={to}
+      className={logoClass}
+      aria-label={showWordmark ? undefined : "pyeonhee home"}
+    >
       <LogoMark />
       {showWordmark ? <span className="logo-wordmark">pyeonhee</span> : null}
     </Link>
