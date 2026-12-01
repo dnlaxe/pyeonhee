@@ -17,6 +17,7 @@
 :root {
   color-scheme: light;
 
+  --color-focus: #1d84a6;
   --color-on-accent: #1a1a1a;
   --color-on-danger: #ffffff;
   --color-elevated: #ffffff;
@@ -77,6 +78,7 @@
   --color-body: #c9cdd4;
   --color-accent: #6fc8e4;
   --color-accent-hover: #89d4ec;
+  --color-focus: var(--color-accent);
   --color-border: #2a2d33;
   --color-surface: #181a1e;
   --color-danger: #f87171;

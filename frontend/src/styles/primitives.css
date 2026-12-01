@@ -294,8 +294,8 @@
   }
 
   .btn-upload:has(:focus-visible) {
-    outline: 2px solid var(--color-text);
-    outline-offset: 2px;
+    outline: 2px solid var(--color-focus);
+    outline-offset: 1px;
   }
 
   .btn-upload-disabled {
@@ -326,7 +326,7 @@
   .field-input:focus-visible,
   .field-select:focus-visible,
   .field-textarea:focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 2px solid var(--color-focus);
     outline-offset: 1px;
   }
 
