@@ -52,6 +52,9 @@ export type ServiceFields = {
   location: string;
   email: string;
   webpage: string;
+  kakaoTalk: string;
+  whatsApp: string;
+  instagram: string;
   message: string;
   logo?: PhotoSpec;
 };

@@ -8,7 +8,15 @@ export const config = {
 
 // Must match backend/internal/app/rules.go.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const WEBPAGE_PATTERN = /^https?:\/\/.+/i;
+const WEBPAGE_PATTERN = /^https?:\/\/\S+$/i;
+const KAKAO_ID_PATTERN = /^@?[\p{L}\p{N}._-]{2,64}$/u;
+const WHATSAPP_URL_PATTERN =
+  /^https?:\/\/(?:www\.)?wa\.me\/\+?\d{7,15}(?:\/|\?\S*)?$/i;
+const WHATSAPP_PHONE_PATTERN = /^\+?[\d\s().-]+$/;
+const INSTAGRAM_HANDLE_PATTERN =
+  /^@?[A-Za-z0-9_](?:[A-Za-z0-9._]{0,28}[A-Za-z0-9_])?$/;
+const INSTAGRAM_URL_PATTERN =
+  /^https?:\/\/(?:www\.|m\.)?instagram\.com\/([A-Za-z0-9_](?:[A-Za-z0-9._]{0,28}[A-Za-z0-9_])?)\/?(?:\?\S*)?$/i;
 const ALLOWED_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 
@@ -144,6 +152,23 @@ export const formRules = {
     webpage: {
       maxLength: 500,
       pattern: WEBPAGE_PATTERN,
+    },
+    kakaoTalk: {
+      maxLength: 300,
+      urlPattern: WEBPAGE_PATTERN,
+      idPattern: KAKAO_ID_PATTERN,
+    },
+    whatsApp: {
+      maxLength: 200,
+      urlPattern: WHATSAPP_URL_PATTERN,
+      phonePattern: WHATSAPP_PHONE_PATTERN,
+      minDigits: 7,
+      maxDigits: 15,
+    },
+    instagram: {
+      maxLength: 200,
+      handlePattern: INSTAGRAM_HANDLE_PATTERN,
+      urlPattern: INSTAGRAM_URL_PATTERN,
     },
     message: BODY_RULE,
     photos: {

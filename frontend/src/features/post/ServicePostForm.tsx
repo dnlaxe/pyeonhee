@@ -31,6 +31,9 @@ type ServiceDraft = {
   location: string;
   email: string;
   webpage: string;
+  kakaoTalk: string;
+  whatsApp: string;
+  instagram: string;
   message: string;
   method: string;
 };
@@ -80,6 +83,9 @@ export function ServicePostForm() {
           location: fields.location,
           email: fields.email,
           webpage: fields.webpage,
+          kakaoTalk: fields.kakaoTalk,
+          whatsApp: fields.whatsApp,
+          instagram: fields.instagram,
           message: fields.message,
           logo: file ? toPhotoSpec(file) : undefined,
         },
@@ -188,6 +194,9 @@ export function ServicePostForm() {
             location: String(data.get("location") ?? ""),
             email: String(data.get("email") ?? ""),
             webpage: String(data.get("webpage") ?? ""),
+            kakaoTalk: String(data.get("kakaoTalk") ?? ""),
+            whatsApp: String(data.get("whatsApp") ?? ""),
+            instagram: String(data.get("instagram") ?? ""),
             message: String(data.get("message") ?? ""),
             method: String(data.get("method") ?? ""),
           });
@@ -250,34 +259,95 @@ export function ServicePostForm() {
               defaultValue={draft?.location ?? ""}
             />
           </FormField>
-          <FormField label="Email address:" error={errors.email}>
-            <TextInput
-              type="email"
-              name="email"
-              inputMode="email"
-              autoComplete="email"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              required
-              invalid={Boolean(errors.email)}
-              defaultValue={draft?.email ?? ""}
-            />
-          </FormField>
-          <FormField label="Webpage link:" error={errors.webpage}>
-            <TextInput
-              type="url"
-              name="webpage"
-              inputMode="url"
-              autoComplete="url"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder="https://"
-              invalid={Boolean(errors.webpage)}
-              defaultValue={draft?.webpage ?? ""}
-            />
-          </FormField>
+          <fieldset className="field-fieldset m-0 flex min-w-0 flex-col gap-5 p-0">
+            <legend className="field-label mb-2 p-0">
+              Contact (at least one):
+            </legend>
+            {errors.contact ? (
+              <span id="service-contact-error" className="field-error">
+                {errors.contact}
+              </span>
+            ) : null}
+            <FormField label="Email address:" error={errors.email}>
+              <TextInput
+                type="email"
+                name="email"
+                inputMode="email"
+                autoComplete="email"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-describedby={
+                  errors.contact ? "service-contact-error" : undefined
+                }
+                invalid={Boolean(errors.email || errors.contact)}
+                defaultValue={draft?.email ?? ""}
+              />
+            </FormField>
+            <FormField label="Webpage link:" error={errors.webpage}>
+              <TextInput
+                type="url"
+                name="webpage"
+                inputMode="url"
+                autoComplete="url"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="https://"
+                aria-describedby={
+                  errors.contact ? "service-contact-error" : undefined
+                }
+                invalid={Boolean(errors.webpage || errors.contact)}
+                defaultValue={draft?.webpage ?? ""}
+              />
+            </FormField>
+            <FormField label="KakaoTalk:" error={errors.kakaoTalk}>
+              <TextInput
+                type="text"
+                name="kakaoTalk"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="ID (e.g. immikorea) or https://pf.kakao.com/..."
+                aria-describedby={
+                  errors.contact ? "service-contact-error" : undefined
+                }
+                invalid={Boolean(errors.kakaoTalk || errors.contact)}
+                defaultValue={draft?.kakaoTalk ?? ""}
+              />
+            </FormField>
+            <FormField label="WhatsApp:" error={errors.whatsApp}>
+              <TextInput
+                type="text"
+                name="whatsApp"
+                autoComplete="tel"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="+82-10-1234-5678 or https://wa.me/..."
+                aria-describedby={
+                  errors.contact ? "service-contact-error" : undefined
+                }
+                invalid={Boolean(errors.whatsApp || errors.contact)}
+                defaultValue={draft?.whatsApp ?? ""}
+              />
+            </FormField>
+            <FormField label="Instagram:" error={errors.instagram}>
+              <TextInput
+                type="text"
+                name="instagram"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="@handle or https://instagram.com/..."
+                aria-describedby={
+                  errors.contact ? "service-contact-error" : undefined
+                }
+                invalid={Boolean(errors.instagram || errors.contact)}
+                defaultValue={draft?.instagram ?? ""}
+              />
+            </FormField>
+          </fieldset>
           <FormField label="Message:" error={errors.message}>
             <TextareaInput
               name="message"

@@ -32,8 +32,11 @@ export type ServiceItem = {
   location: string;
   logo: string;
   blurb: string;
-  contact: string;
+  contact?: string;
   webpage?: string;
+  kakaoTalk?: string;
+  whatsApp?: string;
+  instagram?: string;
   tags: ServiceTag[];
   createdAt: string;
 };
