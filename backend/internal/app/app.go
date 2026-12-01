@@ -67,11 +67,10 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 
 	var photos PhotoStore
 	if cfg.UploadsBucket != "" {
-		uploads, err := newS3Client(ctx)
+		photos, err = newS3PhotoStoreFromAWS(ctx, cfg.UploadsBucket)
 		if err != nil {
 			return nil, err
 		}
-		photos = newS3PhotoStore(uploads, cfg.UploadsBucket)
 	}
 
 	return &App{

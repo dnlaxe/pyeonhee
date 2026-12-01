@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
@@ -78,13 +79,23 @@ func tmpKeyFor(mediaKey string) (string, error) {
 	return tmpPhotoPrefix + rest, nil
 }
 
-type s3PhotoStore struct {
-	client *s3.Client
-	bucket string
+type s3ObjectClient interface {
+	HeadObject(ctx context.Context, params *s3.HeadObjectInput, optFns ...func(*s3.Options)) (*s3.HeadObjectOutput, error)
+	CopyObject(ctx context.Context, params *s3.CopyObjectInput, optFns ...func(*s3.Options)) (*s3.CopyObjectOutput, error)
 }
 
-func newS3PhotoStore(client *s3.Client, bucket string) *s3PhotoStore {
-	return &s3PhotoStore{client: client, bucket: bucket}
+type s3PresignClient interface {
+	PresignPutObject(ctx context.Context, params *s3.PutObjectInput, optFns ...func(*s3.PresignOptions)) (*v4.PresignedHTTPRequest, error)
+}
+
+type s3PhotoStore struct {
+	client    s3ObjectClient
+	presigner s3PresignClient
+	bucket    string
+}
+
+func newS3PhotoStore(client s3ObjectClient, presigner s3PresignClient, bucket string) *s3PhotoStore {
+	return &s3PhotoStore{client: client, presigner: presigner, bucket: bucket}
 }
 
 func (s *s3PhotoStore) PresignUpload(ctx context.Context, spec PhotoSpec) (string, PhotoUpload, error) {
@@ -96,7 +107,7 @@ func (s *s3PhotoStore) PresignUpload(ctx context.Context, spec PhotoSpec) (strin
 	tmpKey := tmpPhotoPrefix + name
 	mediaKey := photoPrefix + name
 
-	out, err := s3.NewPresignClient(s.client).PresignPutObject(ctx, &s3.PutObjectInput{
+	out, err := s.presigner.PresignPutObject(ctx, &s3.PutObjectInput{
 		Bucket:        aws.String(s.bucket),
 		Key:           aws.String(tmpKey),
 		ContentType:   aws.String(spec.ContentType),
@@ -148,15 +159,16 @@ func (s *s3PhotoStore) Promote(ctx context.Context, mediaKey string) error {
 	return err
 }
 
-func newS3Client(ctx context.Context) (*s3.Client, error) {
+func newS3PhotoStoreFromAWS(ctx context.Context, bucket string) (*s3PhotoStore, error) {
 	cfg, err := awsconfig.LoadDefaultConfig(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return s3.NewFromConfig(cfg, func(o *s3.Options) {
+	client := s3.NewFromConfig(cfg, func(o *s3.Options) {
 		o.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
 		o.ResponseChecksumValidation = aws.ResponseChecksumValidationWhenRequired
-	}), nil
+	})
+	return newS3PhotoStore(client, s3.NewPresignClient(client), bucket), nil
 }
 
 var errBadPhoto = errors.New("bad photo")
