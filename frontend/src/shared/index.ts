@@ -9,6 +9,7 @@ export { ErrorMessage } from "./ui/ErrorMessage";
 export { Skeleton } from "./ui/Skeleton";
 
 export { Form } from "./forms/Form";
+export { focusFirstInvalid } from "./forms/focusFirstInvalid";
 export { FormField } from "./forms/FormField";
 export { RadioGroup } from "./forms/RadioGroup";
 export { SelectInput } from "./forms/SelectInput";

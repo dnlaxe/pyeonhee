@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Navigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formRules } from "../../config";
@@ -11,6 +11,7 @@ import {
   ErrorMessage,
   FaqLink,
   Form,
+  focusFirstInvalid,
   FormField,
   PageHeader,
   Skeleton,
@@ -60,6 +61,7 @@ export function ReportPage() {
     null,
   );
   const [botCheckError, setBotCheckError] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
 
   const path =
     kind === "job"
@@ -220,13 +222,17 @@ export function ReportPage() {
           ) : (
             <>
               <Form
+                ref={formRef}
                 noValidate
                 onSubmit={(e) => {
                   const formData = new FormData(e.currentTarget);
                   const next = validateReport(formData);
                   setSubmitted(true);
                   setErrors(next);
-                  if (Object.keys(next).length > 0) return;
+                  if (Object.keys(next).length > 0) {
+                    focusFirstInvalid(e.currentTarget);
+                    return;
+                  }
                   setFields({
                     email: String(formData.get("email") ?? "").trim(),
                     message: String(formData.get("message") ?? "").trim(),
@@ -288,6 +294,7 @@ export function ReportPage() {
                         if (result.kind === "invalid") {
                           setErrors(result.errors);
                           setReady(false);
+                          focusFirstInvalid(formRef.current);
                           return;
                         }
                         setSent(true);

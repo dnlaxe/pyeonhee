@@ -1,10 +1,11 @@
-import { useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import { useNavigate } from "react-router";
 import { useMutation } from "@tanstack/react-query";
 import {
   BotCheck,
   Button,
   Form,
+  focusFirstInvalid,
   FormErrorSummary,
   FormField,
   PhotoUpload,
@@ -59,6 +60,7 @@ export function JobPostForm() {
   const areas = track === "" ? [] : formRules.jobs.track.options[track];
   const navigate = useNavigate();
   const [ready, setReady] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const photoRules = formRules.jobs.photos;
   const MAX_PHOTOS = photoRules.max;
@@ -140,7 +142,7 @@ export function JobPostForm() {
           if (result.kind === "invalid") {
             setErrors(result.errors);
             setReady(false);
-            window.scrollTo({ top: 0, behavior: "smooth" });
+            focusFirstInvalid(formRef.current);
             return;
           }
           if (result.kind === "uploadFailed") {
@@ -180,6 +182,7 @@ export function JobPostForm() {
   return (
     <>
       <Form
+        ref={formRef}
         noValidate
         onSubmit={(e) => {
           const data = new FormData(e.currentTarget);
@@ -187,7 +190,7 @@ export function JobPostForm() {
           setSubmitted(true);
           setErrors(next);
           if (Object.keys(next).length > 0) {
-            window.scrollTo({ top: 0, behavior: "smooth" });
+            focusFirstInvalid(e.currentTarget);
             return;
           }
           setFields({

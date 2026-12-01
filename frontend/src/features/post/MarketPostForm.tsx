@@ -1,10 +1,11 @@
-import { useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import { useNavigate } from "react-router";
 import { useMutation } from "@tanstack/react-query";
 import {
   BotCheck,
   Button,
   Form,
+  focusFirstInvalid,
   FormErrorSummary,
   FormField,
   PhotoUpload,
@@ -64,6 +65,7 @@ export function MarketPostForm() {
     remaining: PendingUpload[];
   } | null>(null);
   const navigate = useNavigate();
+  const formRef = useRef<HTMLFormElement>(null);
 
   const mutation = useMutation({
     mutationFn: async ({
@@ -141,7 +143,7 @@ export function MarketPostForm() {
           if (result.kind === "invalid") {
             setErrors(result.errors);
             setReady(false);
-            window.scrollTo({ top: 0, behavior: "smooth" });
+            focusFirstInvalid(formRef.current);
             return;
           }
           if (result.kind === "uploadFailed") {
@@ -181,6 +183,7 @@ export function MarketPostForm() {
   return (
     <>
       <Form
+        ref={formRef}
         noValidate
         onSubmit={(e) => {
           const data = new FormData(e.currentTarget);
@@ -188,7 +191,7 @@ export function MarketPostForm() {
           setSubmitted(true);
           setErrors(next);
           if (Object.keys(next).length > 0) {
-            window.scrollTo({ top: 0, behavior: "smooth" });
+            focusFirstInvalid(e.currentTarget);
             return;
           }
           setFields({

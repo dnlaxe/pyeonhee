@@ -293,6 +293,11 @@
     background-color: var(--color-surface);
   }
 
+  .btn-upload:has(:focus-visible) {
+    outline: 2px solid var(--color-text);
+    outline-offset: 2px;
+  }
+
   .btn-upload-disabled {
     pointer-events: none;
     opacity: 0.5;
@@ -318,9 +323,9 @@
     color: var(--color-text);
   }
 
-  .field-input:focus,
-  .field-select:focus,
-  .field-textarea:focus {
+  .field-input:focus-visible,
+  .field-select:focus-visible,
+  .field-textarea:focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 1px;
   }
@@ -342,7 +347,7 @@
     border-color: var(--color-danger);
   }
 
-  .field-invalid:focus {
+  .field-invalid:focus-visible {
     outline-color: var(--color-danger);
   }
 
