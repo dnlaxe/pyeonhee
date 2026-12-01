@@ -384,16 +384,6 @@
     accent-color: var(--color-accent);
   }
 
-  .alert-error {
-    border: var(--border-strong);
-    border-radius: var(--radius-sm);
-    background-color: var(--color-danger);
-    padding: 10px 12px;
-    font-size: 14px;
-    line-height: 1.4;
-    color: var(--color-on-danger);
-  }
-
   .error-box {
     border-radius: var(--radius-sm);
     background-color: var(--color-bg);

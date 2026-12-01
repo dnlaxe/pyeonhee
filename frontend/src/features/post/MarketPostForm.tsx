@@ -220,7 +220,6 @@ export function MarketPostForm() {
           setErrors(validateMarket(data));
         }}
       >
-        <FormErrorSummary count={Object.keys(errors).length} />
         <fieldset
           disabled={ready}
           className="field-fieldset m-0 flex min-w-0 flex-col gap-5 p-0"
@@ -352,9 +351,10 @@ export function MarketPostForm() {
         </fieldset>
 
         {!ready ? (
-          <Button type="submit" extraClass="mt-2">
-            Send
-          </Button>
+          <div className="mt-2 flex flex-col gap-2">
+            <FormErrorSummary count={Object.keys(errors).length} />
+            <Button type="submit">Send</Button>
+          </div>
         ) : null}
       </Form>
       {ready && fields && failedUpload ? (
