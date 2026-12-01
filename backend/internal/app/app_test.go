@@ -395,6 +395,7 @@ func TestCreateServiceContacts(t *testing.T) {
 		}
 
 		body := `{
+			"email":"  owner@example.com  ",
 			"company":"Seoul Dental",
 			"category":"Dental",
 			"location":"Gangnam",
@@ -412,7 +413,8 @@ func TestCreateServiceContacts(t *testing.T) {
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("status = %d body = %s", rec.Code, rec.Body.String())
 		}
-		if st.service == nil || st.service.Contact != "" ||
+		if st.service == nil || st.service.PosterEmail != "owner@example.com" ||
+			st.service.Contact != "" ||
 			st.service.KakaoTalk != "seouldental" ||
 			st.service.WhatsApp != "+82-10-1234-5678" ||
 			st.service.Instagram != "@seouldental" {
@@ -427,6 +429,7 @@ func TestCreateServiceContacts(t *testing.T) {
 		}
 
 		body := `{
+			"email":"owner@example.com",
 			"company":"Seoul Dental",
 			"category":"Dental",
 			"location":"Gangnam",

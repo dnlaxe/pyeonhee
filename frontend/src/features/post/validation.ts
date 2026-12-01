@@ -161,6 +161,7 @@ export type ServiceErrors = {
   category?: string;
   location?: string;
   email?: string;
+  contactEmail?: string;
   webpage?: string;
   kakaoTalk?: string;
   whatsApp?: string;
@@ -202,6 +203,7 @@ export function validateService(data: FormData): ServiceErrors {
   const category = String(data.get("category") ?? "").trim();
   const location = String(data.get("location") ?? "").trim();
   const email = String(data.get("email") ?? "").trim();
+  const contactEmail = String(data.get("contactEmail") ?? "").trim();
   const webpage = String(data.get("webpage") ?? "").trim();
   const kakaoTalk = String(data.get("kakaoTalk") ?? "").trim();
   const whatsApp = String(data.get("whatsApp") ?? "").trim();
@@ -228,11 +230,19 @@ export function validateService(data: FormData): ServiceErrors {
     errors.location = "Shorten the location.";
   }
 
-  if (email !== "") {
-    if (email.length > rules.email.maxLength) {
-      errors.email = "Shorten the email address.";
-    } else if (!rules.email.pattern.test(email)) {
-      errors.email = "Enter a full email address, like name@example.com.";
+  if (email === "") {
+    errors.email = "Enter an email address.";
+  } else if (email.length > rules.email.maxLength) {
+    errors.email = "Shorten the email address.";
+  } else if (!rules.email.pattern.test(email)) {
+    errors.email = "Enter a full email address, like name@example.com.";
+  }
+
+  if (contactEmail !== "") {
+    if (contactEmail.length > rules.email.maxLength) {
+      errors.contactEmail = "Shorten the email address.";
+    } else if (!rules.email.pattern.test(contactEmail)) {
+      errors.contactEmail = "Enter a full email address, like name@example.com.";
     }
   }
 
@@ -271,7 +281,7 @@ export function validateService(data: FormData): ServiceErrors {
     }
   }
 
-  if (!email && !webpage && !kakaoTalk && !whatsApp && !instagram) {
+  if (!contactEmail && !webpage && !kakaoTalk && !whatsApp && !instagram) {
     errors.contact = "Add at least one way to reach you.";
   }
 

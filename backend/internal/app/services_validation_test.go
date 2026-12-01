@@ -7,11 +7,12 @@ import (
 
 func validCreateServiceRequest() CreateServiceRequest {
 	return CreateServiceRequest{
-		Company:  "Seoul Legal Clinic",
-		Category: "Visa & Legal",
-		Location: "Seoul",
-		Email:    "help@example.com",
-		Message:  strings.Repeat("a", minBodyLength),
+		Company:      "Seoul Legal Clinic",
+		Category:     "Visa & Legal",
+		Location:     "Seoul",
+		Email:        "owner@example.com",
+		ContactEmail: "help@example.com",
+		Message:      strings.Repeat("a", minBodyLength),
 	}
 }
 
@@ -71,69 +72,74 @@ func TestCreateServiceRequestValidateContacts(t *testing.T) {
 		modify    func(r *CreateServiceRequest)
 		wantField string
 	}{
-		// At-least-one contact rule
-		{"no contacts", func(r *CreateServiceRequest) { r.Email = "" }, "contact"},
-		{"email only", func(r *CreateServiceRequest) {}, ""},
+		// Required private receipt email
+		{"missing receipt email", func(r *CreateServiceRequest) { r.Email = "" }, "email"},
+		{"bad receipt email", func(r *CreateServiceRequest) { r.Email = "name@" }, "email"},
+		{"receipt email too long", func(r *CreateServiceRequest) { r.Email = strings.Repeat("a", maxEmailLength) + "@b.co" }, "email"},
+
+		// At-least-one public contact rule
+		{"no public contacts", func(r *CreateServiceRequest) { r.ContactEmail = "" }, "contact"},
+		{"public contact email only", func(r *CreateServiceRequest) {}, ""},
 		{"webpage only", func(r *CreateServiceRequest) {
-			r.Email = ""
+			r.ContactEmail = ""
 			r.Webpage = "https://example.com"
 		}, ""},
 		{"kakaoTalk URL only", func(r *CreateServiceRequest) {
-			r.Email = ""
+			r.ContactEmail = ""
 			r.KakaoTalk = "https://pf.kakao.com/_abc/chat"
 		}, ""},
 		{"kakaoTalk ID only", func(r *CreateServiceRequest) {
-			r.Email = ""
+			r.ContactEmail = ""
 			r.KakaoTalk = "immikorea"
 		}, ""},
 		{"kakaoTalk @handle", func(r *CreateServiceRequest) {
-			r.Email = ""
+			r.ContactEmail = ""
 			r.KakaoTalk = "@scmhc"
 		}, ""},
 		{"kakaoTalk Korean channel ID", func(r *CreateServiceRequest) {
-			r.Email = ""
+			r.ContactEmail = ""
 			r.KakaoTalk = "@서울클리닉"
 		}, ""},
 		{"whatsApp phone only", func(r *CreateServiceRequest) {
-			r.Email = ""
+			r.ContactEmail = ""
 			r.WhatsApp = "+82-10-1234-5678"
 		}, ""},
 		{"whatsApp phone spaces", func(r *CreateServiceRequest) {
-			r.Email = ""
+			r.ContactEmail = ""
 			r.WhatsApp = "010 1234 5678"
 		}, ""},
 		{"whatsApp phone parens", func(r *CreateServiceRequest) {
-			r.Email = ""
+			r.ContactEmail = ""
 			r.WhatsApp = "+1 (555) 123-4567"
 		}, ""},
 		{"whatsApp wa.me URL", func(r *CreateServiceRequest) {
-			r.Email = ""
+			r.ContactEmail = ""
 			r.WhatsApp = "https://wa.me/821012345678"
 		}, ""},
 		{"whatsApp wa.me URL with query", func(r *CreateServiceRequest) {
-			r.Email = ""
+			r.ContactEmail = ""
 			r.WhatsApp = "https://wa.me/821012345678?text=Hi"
 		}, ""},
 		{"instagram @handle only", func(r *CreateServiceRequest) {
-			r.Email = ""
+			r.ContactEmail = ""
 			r.Instagram = "@seoul.clinic"
 		}, ""},
 		{"instagram bare handle", func(r *CreateServiceRequest) {
-			r.Email = ""
+			r.ContactEmail = ""
 			r.Instagram = "seoul_clinic"
 		}, ""},
 		{"instagram full URL", func(r *CreateServiceRequest) {
-			r.Email = ""
+			r.ContactEmail = ""
 			r.Instagram = "https://www.instagram.com/seoul_clinic/"
 		}, ""},
 		{"instagram URL with query", func(r *CreateServiceRequest) {
-			r.Email = ""
+			r.ContactEmail = ""
 			r.Instagram = "https://instagram.com/seoul.clinic?igsh=abc"
 		}, ""},
 
-		// Invalid email & webpage
-		{"bad email", func(r *CreateServiceRequest) { r.Email = "name@" }, "email"},
-		{"email too long", func(r *CreateServiceRequest) { r.Email = strings.Repeat("a", maxEmailLength) + "@b.co" }, "email"},
+		// Invalid public contactEmail & webpage
+		{"bad contact email", func(r *CreateServiceRequest) { r.ContactEmail = "name@" }, "contactEmail"},
+		{"contact email too long", func(r *CreateServiceRequest) { r.ContactEmail = strings.Repeat("a", maxEmailLength) + "@b.co" }, "contactEmail"},
 		{"webpage javascript scheme", func(r *CreateServiceRequest) { r.Webpage = "javascript:alert(1)" }, "webpage"},
 		{"webpage missing scheme", func(r *CreateServiceRequest) { r.Webpage = "example.com" }, "webpage"},
 		{"webpage with spaces", func(r *CreateServiceRequest) { r.Webpage = "https://example.com foo" }, "webpage"},
@@ -188,7 +194,8 @@ func TestCreateServiceRequestValidateContacts(t *testing.T) {
 func TestCreateServiceRequestNormalizeTrimsBeforeValidate(t *testing.T) {
 	t.Run("trims messenger fields", func(t *testing.T) {
 		req := validCreateServiceRequest()
-		req.Email = "   "
+		req.Email = "  owner@example.com  "
+		req.ContactEmail = "   "
 		req.KakaoTalk = "  immikorea  "
 		req.WhatsApp = "  +82-10-1234-5678  "
 		req.Instagram = "  @seoul_clinic  "
@@ -197,14 +204,15 @@ func TestCreateServiceRequestNormalizeTrimsBeforeValidate(t *testing.T) {
 		if errs := req.validate(); len(errs) != 0 {
 			t.Fatalf("want no errors, got %v", errs)
 		}
-		if req.Email != "" || req.KakaoTalk != "immikorea" || req.WhatsApp != "+82-10-1234-5678" || req.Instagram != "@seoul_clinic" {
+		if req.Email != "owner@example.com" || req.ContactEmail != "" ||
+			req.KakaoTalk != "immikorea" || req.WhatsApp != "+82-10-1234-5678" || req.Instagram != "@seoul_clinic" {
 			t.Fatalf("not trimmed: %+v", req)
 		}
 	})
 
 	t.Run("whitespace-only contacts trigger contact error", func(t *testing.T) {
 		req := validCreateServiceRequest()
-		req.Email = "   "
+		req.ContactEmail = "   "
 		req.KakaoTalk = "   "
 
 		req.normalize()

@@ -51,6 +51,7 @@ export type ServiceFields = {
   category: string;
   location: string;
   email: string;
+  contactEmail: string;
   webpage: string;
   kakaoTalk: string;
   whatsApp: string;

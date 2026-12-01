@@ -16,8 +16,9 @@ type ServiceItem struct {
 	Company    string   `dynamodbav:"company"`
 	Location   string   `dynamodbav:"location"`
 	Logo       string   `dynamodbav:"logo"`
-	Blurb      string   `dynamodbav:"blurb"`
-	Contact    string   `dynamodbav:"contact,omitempty"`
+	Blurb       string   `dynamodbav:"blurb"`
+	PosterEmail string   `dynamodbav:"posterEmail,omitempty"`
+	Contact     string   `dynamodbav:"contact,omitempty"`
 	Webpage    string   `dynamodbav:"webpage,omitempty"`
 	KakaoTalk  string   `dynamodbav:"kakaoTalk,omitempty"`
 	WhatsApp   string   `dynamodbav:"whatsApp,omitempty"`

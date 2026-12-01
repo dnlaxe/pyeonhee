@@ -11,6 +11,7 @@ func (r *CreateServiceRequest) normalize() {
 	r.Category = strings.TrimSpace(r.Category)
 	r.Location = strings.TrimSpace(r.Location)
 	r.Email = strings.TrimSpace(r.Email)
+	r.ContactEmail = strings.TrimSpace(r.ContactEmail)
 	r.Webpage = strings.TrimSpace(r.Webpage)
 	r.KakaoTalk = strings.TrimSpace(r.KakaoTalk)
 	r.WhatsApp = strings.TrimSpace(r.WhatsApp)
@@ -48,11 +49,19 @@ func (r CreateServiceRequest) validate() map[string]string {
 		errs["location"] = "Shorten the location."
 	}
 
-	if r.Email != "" {
-		if utf8.RuneCountInString(r.Email) > maxEmailLength {
-			errs["email"] = "Shorten the email address."
-		} else if !emailPattern.MatchString(r.Email) {
-			errs["email"] = "Enter a full email address, like name@example.com."
+	if r.Email == "" {
+		errs["email"] = "Enter an email address."
+	} else if utf8.RuneCountInString(r.Email) > maxEmailLength {
+		errs["email"] = "Shorten the email address."
+	} else if !emailPattern.MatchString(r.Email) {
+		errs["email"] = "Enter a full email address, like name@example.com."
+	}
+
+	if r.ContactEmail != "" {
+		if utf8.RuneCountInString(r.ContactEmail) > maxEmailLength {
+			errs["contactEmail"] = "Shorten the email address."
+		} else if !emailPattern.MatchString(r.ContactEmail) {
+			errs["contactEmail"] = "Enter a full email address, like name@example.com."
 		}
 	}
 
@@ -88,7 +97,7 @@ func (r CreateServiceRequest) validate() map[string]string {
 		}
 	}
 
-	if r.Email == "" && r.Webpage == "" && r.KakaoTalk == "" && r.WhatsApp == "" && r.Instagram == "" {
+	if r.ContactEmail == "" && r.Webpage == "" && r.KakaoTalk == "" && r.WhatsApp == "" && r.Instagram == "" {
 		errs["contact"] = "Add at least one way to reach you."
 	}
 

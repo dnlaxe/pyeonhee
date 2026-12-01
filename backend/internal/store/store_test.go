@@ -280,15 +280,16 @@ func TestPutReport(t *testing.T) {
 func TestPutAndGetServiceContacts(t *testing.T) {
 	db := &fakeDB{}
 	item := ServiceItem{
-		PK:         ServicePK("S1"),
-		SK:         SortKeyMeta,
-		EntityType: EntityService,
-		ID:         "S1",
-		Company:    "Seoul Dental",
-		KakaoTalk:  "seouldental",
-		WhatsApp:   "+82-10-1234-5678",
-		Instagram:  "@seouldental",
-		Status:     StatusPending,
+		PK:          ServicePK("S1"),
+		SK:          SortKeyMeta,
+		EntityType:  EntityService,
+		ID:          "S1",
+		Company:     "Seoul Dental",
+		PosterEmail: "owner@example.com",
+		KakaoTalk:   "seouldental",
+		WhatsApp:    "+82-10-1234-5678",
+		Instagram:   "@seouldental",
+		Status:      StatusPending,
 	}
 
 	s := New(db, "t")
@@ -298,7 +299,8 @@ func TestPutAndGetServiceContacts(t *testing.T) {
 	if _, hasContact := db.put.Item["contact"]; hasContact {
 		t.Fatalf("expected empty contact to be omitted, got %v", db.put.Item["contact"])
 	}
-	if str(db.put.Item["kakaoTalk"]) != "seouldental" ||
+	if str(db.put.Item["posterEmail"]) != "owner@example.com" ||
+		str(db.put.Item["kakaoTalk"]) != "seouldental" ||
 		str(db.put.Item["whatsApp"]) != "+82-10-1234-5678" ||
 		str(db.put.Item["instagram"]) != "@seouldental" {
 		t.Fatalf("put item contacts = %v", db.put.Item)
@@ -309,7 +311,8 @@ func TestPutAndGetServiceContacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Contact != "" || got.KakaoTalk != "seouldental" || got.WhatsApp != "+82-10-1234-5678" || got.Instagram != "@seouldental" {
+	if got.PosterEmail != "owner@example.com" || got.Contact != "" ||
+		got.KakaoTalk != "seouldental" || got.WhatsApp != "+82-10-1234-5678" || got.Instagram != "@seouldental" {
 		t.Fatalf("got service = %+v", got)
 	}
 }

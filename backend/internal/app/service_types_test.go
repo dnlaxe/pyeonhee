@@ -32,7 +32,8 @@ func TestCreateServiceRequestToItem(t *testing.T) {
 	if !slices.Equal(item.Tags, []string{"Visa & Legal"}) {
 		t.Fatalf("tags = %v", item.Tags)
 	}
-	if item.Contact != req.Email || item.Webpage != req.Webpage ||
+	if item.PosterEmail != req.Email || item.Contact != req.ContactEmail ||
+		item.Webpage != req.Webpage ||
 		item.KakaoTalk != req.KakaoTalk || item.WhatsApp != req.WhatsApp || item.Instagram != req.Instagram {
 		t.Fatalf("contacts = %+v", item)
 	}
@@ -44,15 +45,16 @@ func TestCreateServiceRequestToItem(t *testing.T) {
 func TestServiceResponseJSON(t *testing.T) {
 	t.Run("includes populated messenger contacts", func(t *testing.T) {
 		resp := toServiceResponse(store.ServiceItem{
-			ID:        "svc1",
-			Company:   "Seoul Legal Clinic",
-			Location:  "Seoul",
-			Contact:   "help@example.com",
-			Webpage:   "https://example.com",
-			KakaoTalk: "immikorea",
-			WhatsApp:  "+82-10-1234-5678",
-			Instagram: "@seoullegal",
-			Tags:      []string{"Visa & Legal"},
+			ID:          "svc1",
+			Company:     "Seoul Legal Clinic",
+			Location:    "Seoul",
+			PosterEmail: "private-receipt@example.com",
+			Contact:     "help@example.com",
+			Webpage:     "https://example.com",
+			KakaoTalk:   "immikorea",
+			WhatsApp:    "+82-10-1234-5678",
+			Instagram:   "@seoullegal",
+			Tags:        []string{"Visa & Legal"},
 		})
 
 		body, err := json.Marshal(resp)
@@ -70,6 +72,9 @@ func TestServiceResponseJSON(t *testing.T) {
 			if !strings.Contains(text, want) {
 				t.Fatalf("json %s missing %s", text, want)
 			}
+		}
+		if strings.Contains(text, "private-receipt@example.com") || strings.Contains(text, "posterEmail") {
+			t.Fatalf("public service JSON leaked posterEmail: %s", text)
 		}
 	})
 
