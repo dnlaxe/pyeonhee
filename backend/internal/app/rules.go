@@ -40,15 +40,15 @@ var (
 	marketCategories   = []string{"Furniture", "Electronics", "Clothing", "Kitchen", "Books", "Sports"}
 
 	serviceCategories = []string{
-		"Visa",
-		"Translation",
-		"Legal",
+		"Visa & Legal",
+		"Tax & Accounting",
 		"Housing",
-		"Banking",
-		"Phone & SIM",
-		"Moving",
-		"Tutoring",
-		"Healthcare",
-		"Business setup",
+		"Mental Health",
+		"Dental",
+		"Medical",
+		"Vets & Pets",
+		"Hair & Barber",
+		"Moving & Home",
+		"Other",
 	}
 )

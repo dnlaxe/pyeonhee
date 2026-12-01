@@ -224,7 +224,7 @@ func TestGetService(t *testing.T) {
 			Logo:      "media/services/logo.png",
 			Blurb:     "We help with visas.",
 			Contact:   "hi@example.com",
-			Tags:      []string{"Visa"},
+			Tags:      []string{"Visa & Legal"},
 			Status:    store.StatusPublished,
 			CreatedAt: "2026-01-02T00:00:00Z",
 		}},

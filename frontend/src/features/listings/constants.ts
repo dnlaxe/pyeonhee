@@ -13,16 +13,16 @@ export const marketFilters = [
 export type MarketTag = (typeof marketFilters)[number];
 
 export const serviceFilters = [
-  "Visa",
-  "Translation",
-  "Legal",
+  "Visa & Legal",
+  "Tax & Accounting",
   "Housing",
-  "Banking",
-  "Phone & SIM",
-  "Moving",
-  "Tutoring",
-  "Healthcare",
-  "Business setup",
+  "Mental Health",
+  "Dental",
+  "Medical",
+  "Vets & Pets",
+  "Hair & Barber",
+  "Moving & Home",
+  "Other",
 ] as const;
 
 export type ServiceTag = (typeof serviceFilters)[number];
