@@ -1,0 +1,92 @@
+package app
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dnlaxe/pyeonhee/backend/internal/store"
+)
+
+func TestCreateServiceRequestToItem(t *testing.T) {
+	req := validCreateServiceRequest()
+	req.Webpage = "https://example.com"
+	req.KakaoTalk = "https://pf.kakao.com/_abc"
+	req.WhatsApp = "+82-10-1234-5678"
+	req.Instagram = "@seoullegal"
+	now := time.Date(2026, 10, 13, 12, 0, 0, 0, time.FixedZone("KST", 9*60*60))
+
+	item := req.toServiceItem("SVC1", "media/logo.png", now)
+
+	if item.PK != "SERVICE#SVC1" || item.SK != store.SortKeyMeta || item.ID != "SVC1" {
+		t.Fatalf("keys = %q %q %q", item.PK, item.SK, item.ID)
+	}
+	if item.EntityType != store.EntityService || item.Status != store.StatusPending {
+		t.Fatalf("entity/status = %q %q", item.EntityType, item.Status)
+	}
+	if item.CreatedAt != "2026-10-13T03:00:00Z" {
+		t.Fatalf("createdAt = %q, want UTC RFC3339", item.CreatedAt)
+	}
+	if !slices.Equal(item.Tags, []string{"Visa & Legal"}) {
+		t.Fatalf("tags = %v", item.Tags)
+	}
+	if item.Contact != req.Email || item.Webpage != req.Webpage ||
+		item.KakaoTalk != req.KakaoTalk || item.WhatsApp != req.WhatsApp || item.Instagram != req.Instagram {
+		t.Fatalf("contacts = %+v", item)
+	}
+	if wantTTL := now.Add(store.PendingTTL).Unix(); item.TTL != wantTTL {
+		t.Fatalf("ttl = %d, want %d", item.TTL, wantTTL)
+	}
+}
+
+func TestServiceResponseJSON(t *testing.T) {
+	t.Run("includes populated messenger contacts", func(t *testing.T) {
+		resp := toServiceResponse(store.ServiceItem{
+			ID:        "svc1",
+			Company:   "Seoul Legal Clinic",
+			Location:  "Seoul",
+			Contact:   "help@example.com",
+			Webpage:   "https://example.com",
+			KakaoTalk: "immikorea",
+			WhatsApp:  "+82-10-1234-5678",
+			Instagram: "@seoullegal",
+			Tags:      []string{"Visa & Legal"},
+		})
+
+		body, err := json.Marshal(resp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(body)
+		for _, want := range []string{
+			`"contact":"help@example.com"`,
+			`"webpage":"https://example.com"`,
+			`"kakaoTalk":"immikorea"`,
+			`"whatsApp":"+82-10-1234-5678"`,
+			`"instagram":"@seoullegal"`,
+		} {
+			if !strings.Contains(text, want) {
+				t.Fatalf("json %s missing %s", text, want)
+			}
+		}
+	})
+
+	t.Run("omits empty optional contacts", func(t *testing.T) {
+		resp := toServiceResponse(store.ServiceItem{ID: "svc1", Company: "Seoul Legal Clinic"})
+		body, err := json.Marshal(resp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(body)
+		for _, absent := range []string{`"contact"`, `"webpage"`, `"kakaoTalk"`, `"whatsApp"`, `"instagram"`} {
+			if strings.Contains(text, absent) {
+				t.Fatalf("json %s should omit %s", text, absent)
+			}
+		}
+		if !strings.Contains(text, `"tags":[]`) {
+			t.Fatalf("json %s should serialize nil tags as []", text)
+		}
+	})
+}

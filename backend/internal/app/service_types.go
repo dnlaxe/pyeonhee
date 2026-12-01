@@ -12,22 +12,28 @@ type ServiceResponse struct {
 	Location  string   `json:"location"`
 	Logo      string   `json:"logo"`
 	Blurb     string   `json:"blurb"`
-	Contact   string   `json:"contact"`
+	Contact   string   `json:"contact,omitempty"`
 	Webpage   string   `json:"webpage,omitempty"`
+	KakaoTalk string   `json:"kakaoTalk,omitempty"`
+	WhatsApp  string   `json:"whatsApp,omitempty"`
+	Instagram string   `json:"instagram,omitempty"`
 	Tags      []string `json:"tags"`
 	Status    string   `json:"status"`
 	CreatedAt string   `json:"createdAt"`
 }
 
 type CreateServiceRequest struct {
-	Company  string `json:"company"`
-	Category string `json:"category"`
-	Location string `json:"location"`
-	Email    string `json:"email"`
-	Webpage  string `json:"webpage,omitempty"`
-	Message  string     `json:"message"`
-	Logo     *PhotoSpec `json:"logo,omitempty"`
-	Password string     `json:"password"`
+	Company   string     `json:"company"`
+	Category  string     `json:"category"`
+	Location  string     `json:"location"`
+	Email     string     `json:"email,omitempty"`
+	Webpage   string     `json:"webpage,omitempty"`
+	KakaoTalk string     `json:"kakaoTalk,omitempty"`
+	WhatsApp  string     `json:"whatsApp,omitempty"`
+	Instagram string     `json:"instagram,omitempty"`
+	Message   string     `json:"message"`
+	Logo      *PhotoSpec `json:"logo,omitempty"`
+	Password  string     `json:"password"`
 }
 
 func toServiceResponse(item store.ServiceItem) ServiceResponse {
@@ -43,6 +49,9 @@ func toServiceResponse(item store.ServiceItem) ServiceResponse {
 		Blurb:     item.Blurb,
 		Contact:   item.Contact,
 		Webpage:   item.Webpage,
+		KakaoTalk: item.KakaoTalk,
+		WhatsApp:  item.WhatsApp,
+		Instagram: item.Instagram,
 		Tags:      tags,
 		Status:    item.Status,
 		CreatedAt: item.CreatedAt,
@@ -61,6 +70,9 @@ func (r CreateServiceRequest) toServiceItem(id, logo string, now time.Time) stor
 		Blurb:      r.Message,
 		Contact:    r.Email,
 		Webpage:    r.Webpage,
+		KakaoTalk:  r.KakaoTalk,
+		WhatsApp:   r.WhatsApp,
+		Instagram:  r.Instagram,
 		Tags:       []string{r.Category},
 		Status:     store.StatusPending,
 		CreatedAt:  now.UTC().Format(time.RFC3339),

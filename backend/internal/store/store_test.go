@@ -276,3 +276,40 @@ func TestPutReport(t *testing.T) {
 		t.Fatalf("status = %q", status)
 	}
 }
+
+func TestPutAndGetServiceContacts(t *testing.T) {
+	db := &fakeDB{}
+	item := ServiceItem{
+		PK:         ServicePK("S1"),
+		SK:         SortKeyMeta,
+		EntityType: EntityService,
+		ID:         "S1",
+		Company:    "Seoul Dental",
+		KakaoTalk:  "seouldental",
+		WhatsApp:   "+82-10-1234-5678",
+		Instagram:  "@seouldental",
+		Status:     StatusPending,
+	}
+
+	s := New(db, "t")
+	if err := s.PutService(context.Background(), item); err != nil {
+		t.Fatal(err)
+	}
+	if _, hasContact := db.put.Item["contact"]; hasContact {
+		t.Fatalf("expected empty contact to be omitted, got %v", db.put.Item["contact"])
+	}
+	if str(db.put.Item["kakaoTalk"]) != "seouldental" ||
+		str(db.put.Item["whatsApp"]) != "+82-10-1234-5678" ||
+		str(db.put.Item["instagram"]) != "@seouldental" {
+		t.Fatalf("put item contacts = %v", db.put.Item)
+	}
+
+	db.item = db.put.Item
+	got, err := s.GetService(context.Background(), "S1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Contact != "" || got.KakaoTalk != "seouldental" || got.WhatsApp != "+82-10-1234-5678" || got.Instagram != "@seouldental" {
+		t.Fatalf("got service = %+v", got)
+	}
+}

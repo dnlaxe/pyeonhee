@@ -224,6 +224,9 @@ func TestGetService(t *testing.T) {
 			Logo:      "media/services/logo.png",
 			Blurb:     "We help with visas.",
 			Contact:   "hi@example.com",
+			KakaoTalk: "immikorea",
+			WhatsApp:  "+82-10-1234-5678",
+			Instagram: "@visahelp",
 			Tags:      []string{"Visa & Legal"},
 			Status:    store.StatusPublished,
 			CreatedAt: "2026-01-02T00:00:00Z",
@@ -238,12 +241,15 @@ func TestGetService(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d body = %s", rec.Code, rec.Body.String())
 	}
-	body := rec.Body.String()
-	if !strings.Contains(body, "Visa Help") {
-		t.Fatalf("body = %s", body)
+	var resp ServiceResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode response: %v", err)
 	}
-	if !strings.Contains(body, "https://cdn.example/media/services/logo.png") {
-		t.Fatalf("logo url missing: %s", body)
+	if resp.Company != "Visa Help" || resp.Logo != "https://cdn.example/media/services/logo.png" {
+		t.Fatalf("resp = %+v", resp)
+	}
+	if resp.KakaoTalk != "immikorea" || resp.WhatsApp != "+82-10-1234-5678" || resp.Instagram != "@visahelp" {
+		t.Fatalf("messenger fields = %+v", resp)
 	}
 }
 
