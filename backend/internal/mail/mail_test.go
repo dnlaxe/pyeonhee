@@ -1,0 +1,163 @@
+package mail
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/ses"
+)
+
+type fakeSES struct {
+	in  *ses.SendEmailInput
+	err error
+}
+
+func (f *fakeSES) SendEmail(_ context.Context, params *ses.SendEmailInput, _ ...func(*ses.Options)) (*ses.SendEmailOutput, error) {
+	f.in = params
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &ses.SendEmailOutput{}, nil
+}
+
+func TestNewEmptyFromReturnsNop(t *testing.T) {
+	sender, err := New(context.Background(), "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if _, ok := sender.(Nop); !ok {
+		t.Fatalf("sender = %T, want mail.Nop", sender)
+	}
+}
+
+func TestNop(t *testing.T) {
+	var n Nop
+	if err := n.SendPublished(context.Background(), "a@example.com", "Title", "https://example.com"); err != nil {
+		t.Fatalf("SendPublished err = %v, want nil", err)
+	}
+	if err := n.SendContact(context.Background(), "a@example.com", "b@example.com", "Title", "https://example.com", "hi"); err == nil {
+		t.Fatal("SendContact err = nil, want error")
+	}
+}
+
+func TestSESSendPublished(t *testing.T) {
+	t.Run("sends published email", func(t *testing.T) {
+		fake := &fakeSES{}
+		s := NewSES(fake, "noreply@example.com")
+
+		err := s.SendPublished(context.Background(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if fake.in == nil {
+			t.Fatal("expected SendEmail to be called")
+		}
+		if aws.ToString(fake.in.Source) != "noreply@example.com" {
+			t.Fatalf("Source = %q", aws.ToString(fake.in.Source))
+		}
+		if len(fake.in.Destination.ToAddresses) != 1 || fake.in.Destination.ToAddresses[0] != "poster@example.com" {
+			t.Fatalf("ToAddresses = %+v", fake.in.Destination.ToAddresses)
+		}
+		if len(fake.in.ReplyToAddresses) != 0 {
+			t.Fatalf("ReplyToAddresses = %+v, want empty", fake.in.ReplyToAddresses)
+		}
+		if got := aws.ToString(fake.in.Message.Subject.Data); got != "Your post is published" {
+			t.Fatalf("Subject = %q", got)
+		}
+		body := aws.ToString(fake.in.Message.Body.Text.Data)
+		if !strings.Contains(body, "Go Engineer") || !strings.Contains(body, "https://example.com/jobs/1") {
+			t.Fatalf("Body = %q", body)
+		}
+	})
+
+	t.Run("empty recipient skips send", func(t *testing.T) {
+		fake := &fakeSES{}
+		s := NewSES(fake, "noreply@example.com")
+
+		if err := s.SendPublished(context.Background(), "", "Go Engineer", "https://example.com/jobs/1"); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if fake.in != nil {
+			t.Fatal("expected SendEmail not to be called")
+		}
+	})
+
+	t.Run("ses error propagates", func(t *testing.T) {
+		boom := errors.New("ses down")
+		fake := &fakeSES{err: boom}
+		s := NewSES(fake, "noreply@example.com")
+
+		if err := s.SendPublished(context.Background(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1"); !errors.Is(err, boom) {
+			t.Fatalf("err = %v, want %v", err, boom)
+		}
+	})
+}
+
+func TestSESSendContact(t *testing.T) {
+	t.Run("sends contact email", func(t *testing.T) {
+		fake := &fakeSES{}
+		s := NewSES(fake, "noreply@example.com")
+
+		err := s.SendContact(context.Background(), "poster@example.com", "buyer@example.com", "IKEA Desk", "https://example.com/market/1", "Still available?")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if fake.in == nil {
+			t.Fatal("expected SendEmail to be called")
+		}
+		if aws.ToString(fake.in.Source) != "noreply@example.com" {
+			t.Fatalf("Source = %q", aws.ToString(fake.in.Source))
+		}
+		if len(fake.in.Destination.ToAddresses) != 1 || fake.in.Destination.ToAddresses[0] != "poster@example.com" {
+			t.Fatalf("ToAddresses = %+v", fake.in.Destination.ToAddresses)
+		}
+		if len(fake.in.ReplyToAddresses) != 1 || fake.in.ReplyToAddresses[0] != "buyer@example.com" {
+			t.Fatalf("ReplyToAddresses = %+v", fake.in.ReplyToAddresses)
+		}
+		if got := aws.ToString(fake.in.Message.Subject.Data); got != "Message about: IKEA Desk" {
+			t.Fatalf("Subject = %q", got)
+		}
+		body := aws.ToString(fake.in.Message.Body.Text.Data)
+		if !strings.Contains(body, "https://example.com/market/1") ||
+			!strings.Contains(body, "buyer@example.com") ||
+			!strings.Contains(body, "Still available?") {
+			t.Fatalf("Body = %q", body)
+		}
+	})
+
+	missing := []struct {
+		name    string
+		to      string
+		replyTo string
+	}{
+		{"missing to", "", "buyer@example.com"},
+		{"missing replyTo", "poster@example.com", ""},
+	}
+	for _, tt := range missing {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := &fakeSES{}
+			s := NewSES(fake, "noreply@example.com")
+
+			if err := s.SendContact(context.Background(), tt.to, tt.replyTo, "IKEA Desk", "https://example.com/market/1", "Still available?"); err == nil {
+				t.Fatal("expected error, got nil")
+			}
+			if fake.in != nil {
+				t.Fatal("expected SendEmail not to be called")
+			}
+		})
+	}
+
+	t.Run("ses error propagates", func(t *testing.T) {
+		boom := errors.New("ses down")
+		fake := &fakeSES{err: boom}
+		s := NewSES(fake, "noreply@example.com")
+
+		err := s.SendContact(context.Background(), "poster@example.com", "buyer@example.com", "IKEA Desk", "https://example.com/market/1", "Still available?")
+		if !errors.Is(err, boom) {
+			t.Fatalf("err = %v, want %v", err, boom)
+		}
+	})
+}
