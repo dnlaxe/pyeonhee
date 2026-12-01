@@ -15,9 +15,17 @@ type Sender interface {
 	SendContact(ctx context.Context, to, reply, title, link, message string) error
 }
 
+type SESClient interface {
+	SendEmail(ctx context.Context, params *ses.SendEmailInput, optFns ...func(*ses.Options)) (*ses.SendEmailOutput, error)
+}
+
 type SES struct {
-	client *ses.Client
+	client SESClient
 	from   string
+}
+
+func NewSES(client SESClient, from string) SES {
+	return SES{client: client, from: from}
 }
 
 func New(ctx context.Context, from string) (Sender, error) {
@@ -28,7 +36,7 @@ func New(ctx context.Context, from string) (Sender, error) {
 	if err != nil {
 		return nil, err
 	}
-	return SES{client: ses.NewFromConfig(cfg), from: from}, nil
+	return NewSES(ses.NewFromConfig(cfg), from), nil
 }
 
 type Nop struct{}
