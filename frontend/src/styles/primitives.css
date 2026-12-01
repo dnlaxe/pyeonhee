@@ -303,6 +303,29 @@
     opacity: 0.5;
   }
 
+  .btn-copy {
+    min-inline-size: 24px;
+    min-block-size: 24px;
+    border: var(--border-strong);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-bg);
+    padding: 2px 8px;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--color-text);
+    cursor: pointer;
+    transition: background-color var(--duration-fast) var(--ease-default);
+  }
+
+  .btn-copy:hover {
+    background-color: var(--color-surface);
+  }
+
+  .btn-copy:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 1px;
+  }
+
   .field-label {
     font-size: 14px;
     font-weight: 500;
