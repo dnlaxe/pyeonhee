@@ -386,6 +386,67 @@ func TestCreateMarketPresignsPhotosOnce(t *testing.T) {
 	}
 }
 
+func TestCreateServiceContacts(t *testing.T) {
+	t.Run("creates service with messenger contacts only", func(t *testing.T) {
+		st := &fakeStore{}
+		a := &App{
+			Store:    st,
+			BotCheck: botcheck.Mock{Password: "secret"},
+		}
+
+		body := `{
+			"company":"Seoul Dental",
+			"category":"Dental",
+			"location":"Gangnam",
+			"kakaoTalk":"  seouldental  ",
+			"whatsApp":" +82-10-1234-5678 ",
+			"instagram":" @seouldental ",
+			"message":"` + strings.Repeat("a", minBodyLength) + `",
+			"password":"secret"
+		}`
+
+		req := httptest.NewRequest(http.MethodPost, "/api/services", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		a.NewRouter().ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d body = %s", rec.Code, rec.Body.String())
+		}
+		if st.service == nil || st.service.Contact != "" ||
+			st.service.KakaoTalk != "seouldental" ||
+			st.service.WhatsApp != "+82-10-1234-5678" ||
+			st.service.Instagram != "@seouldental" {
+			t.Fatalf("saved service = %+v", st.service)
+		}
+	})
+
+	t.Run("rejects service with no contact methods", func(t *testing.T) {
+		a := &App{
+			Store:    &fakeStore{},
+			BotCheck: botcheck.Mock{Password: "secret"},
+		}
+
+		body := `{
+			"company":"Seoul Dental",
+			"category":"Dental",
+			"location":"Gangnam",
+			"message":"` + strings.Repeat("a", minBodyLength) + `",
+			"password":"secret"
+		}`
+
+		req := httptest.NewRequest(http.MethodPost, "/api/services", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		a.NewRouter().ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d body = %s", rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), `"contact"`) {
+			t.Fatalf("body = %s, want contact error", rec.Body.String())
+		}
+	})
+}
+
 func TestNewRequiresTableName(t *testing.T) {
 
 	_, err := New(context.Background(), config.Config{})
