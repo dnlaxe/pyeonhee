@@ -205,6 +205,7 @@ export function ServicePostForm() {
             <TextInput
               type="text"
               name="company"
+              autoComplete="organization"
               required
               defaultValue={draft?.company ?? ""}
               invalid={Boolean(errors.company)}
@@ -251,6 +252,11 @@ export function ServicePostForm() {
             <TextInput
               type="email"
               name="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               required
               invalid={Boolean(errors.email)}
               defaultValue={draft?.email ?? ""}
@@ -260,6 +266,11 @@ export function ServicePostForm() {
             <TextInput
               type="url"
               name="webpage"
+              inputMode="url"
+              autoComplete="url"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               placeholder="https://"
               invalid={Boolean(errors.webpage)}
               defaultValue={draft?.webpage ?? ""}

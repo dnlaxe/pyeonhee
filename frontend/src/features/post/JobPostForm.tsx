@@ -230,6 +230,11 @@ export function JobPostForm() {
             <TextInput
               type="email"
               name="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               required
               defaultValue={draft?.email ?? ""}
               invalid={Boolean(errors.email)}

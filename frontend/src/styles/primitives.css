@@ -313,7 +313,7 @@
     border-radius: var(--radius-sm);
     background-color: var(--color-bg);
     padding: 10px 12px;
-    font-size: 15px;
+    font-size: max(1rem, 1em);
     line-height: 1.4;
     color: var(--color-text);
   }
