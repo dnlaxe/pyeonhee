@@ -206,9 +206,7 @@ export function JobPostForm() {
             location: String(data.get("location") ?? ""),
             employmentType: String(data.get("employmentType") ?? ""),
             track: String(data.get("track") ?? "") as
-              | "Teaching"
-              | "Non-teaching"
-              | "",
+              "Teaching" | "Non-teaching" | "",
             area: String(data.get("area") ?? ""),
             korean: String(data.get("korean") ?? ""),
             description: String(data.get("description") ?? ""),

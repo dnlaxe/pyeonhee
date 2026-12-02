@@ -78,7 +78,10 @@ export async function createListing<Errors>(
     body: JSON.stringify({ ...fields, password }),
   });
 
-  if (res.status === 400 && res.headers.get("Content-Type") === "application/json") {
+  if (
+    res.status === 400 &&
+    res.headers.get("Content-Type") === "application/json"
+  ) {
     const { errors } = (await res.json()) as { errors: Errors };
     return { kind: "invalid", errors };
   }

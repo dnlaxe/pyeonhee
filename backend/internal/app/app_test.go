@@ -341,12 +341,12 @@ func TestCreateListingRejectsOversizedBody(t *testing.T) {
 }
 
 type fakePhotoStore struct {
-	next      int
-	presigned []PhotoSpec
-	checkErr  error
-	checked   []string
+	next       int
+	presigned  []PhotoSpec
+	checkErr   error
+	checked    []string
 	promoteErr error
-	promoted  []string
+	promoted   []string
 }
 
 func (f *fakePhotoStore) PresignUpload(_ context.Context, spec PhotoSpec) (string, PhotoUpload, error) {

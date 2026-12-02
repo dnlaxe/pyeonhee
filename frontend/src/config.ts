@@ -120,7 +120,14 @@ export const formRules = {
       options: ["Selling", "Wanted", "Free"] as readonly string[],
     },
     category: {
-      options: ["Furniture", "Electronics", "Clothing", "Kitchen", "Books", "Sports"] as readonly string[],
+      options: [
+        "Furniture",
+        "Electronics",
+        "Clothing",
+        "Kitchen",
+        "Books",
+        "Sports",
+      ] as readonly string[],
     },
     price: { maxLength: 60 },
     description: BODY_RULE,

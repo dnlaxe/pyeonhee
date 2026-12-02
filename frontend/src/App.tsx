@@ -9,7 +9,11 @@ import { FaqPage } from "./features/faq";
 import { NotFound } from "./features/not-found/NotFound";
 import { FeedPage } from "./features/feed";
 import { ReportPage } from "./features/report";
-import { PayFailPage, PayPage, PaySuccessPage } from "./features/payment/PayPage";
+import {
+  PayFailPage,
+  PayPage,
+  PaySuccessPage,
+} from "./features/payment/PayPage";
 
 export function App() {
   return (
@@ -20,10 +24,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<FeedPage />} />
           <Route path="/jobs/:id" element={<JobDetails />} />
-          <Route
-            path="/jobs"
-            element={<Navigate to="/?kind=job" replace />}
-          />
+          <Route path="/jobs" element={<Navigate to="/?kind=job" replace />} />
           <Route path="/market/:id" element={<MarketDetail />} />
           <Route
             path="/market"
