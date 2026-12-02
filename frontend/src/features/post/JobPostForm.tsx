@@ -1,9 +1,9 @@
-import { useRef, useState, type ChangeEvent } from "react";
-import { useNavigate } from "react-router";
+import { useId, useRef, useState, type ChangeEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
   BotCheck,
   Button,
+  ErrorMessage,
   Form,
   focusFirstInvalid,
   FormErrorSummary,
@@ -25,6 +25,7 @@ import {
 } from "./api";
 import { validateJob, type JobErrors } from "./validation";
 import { PinField } from "./PinField";
+import { useFinalizeListing } from "./useFinalizeListing";
 
 type JobDraft = {
   email: string;
@@ -55,12 +56,21 @@ export function JobPostForm() {
   const [track, setTrack] = useState<"Teaching" | "Non-teaching" | "">(
     draft?.track ?? "",
   );
+  const [pinned, setPinned] = useState(draft?.pinned ?? false);
+  const paymentMethodId = useId();
   const [errors, setErrors] = useState<JobErrors>({});
   const [submitted, setSubmitted] = useState(false);
   const areas = track === "" ? [] : formRules.jobs.track.options[track];
-  const navigate = useNavigate();
   const [ready, setReady] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const {
+    finalize,
+    retryPublish,
+    resetPublish,
+    isPublishing,
+    publishError,
+    failedPublishId,
+  } = useFinalizeListing("job", "jobDraft");
 
   const photoRules = formRules.jobs.photos;
   const MAX_PHOTOS = photoRules.max;
@@ -120,17 +130,11 @@ export function JobPostForm() {
     mutationFn: (remaining: PendingUpload[]) => uploadAllPhotos(remaining),
   });
 
-  function proceedToPay(id: string) {
-    if (!fields) return;
-    sessionStorage.setItem("jobDraft", JSON.stringify({ ...fields, id }));
-    sessionStorage.setItem("payTarget", "job");
-    navigate(`/pay/job/${id}`);
-  }
-
   function submitJob(password: string) {
     if (!fields) return;
     setBotCheckError("");
     setFailedUpload(null);
+    resetPublish();
     mutation.mutate(
       { fields, password, file: photos[0]?.file },
       {
@@ -149,21 +153,23 @@ export function JobPostForm() {
             setFailedUpload({ id: result.id, remaining: result.remaining });
             return;
           }
-          proceedToPay(result.id);
+          finalize(result.id, fields);
         },
       },
     );
   }
 
   function handleRetryUpload() {
-    if (!failedUpload) return;
+    if (!failedUpload || !fields) return;
     retryUpload.mutate(failedUpload.remaining, {
       onSuccess: (remaining) => {
         if (remaining.length > 0) {
           setFailedUpload({ id: failedUpload.id, remaining });
           return;
         }
-        proceedToPay(failedUpload.id);
+        const id = failedUpload.id;
+        setFailedUpload(null);
+        finalize(id, fields);
       },
     });
   }
@@ -370,23 +376,46 @@ export function JobPostForm() {
 
           <PinField
             label="Show at the top of the job board"
-            defaultChecked={draft?.pinned ?? false}
+            checked={pinned}
+            onChange={setPinned}
+            controlsId={paymentMethodId}
           />
-          <RadioGroup
-            legend="How to pay:"
-            name="method"
-            options={formRules.payment.options}
-            defaultValue={draft?.method || "mock"}
-          />
+          {pinned ? (
+            <div id={paymentMethodId}>
+              <RadioGroup
+                legend="How to pay:"
+                name="method"
+                options={formRules.payment.options}
+                defaultValue={draft?.method || "mock"}
+              />
+            </div>
+          ) : null}
         </fieldset>
         {!ready ? (
           <div className="mt-2 flex flex-col gap-2">
             <FormErrorSummary count={Object.keys(errors).length} />
-            <Button type="submit">Send</Button>
+            <Button type="submit">
+              {pinned
+                ? `Continue to payment (${formRules.payment.pinFeeLabel})`
+                : "Publish for free"}
+            </Button>
           </div>
         ) : null}
       </Form>
-      {ready && fields && failedUpload ? (
+      {ready && fields && failedPublishId ? (
+        <div className="pt-6 flex flex-col gap-3" role="status">
+          {publishError && <ErrorMessage error={publishError} />}
+          <div>
+            <Button
+              type="button"
+              disabled={isPublishing}
+              onClick={retryPublish}
+            >
+              {isPublishing ? "Publishing…" : "Retry publishing"}
+            </Button>
+          </div>
+        </div>
+      ) : ready && fields && failedUpload ? (
         <div className="pt-6 flex flex-col gap-3">
           <p className="text-tone-danger m-0">
             Photo upload failed. Your post is saved — retry uploading below.
@@ -399,6 +428,10 @@ export function JobPostForm() {
             {retryUpload.isPending ? "Uploading…" : "Retry photo upload"}
           </Button>
         </div>
+      ) : ready && fields && isPublishing ? (
+        <p className="pt-6 text-intro m-0" role="status">
+          Publishing your post…
+        </p>
       ) : ready && fields ? (
         <BotCheck
           onSubmit={submitJob}

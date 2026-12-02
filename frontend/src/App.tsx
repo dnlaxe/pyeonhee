@@ -4,7 +4,7 @@ import { ScrollToTop } from "./shared/layout/ScrollToTop";
 import { Navbar } from "./shared/layout/Navbar";
 import { ShareCta } from "./shared/layout/ShareCta";
 import { Footer } from "./shared/layout/Footer";
-import { PostFormPage, PostPage } from "./features/post";
+import { PostFormPage, PostPage, PostPublishedPage } from "./features/post";
 import { FaqPage } from "./features/faq";
 import { NotFound } from "./features/not-found/NotFound";
 import { FeedPage } from "./features/feed";
@@ -36,6 +36,10 @@ export function App() {
           />
           <Route path="/post" element={<PostPage />} />
           <Route path="/post/:kind" element={<PostFormPage />} />
+          <Route
+            path="/post/published/:kind/:id"
+            element={<PostPublishedPage />}
+          />
           <Route path="/pay" element={<PayPage />} />
           <Route path="/pay/success" element={<PaySuccessPage />} />
           <Route path="/pay/fail" element={<PayFailPage />} />

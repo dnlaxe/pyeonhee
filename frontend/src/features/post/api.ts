@@ -59,6 +59,7 @@ export type ServiceFields = {
   instagram: string;
   message: string;
   logo?: PhotoSpec;
+  pinned: boolean;
 };
 
 type CreateResult<Errors> =

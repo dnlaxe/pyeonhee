@@ -1,9 +1,9 @@
-import { useRef, useState, type ChangeEvent } from "react";
-import { useNavigate } from "react-router";
+import { useId, useRef, useState, type ChangeEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
   BotCheck,
   Button,
+  ErrorMessage,
   Form,
   focusFirstInvalid,
   FormErrorSummary,
@@ -25,6 +25,7 @@ import {
 } from "./api";
 import { validateMarket, type MarketErrors } from "./validation";
 import { PinField } from "./PinField";
+import { useFinalizeListing } from "./useFinalizeListing";
 
 type MarketDraft = {
   email: string;
@@ -54,6 +55,8 @@ export function MarketPostForm() {
   const MAX_PHOTOS = photoRules.max;
   const [draft] = useState(readMarketDraft);
   const [listingType, setListingType] = useState(draft?.listingType ?? "");
+  const [pinned, setPinned] = useState(draft?.pinned ?? false);
+  const paymentMethodId = useId();
   const { photos, addPhotos, removePhoto } = usePhotoFiles(photoRules);
   const [errors, setErrors] = useState<MarketErrors>({});
   const [submitted, setSubmitted] = useState(false);
@@ -64,8 +67,15 @@ export function MarketPostForm() {
     id: string;
     remaining: PendingUpload[];
   } | null>(null);
-  const navigate = useNavigate();
   const formRef = useRef<HTMLFormElement>(null);
+  const {
+    finalize,
+    retryPublish,
+    resetPublish,
+    isPublishing,
+    publishError,
+    failedPublishId,
+  } = useFinalizeListing("market", "marketDraft");
 
   const mutation = useMutation({
     mutationFn: async ({
@@ -117,17 +127,11 @@ export function MarketPostForm() {
     mutationFn: (remaining: PendingUpload[]) => uploadAllPhotos(remaining),
   });
 
-  function proceedToPay(id: string) {
-    if (!fields) return;
-    sessionStorage.setItem("marketDraft", JSON.stringify({ ...fields, id }));
-    sessionStorage.setItem("payTarget", "market");
-    navigate(`/pay/market/${id}`);
-  }
-
   function submitMarket(password: string) {
     if (!fields) return;
     setBotCheckError("");
     setFailedUpload(null);
+    resetPublish();
     mutation.mutate(
       {
         fields,
@@ -150,21 +154,23 @@ export function MarketPostForm() {
             setFailedUpload({ id: result.id, remaining: result.remaining });
             return;
           }
-          proceedToPay(result.id);
+          finalize(result.id, fields);
         },
       },
     );
   }
 
   function handleRetryUpload() {
-    if (!failedUpload) return;
+    if (!failedUpload || !fields) return;
     retryUpload.mutate(failedUpload.remaining, {
       onSuccess: (remaining) => {
         if (remaining.length > 0) {
           setFailedUpload({ id: failedUpload.id, remaining });
           return;
         }
-        proceedToPay(failedUpload.id);
+        const id = failedUpload.id;
+        setFailedUpload(null);
+        finalize(id, fields);
       },
     });
   }
@@ -339,25 +345,48 @@ export function MarketPostForm() {
 
           <PinField
             label="Show at the top of the market"
-            defaultChecked={draft?.pinned ?? false}
+            checked={pinned}
+            onChange={setPinned}
+            controlsId={paymentMethodId}
           />
 
-          <RadioGroup
-            legend="How to pay:"
-            name="method"
-            options={formRules.payment.options}
-            defaultValue={draft?.method || "mock"}
-          />
+          {pinned ? (
+            <div id={paymentMethodId}>
+              <RadioGroup
+                legend="How to pay:"
+                name="method"
+                options={formRules.payment.options}
+                defaultValue={draft?.method || "mock"}
+              />
+            </div>
+          ) : null}
         </fieldset>
 
         {!ready ? (
           <div className="mt-2 flex flex-col gap-2">
             <FormErrorSummary count={Object.keys(errors).length} />
-            <Button type="submit">Send</Button>
+            <Button type="submit">
+              {pinned
+                ? `Continue to payment (${formRules.payment.pinFeeLabel})`
+                : "Publish for free"}
+            </Button>
           </div>
         ) : null}
       </Form>
-      {ready && fields && failedUpload ? (
+      {ready && fields && failedPublishId ? (
+        <div className="pt-6 flex flex-col gap-3" role="status">
+          {publishError && <ErrorMessage error={publishError} />}
+          <div>
+            <Button
+              type="button"
+              disabled={isPublishing}
+              onClick={retryPublish}
+            >
+              {isPublishing ? "Publishing…" : "Retry publishing"}
+            </Button>
+          </div>
+        </div>
+      ) : ready && fields && failedUpload ? (
         <div className="pt-6 flex flex-col gap-3">
           <p className="text-tone-danger m-0">
             Photo upload failed. Your post is saved — retry uploading below.
@@ -370,6 +399,10 @@ export function MarketPostForm() {
             {retryUpload.isPending ? "Uploading…" : "Retry photo upload"}
           </Button>
         </div>
+      ) : ready && fields && isPublishing ? (
+        <p className="pt-6 text-intro m-0" role="status">
+          Publishing your post…
+        </p>
       ) : ready && fields ? (
         <BotCheck
           onSubmit={submitMarket}
