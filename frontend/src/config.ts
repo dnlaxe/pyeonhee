@@ -120,7 +120,14 @@ export const formRules = {
       options: ["Selling", "Wanted", "Free"] as readonly string[],
     },
     category: {
-      options: ["Furniture", "Electronics", "Clothing", "Kitchen", "Books", "Sports"] as readonly string[],
+      options: [
+        "Furniture",
+        "Electronics",
+        "Clothing",
+        "Kitchen",
+        "Books",
+        "Sports",
+      ] as readonly string[],
     },
     price: { maxLength: 60 },
     description: BODY_RULE,
@@ -186,6 +193,9 @@ export const formRules = {
     message: SHORT_MESSAGE_RULE,
   },
   payment: {
+    // Must match backend/internal/app/checkout_handlers.go.
+    pinFeeKRW: 5000,
+    pinFeeLabel: "₩5,000",
     options: [{ value: "mock", label: "Mock" }],
   },
 } as const;

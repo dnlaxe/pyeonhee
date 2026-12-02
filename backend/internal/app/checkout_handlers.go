@@ -81,25 +81,16 @@ func (a *App) checkout(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, store.ErrNotPending.Error(), http.StatusConflict)
 		return
 	}
+	if !listing.pinned {
+		http.Error(w, "listing does not require payment", http.StatusBadRequest)
+		return
+	}
 	if listing.ttl > 0 && time.Now().Unix() > listing.ttl {
 		http.Error(w, "listing draft expired", http.StatusGone)
 		return
 	}
-	if len(listing.photos) > 0 {
-		if a.Photos == nil {
-			writeInternalError(w, "checkout", errors.New("UPLOADS_BUCKET not set"))
-			return
-		}
-		for _, key := range listing.photos {
-			if err := a.Photos.CheckUpload(r.Context(), key); err != nil {
-				if errors.Is(err, errBadPhoto) {
-					http.Error(w, "photo upload missing", http.StatusUnprocessableEntity)
-					return
-				}
-				writeInternalError(w, "checkout: photo", err)
-				return
-			}
-		}
+	if !a.checkListingPhotos(r.Context(), w, "checkout", listing.photos) {
+		return
 	}
 
 	orderID := rand.Text()
@@ -131,6 +122,7 @@ type confirmRequest struct {
 type payListing struct {
 	id      string
 	status  string
+	pinned  bool
 	orderID string
 	amount  int64
 	email   string
@@ -150,13 +142,13 @@ func (a *App) getPayListing(ctx context.Context, kind, id string) (payListing, e
 		if item.Logo != "" {
 			photos = []string{item.Logo}
 		}
-		return payListing{id: item.ID, status: item.Status, orderID: item.OrderID, amount: item.Amount, email: item.PosterEmail, title: item.Title, photos: photos, ttl: item.TTL}, nil
+		return payListing{id: item.ID, status: item.Status, pinned: item.Pinned, orderID: item.OrderID, amount: item.Amount, email: item.PosterEmail, title: item.Title, photos: photos, ttl: item.TTL}, nil
 	case payMarket:
 		item, err := a.Store.GetMarket(ctx, id)
 		if err != nil {
 			return payListing{}, err
 		}
-		return payListing{id: item.ID, status: item.Status, orderID: item.OrderID, amount: item.Amount, email: item.PosterEmail, title: item.Title, photos: item.Images, ttl: item.TTL}, nil
+		return payListing{id: item.ID, status: item.Status, pinned: item.Pinned, orderID: item.OrderID, amount: item.Amount, email: item.PosterEmail, title: item.Title, photos: item.Images, ttl: item.TTL}, nil
 	case payService:
 		item, err := a.Store.GetService(ctx, id)
 		if err != nil {
@@ -170,7 +162,7 @@ func (a *App) getPayListing(ctx context.Context, kind, id string) (payListing, e
 		if email == "" {
 			email = item.Contact
 		}
-		return payListing{id: item.ID, status: item.Status, orderID: item.OrderID, amount: item.Amount, email: email, title: item.Company, photos: photos, ttl: item.TTL}, nil
+		return payListing{id: item.ID, status: item.Status, pinned: item.Pinned, orderID: item.OrderID, amount: item.Amount, email: email, title: item.Company, photos: photos, ttl: item.TTL}, nil
 	default:
 		return payListing{}, store.ErrNotFound
 	}
@@ -233,29 +225,12 @@ func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if len(listing.photos) > 0 {
-		if a.Photos == nil {
-			writeInternalError(w, "confirm", errors.New("UPLOADS_BUCKET not set"))
-			return
-		}
-		for _, key := range listing.photos {
-			if err := a.Photos.Promote(r.Context(), key); err != nil {
-				writeInternalError(w, "confirm: promote photo", err)
-				return
-			}
-		}
+	if !a.promoteListingPhotos(r.Context(), w, "confirm", listing.photos) {
+		return
 	}
 
-	switch kind {
-	case payJob:
-		err = a.Store.Publish(r.Context(), store.JobPK(listing.id), listing.orderID, req.PaymentKey)
-	case payMarket:
-		err = a.Store.Publish(r.Context(), store.MarketPK(listing.id), listing.orderID, req.PaymentKey)
-	case payService:
-		err = a.Store.Publish(r.Context(), store.ServicePK(listing.id), listing.orderID, req.PaymentKey)
-	default:
-		err = errors.New("unknown pay kind")
-	}
+	pk, _ := listingPK(kind, listing.id)
+	err = a.Store.Publish(r.Context(), pk, listing.orderID, req.PaymentKey)
 	if err != nil {
 		if errors.Is(err, store.ErrNotPending) {
 			http.Error(w, err.Error(), http.StatusConflict)
@@ -265,6 +240,124 @@ func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	a.sendPublishedEmail(r.Context(), kind, listing)
+
+	writePaymentConfirmed(w)
+}
+
+func (a *App) publishListing(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<10)
+
+	var req checkoutRequest
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil || req.ID == "" {
+		http.Error(w, "invalid json body", http.StatusBadRequest)
+		return
+	}
+	pk, ok := listingPK(req.Kind, req.ID)
+	if !ok {
+		http.Error(w, "invalid json body", http.StatusBadRequest)
+		return
+	}
+
+	listing, err := a.getPayListing(r.Context(), req.Kind, req.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		writeInternalError(w, "publish: get", err)
+		return
+	}
+	if listing.pinned {
+		http.Error(w, "payment required for pinned listing", http.StatusPaymentRequired)
+		return
+	}
+	if listing.status == store.StatusPublished {
+		writePaymentConfirmed(w)
+		return
+	}
+	if listing.status != store.StatusPending {
+		http.Error(w, store.ErrNotPending.Error(), http.StatusConflict)
+		return
+	}
+	if listing.ttl > 0 && time.Now().Unix() > listing.ttl {
+		http.Error(w, "listing draft expired", http.StatusGone)
+		return
+	}
+	if !a.checkListingPhotos(r.Context(), w, "publish", listing.photos) {
+		return
+	}
+	if !a.promoteListingPhotos(r.Context(), w, "publish", listing.photos) {
+		return
+	}
+
+	if err := a.Store.PublishFree(r.Context(), pk); err != nil {
+		if errors.Is(err, store.ErrNotPending) {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		writeInternalError(w, "publish: free", err)
+		return
+	}
+
+	a.sendPublishedEmail(r.Context(), req.Kind, listing)
+	writePaymentConfirmed(w)
+}
+
+func listingPK(kind, id string) (string, bool) {
+	switch kind {
+	case payJob:
+		return store.JobPK(id), true
+	case payMarket:
+		return store.MarketPK(id), true
+	case payService:
+		return store.ServicePK(id), true
+	default:
+		return "", false
+	}
+}
+
+func (a *App) checkListingPhotos(ctx context.Context, w http.ResponseWriter, op string, photos []string) bool {
+	if len(photos) == 0 {
+		return true
+	}
+	if a.Photos == nil {
+		writeInternalError(w, op, errors.New("UPLOADS_BUCKET not set"))
+		return false
+	}
+	for _, key := range photos {
+		if err := a.Photos.CheckUpload(ctx, key); err != nil {
+			if errors.Is(err, errBadPhoto) {
+				http.Error(w, "photo upload missing", http.StatusUnprocessableEntity)
+				return false
+			}
+			writeInternalError(w, op+": photo", err)
+			return false
+		}
+	}
+	return true
+}
+
+func (a *App) promoteListingPhotos(ctx context.Context, w http.ResponseWriter, op string, photos []string) bool {
+	if len(photos) == 0 {
+		return true
+	}
+	if a.Photos == nil {
+		writeInternalError(w, op, errors.New("UPLOADS_BUCKET not set"))
+		return false
+	}
+	for _, key := range photos {
+		if err := a.Photos.Promote(ctx, key); err != nil {
+			writeInternalError(w, op+": promote photo", err)
+			return false
+		}
+	}
+	return true
+}
+
+func (a *App) sendPublishedEmail(ctx context.Context, kind string, listing payListing) {
 	base := strings.TrimRight(a.MediaBaseURL, "/")
 	var link string
 	switch kind {
@@ -277,11 +370,9 @@ func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
 	default:
 		link = base
 	}
-	if err := a.Mail.SendPublished(r.Context(), listing.email, listing.title, link); err != nil {
+	if err := a.Mail.SendPublished(ctx, listing.email, listing.title, link); err != nil {
 		log.Printf("mail.SendPublished failed: %v", err)
 	}
-
-	writePaymentConfirmed(w)
 }
 
 func writePaymentConfirmed(w http.ResponseWriter) {

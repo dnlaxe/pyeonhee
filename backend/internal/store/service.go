@@ -9,27 +9,28 @@ import (
 )
 
 type ServiceItem struct {
-	PK         string   `dynamodbav:"PK"`
-	SK         string   `dynamodbav:"SK"`
-	EntityType string   `dynamodbav:"entityType"`
-	ID         string   `dynamodbav:"id"`
-	Company    string   `dynamodbav:"company"`
-	Location   string   `dynamodbav:"location"`
-	Logo       string   `dynamodbav:"logo"`
+	PK          string   `dynamodbav:"PK"`
+	SK          string   `dynamodbav:"SK"`
+	EntityType  string   `dynamodbav:"entityType"`
+	ID          string   `dynamodbav:"id"`
+	Company     string   `dynamodbav:"company"`
+	Location    string   `dynamodbav:"location"`
+	Logo        string   `dynamodbav:"logo"`
 	Blurb       string   `dynamodbav:"blurb"`
 	PosterEmail string   `dynamodbav:"posterEmail,omitempty"`
 	Contact     string   `dynamodbav:"contact,omitempty"`
-	Webpage    string   `dynamodbav:"webpage,omitempty"`
-	KakaoTalk  string   `dynamodbav:"kakaoTalk,omitempty"`
-	WhatsApp   string   `dynamodbav:"whatsApp,omitempty"`
-	Instagram  string   `dynamodbav:"instagram,omitempty"`
-	Tags       []string `dynamodbav:"tags"`
-	Status     string   `dynamodbav:"status"`
-	CreatedAt  string   `dynamodbav:"createdAt"`
-	OrderID    string   `dynamodbav:"orderId,omitempty"`
-	Amount     int64    `dynamodbav:"amount,omitempty"`
-	PaymentKey string   `dynamodbav:"paymentKey,omitempty"`
-	TTL        int64    `dynamodbav:"ttl,omitempty"`
+	Webpage     string   `dynamodbav:"webpage,omitempty"`
+	KakaoTalk   string   `dynamodbav:"kakaoTalk,omitempty"`
+	WhatsApp    string   `dynamodbav:"whatsApp,omitempty"`
+	Instagram   string   `dynamodbav:"instagram,omitempty"`
+	Tags        []string `dynamodbav:"tags"`
+	Pinned      bool     `dynamodbav:"pinned"`
+	Status      string   `dynamodbav:"status"`
+	CreatedAt   string   `dynamodbav:"createdAt"`
+	OrderID     string   `dynamodbav:"orderId,omitempty"`
+	Amount      int64    `dynamodbav:"amount,omitempty"`
+	PaymentKey  string   `dynamodbav:"paymentKey,omitempty"`
+	TTL         int64    `dynamodbav:"ttl,omitempty"`
 }
 
 func (s *Store) PutService(ctx context.Context, service ServiceItem) error {

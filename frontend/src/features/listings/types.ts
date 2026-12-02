@@ -38,6 +38,7 @@ export type ServiceItem = {
   whatsApp?: string;
   instagram?: string;
   tags: ServiceTag[];
+  pinned: boolean;
   createdAt: string;
 };
 

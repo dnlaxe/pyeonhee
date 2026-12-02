@@ -95,17 +95,17 @@ func (f *fakeStore) SetOrder(_ context.Context, pk, prevOrderID, orderID string,
 	}
 	switch {
 	case f.job != nil && pk == store.JobPK(f.job.ID):
-		if f.job.Status != store.StatusPending || f.job.OrderID != prevOrderID {
+		if f.job.Status != store.StatusPending || !f.job.Pinned || f.job.OrderID != prevOrderID {
 			return store.ErrNotPending
 		}
 		f.job.OrderID, f.job.Amount = orderID, amount
 	case f.market != nil && pk == store.MarketPK(f.market.ID):
-		if f.market.Status != store.StatusPending || f.market.OrderID != prevOrderID {
+		if f.market.Status != store.StatusPending || !f.market.Pinned || f.market.OrderID != prevOrderID {
 			return store.ErrNotPending
 		}
 		f.market.OrderID, f.market.Amount = orderID, amount
 	case f.service != nil && pk == store.ServicePK(f.service.ID):
-		if f.service.Status != store.StatusPending || f.service.OrderID != prevOrderID {
+		if f.service.Status != store.StatusPending || !f.service.Pinned || f.service.OrderID != prevOrderID {
 			return store.ErrNotPending
 		}
 		f.service.OrderID, f.service.Amount = orderID, amount
@@ -138,6 +138,31 @@ func (f *fakeStore) Publish(_ context.Context, pk, orderID, paymentKey string) e
 	return nil
 }
 
+func (f *fakeStore) PublishFree(_ context.Context, pk string) error {
+	if f.publishErr != nil {
+		return f.publishErr
+	}
+	switch {
+	case f.job != nil && pk == store.JobPK(f.job.ID):
+		if f.job.Status != store.StatusPending || f.job.Pinned {
+			return store.ErrNotPending
+		}
+		f.job.Status = store.StatusPublished
+	case f.market != nil && pk == store.MarketPK(f.market.ID):
+		if f.market.Status != store.StatusPending || f.market.Pinned {
+			return store.ErrNotPending
+		}
+		f.market.Status = store.StatusPublished
+	case f.service != nil && pk == store.ServicePK(f.service.ID):
+		if f.service.Status != store.StatusPending || f.service.Pinned {
+			return store.ErrNotPending
+		}
+		f.service.Status = store.StatusPublished
+	}
+	f.published = true
+	return nil
+}
+
 func TestListListings(t *testing.T) {
 	a := &App{
 		Store: &fakeStore{listings: store.PublishedListings{
@@ -152,6 +177,7 @@ func TestListListings(t *testing.T) {
 			},
 			Services: []store.ServiceItem{
 				{ID: "s1", Company: "Old Co", CreatedAt: "2026-01-01T00:00:00Z", Status: store.StatusPublished},
+				{ID: "s-pin", Company: "Pinned Co", Pinned: true, CreatedAt: "2026-01-01T00:00:00Z", Status: store.StatusPublished},
 				{ID: "s2", Company: "New Co", Logo: "media/services/s2.png", CreatedAt: "2026-01-03T00:00:00Z", Status: store.StatusPublished},
 			},
 		}},
@@ -182,11 +208,14 @@ func TestListListings(t *testing.T) {
 	if len(resp.Market[1].Images) != 1 || resp.Market[1].Images[0] != "https://cdn.example/media/market/1.png" {
 		t.Fatalf("market images = %+v", resp.Market[1].Images)
 	}
-	if len(resp.Services) != 2 || resp.Services[0].ID != "s2" || resp.Services[1].ID != "s1" {
+	if len(resp.Services) != 3 || resp.Services[0].ID != "s-pin" || resp.Services[1].ID != "s2" || resp.Services[2].ID != "s1" {
 		t.Fatalf("services order = %+v", resp.Services)
 	}
-	if resp.Services[0].Logo != "https://cdn.example/media/services/s2.png" {
-		t.Fatalf("service logo = %q", resp.Services[0].Logo)
+	if !resp.Services[0].Pinned || resp.Services[1].Pinned {
+		t.Fatalf("services pinned = %v %v", resp.Services[0].Pinned, resp.Services[1].Pinned)
+	}
+	if resp.Services[1].Logo != "https://cdn.example/media/services/s2.png" {
+		t.Fatalf("service logo = %q", resp.Services[1].Logo)
 	}
 }
 
@@ -312,12 +341,12 @@ func TestCreateListingRejectsOversizedBody(t *testing.T) {
 }
 
 type fakePhotoStore struct {
-	next      int
-	presigned []PhotoSpec
-	checkErr  error
-	checked   []string
+	next       int
+	presigned  []PhotoSpec
+	checkErr   error
+	checked    []string
 	promoteErr error
-	promoted  []string
+	promoted   []string
 }
 
 func (f *fakePhotoStore) PresignUpload(_ context.Context, spec PhotoSpec) (string, PhotoUpload, error) {
@@ -417,8 +446,39 @@ func TestCreateServiceContacts(t *testing.T) {
 			st.service.Contact != "" ||
 			st.service.KakaoTalk != "seouldental" ||
 			st.service.WhatsApp != "+82-10-1234-5678" ||
-			st.service.Instagram != "@seouldental" {
+			st.service.Instagram != "@seouldental" ||
+			st.service.Pinned {
 			t.Fatalf("saved service = %+v", st.service)
+		}
+	})
+
+	t.Run("creates pinned service", func(t *testing.T) {
+		st := &fakeStore{}
+		a := &App{
+			Store:    st,
+			BotCheck: botcheck.Mock{Password: "secret"},
+		}
+
+		body := `{
+			"email":"owner@example.com",
+			"company":"Seoul Dental",
+			"category":"Dental",
+			"location":"Gangnam",
+			"kakaoTalk":"seouldental",
+			"message":"` + strings.Repeat("a", minBodyLength) + `",
+			"pinned":true,
+			"password":"secret"
+		}`
+
+		req := httptest.NewRequest(http.MethodPost, "/api/services", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		a.NewRouter().ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d body = %s", rec.Code, rec.Body.String())
+		}
+		if st.service == nil || !st.service.Pinned {
+			t.Fatalf("saved service = %+v, want Pinned=true", st.service)
 		}
 	})
 

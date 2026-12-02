@@ -152,14 +152,15 @@ func (s *Store) getMeta(ctx context.Context, pk string, out any) error {
 }
 
 func (s *Store) SetOrder(ctx context.Context, pk, prevOrderID, orderID string, amount int64) error {
-	cond := "attribute_exists(PK) AND #status = :pending AND attribute_not_exists(orderId)"
+	cond := "attribute_exists(PK) AND #status = :pending AND pinned = :pinned AND attribute_not_exists(orderId)"
 	values := map[string]types.AttributeValue{
 		":orderId": &types.AttributeValueMemberS{Value: orderID},
 		":amount":  &types.AttributeValueMemberN{Value: strconv.FormatInt(amount, 10)},
 		":pending": &types.AttributeValueMemberS{Value: StatusPending},
+		":pinned":  &types.AttributeValueMemberBOOL{Value: true},
 	}
 	if prevOrderID != "" {
-		cond = "attribute_exists(PK) AND #status = :pending AND orderId = :prevOrderId"
+		cond = "attribute_exists(PK) AND #status = :pending AND pinned = :pinned AND orderId = :prevOrderId"
 		values[":prevOrderId"] = &types.AttributeValueMemberS{Value: prevOrderID}
 	}
 	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
@@ -190,6 +191,25 @@ func (s *Store) Publish(ctx context.Context, pk, orderID, paymentKey string) err
 			":pending":    &types.AttributeValueMemberS{Value: StatusPending},
 			":orderId":    &types.AttributeValueMemberS{Value: orderID},
 			":paymentKey": &types.AttributeValueMemberS{Value: paymentKey},
+		},
+	})
+	return notPendingOr(err)
+}
+
+func (s *Store) PublishFree(ctx context.Context, pk string) error {
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:        &s.table,
+		Key:              metaKey(pk),
+		UpdateExpression: new("SET #status = :published REMOVE #ttl"),
+		ExpressionAttributeNames: map[string]string{
+			"#status": "status",
+			"#ttl":    "ttl",
+		},
+		ConditionExpression: new("attribute_exists(PK) AND #status = :pending AND (attribute_not_exists(pinned) OR pinned = :false)"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":published": &types.AttributeValueMemberS{Value: StatusPublished},
+			":pending":   &types.AttributeValueMemberS{Value: StatusPending},
+			":false":     &types.AttributeValueMemberBOOL{Value: false},
 		},
 	})
 	return notPendingOr(err)

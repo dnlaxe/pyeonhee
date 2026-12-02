@@ -51,6 +51,9 @@ func (a *App) listListings(w http.ResponseWriter, r *http.Request) {
 		services = append(services, svc)
 	}
 	sort.SliceStable(services, func(i, j int) bool {
+		if services[i].Pinned != services[j].Pinned {
+			return services[i].Pinned
+		}
 		return services[i].CreatedAt > services[j].CreatedAt
 	})
 

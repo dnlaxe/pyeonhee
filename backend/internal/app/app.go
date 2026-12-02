@@ -27,6 +27,7 @@ type Store interface {
 
 	SetOrder(ctx context.Context, pk, prevOrderID, orderID string, amount int64) error
 	Publish(ctx context.Context, pk, orderID, paymentKey string) error
+	PublishFree(ctx context.Context, pk string) error
 }
 
 type App struct {
