@@ -304,6 +304,9 @@
   }
 
   .btn-copy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-inline-size: 24px;
     min-block-size: 24px;
     border: var(--border-strong);
