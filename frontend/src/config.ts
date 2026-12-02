@@ -233,19 +233,14 @@ export const footerLinks: FooterLink[] = [
 ];
 
 export const heroPhrases: readonly [string, string][] = [
-  ["Want to share", "things to do"],
-  ["Looking for", "work"],
   ["Want to sell", "used items"],
-  ["Need", "help in English"],
-  ["Hiring for", "your team"],
-  ["Hunting for", "secondhand deals"],
-  ["Offering", "local services"],
-  ["Looking for", "part-time work"],
-  ["Moving out of", "your apartment"],
-  ["Searching for", "teaching jobs"],
-  ["Need", "class cover"],
+  ["Do you offer", "English services"],
+  ["Looking for", "English services"],
+  ["Looking for", "your next job"],
+  ["Now hiring for", "your team"],
+  ["Now hiring for", "teaching roles"],
   ["Giving away", "free furniture"],
-  ["Looking for", "private tutoring"],
+  ["Shopping for", "used items"],
 ];
 
 export const suggestedSearches: readonly string[] = [
