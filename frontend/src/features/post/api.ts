@@ -1,4 +1,5 @@
-import { throwIfNotOk } from "../../lib/httpError";
+import { AppError, throwIfNotOk } from "../../lib/httpError";
+import type { ListingKind } from "../listings/types";
 
 export type PhotoSpec = {
   contentType: string;
@@ -105,4 +106,56 @@ export async function uploadAllPhotos(
     }),
   );
   return items.filter((_, i) => settled[i].status === "rejected");
+}
+
+export async function publishListing(
+  kind: ListingKind,
+  id: string,
+): Promise<void> {
+  const res = await fetch("/api/listings/publish", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind, id }),
+  });
+  if (res.status === 422) {
+    throw new AppError(
+      "Your photo didn't finish uploading. Return to the form and try again.",
+      {
+        tone: "warning",
+        title: "Photo upload missing",
+        status: 422,
+      },
+    );
+  }
+  if (res.status === 410) {
+    throw new AppError(
+      "This post draft has expired. Return to the form to submit again.",
+      {
+        tone: "warning",
+        title: "Draft expired",
+        status: 410,
+      },
+    );
+  }
+  if (res.status === 409) {
+    throw new AppError(
+      "This post could not be published because its status changed. Refresh or check your post before trying again.",
+      {
+        tone: "warning",
+        title: "Unable to publish",
+        status: 409,
+      },
+    );
+  }
+  if (res.status === 402) {
+    throw new AppError(
+      "Pinned posts require payment before they can be published.",
+      {
+        tone: "warning",
+        title: "Payment required",
+        status: 402,
+      },
+    );
+  }
+  throwIfNotOk(res);
 }

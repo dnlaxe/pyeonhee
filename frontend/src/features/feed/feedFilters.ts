@@ -82,7 +82,7 @@ export function toFeedItems(
         location: service.location ?? "",
         thumbUrl: service.logo || undefined,
         tags: service.tags,
-        pinned: false,
+        pinned: service.pinned,
         createdAt: service.createdAt,
         href: `/services/${service.id}`,
       }),
