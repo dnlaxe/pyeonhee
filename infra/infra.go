@@ -153,6 +153,12 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 	})
 
 	httpApi.AddRoutes(&awsapigatewayv2.AddRoutesOptions{
+		Path:        jsii.String("/api/listings/publish"),
+		Methods:     &[]awsapigatewayv2.HttpMethod{awsapigatewayv2.HttpMethod_POST},
+		Integration: integration,
+	})
+
+	httpApi.AddRoutes(&awsapigatewayv2.AddRoutesOptions{
 		Path:        jsii.String("/api/services/{id}"),
 		Methods:     &[]awsapigatewayv2.HttpMethod{awsapigatewayv2.HttpMethod_GET},
 		Integration: integration,
@@ -201,6 +207,7 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 			"POST /api/jobs":              writeThrottle,
 			"POST /api/market":            writeThrottle,
 			"POST /api/services":          writeThrottle,
+			"POST /api/listings/publish":  writeThrottle,
 			"POST /api/payments/checkout": writeThrottle,
 			"POST /api/payments/confirm":  writeThrottle,
 			"POST /api/contact":           writeThrottle,

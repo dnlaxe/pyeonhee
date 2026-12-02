@@ -222,3 +222,20 @@ func TestSesDomainIdentityPolicy(t *testing.T) {
 		},
 	})
 }
+
+func TestPublishListingRouteAndThrottle(t *testing.T) {
+	template := synthTestTemplate(t)
+
+	template.HasResourceProperties(jsii.String("AWS::ApiGatewayV2::Route"), map[string]interface{}{
+		"RouteKey": "POST /api/listings/publish",
+	})
+
+	template.HasResourceProperties(jsii.String("AWS::ApiGatewayV2::Stage"), map[string]interface{}{
+		"RouteSettings": map[string]interface{}{
+			"POST /api/listings/publish": map[string]interface{}{
+				"ThrottlingRateLimit":  5,
+				"ThrottlingBurstLimit": 10,
+			},
+		},
+	})
+}
