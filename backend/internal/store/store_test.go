@@ -53,6 +53,14 @@ func str(av types.AttributeValue) string {
 	return ""
 }
 
+func boolAttr(av types.AttributeValue) (bool, bool) {
+	v, ok := av.(*types.AttributeValueMemberBOOL)
+	if !ok {
+		return false, false
+	}
+	return v.Value, true
+}
+
 func TestGetJob(t *testing.T) {
 	av, err := attributevalue.MarshalMap(JobItem{ID: "JOB1", Status: StatusPending})
 	if err != nil {
@@ -159,7 +167,7 @@ func TestSetOrder(t *testing.T) {
 	if db.update.UpdateExpression == nil || *db.update.UpdateExpression != wantUpdate {
 		t.Fatalf("UpdateExpression = %v, want %q", db.update.UpdateExpression, wantUpdate)
 	}
-	wantCond := "attribute_exists(PK) AND #status = :pending AND attribute_not_exists(orderId)"
+	wantCond := "attribute_exists(PK) AND #status = :pending AND pinned = :pinned AND attribute_not_exists(orderId)"
 	if db.update.ConditionExpression == nil || *db.update.ConditionExpression != wantCond {
 		t.Fatalf("ConditionExpression = %v, want %q", db.update.ConditionExpression, wantCond)
 	}
@@ -169,6 +177,9 @@ func TestSetOrder(t *testing.T) {
 	values := db.update.ExpressionAttributeValues
 	if str(values[":orderId"]) != "ORDER1" || str(values[":amount"]) != "5000" || str(values[":pending"]) != StatusPending {
 		t.Fatalf("update values = %v", values)
+	}
+	if pinned, ok := boolAttr(values[":pinned"]); !ok || !pinned {
+		t.Fatalf(":pinned = %v, want true", values[":pinned"])
 	}
 	if _, hasPrev := values[":prevOrderId"]; hasPrev {
 		t.Fatalf("unexpected :prevOrderId in first checkout values: %v", values)
@@ -187,7 +198,7 @@ func TestSetOrderRetry(t *testing.T) {
 	if db.update.UpdateExpression == nil || *db.update.UpdateExpression != wantUpdate {
 		t.Fatalf("UpdateExpression = %v, want %q", db.update.UpdateExpression, wantUpdate)
 	}
-	wantCond := "attribute_exists(PK) AND #status = :pending AND orderId = :prevOrderId"
+	wantCond := "attribute_exists(PK) AND #status = :pending AND pinned = :pinned AND orderId = :prevOrderId"
 	if db.update.ConditionExpression == nil || *db.update.ConditionExpression != wantCond {
 		t.Fatalf("ConditionExpression = %v, want %q", db.update.ConditionExpression, wantCond)
 	}
@@ -197,6 +208,9 @@ func TestSetOrderRetry(t *testing.T) {
 	values := db.update.ExpressionAttributeValues
 	if str(values[":prevOrderId"]) != "ORDER1" || str(values[":orderId"]) != "ORDER2" || str(values[":amount"]) != "5000" || str(values[":pending"]) != StatusPending {
 		t.Fatalf("update values = %v", values)
+	}
+	if pinned, ok := boolAttr(values[":pinned"]); !ok || !pinned {
+		t.Fatalf(":pinned = %v, want true", values[":pinned"])
 	}
 }
 
@@ -217,6 +231,34 @@ func TestPublish(t *testing.T) {
 	}
 }
 
+func TestPublishFree(t *testing.T) {
+	db := &fakeDB{}
+	if err := New(db, "t").PublishFree(context.Background(), JobPK("JOB1")); err != nil {
+		t.Fatal(err)
+	}
+	if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "JOB#JOB1" || sk != SortKeyMeta {
+		t.Fatalf("key = (%q, %q)", pk, sk)
+	}
+	wantUpdate := "SET #status = :published REMOVE #ttl"
+	if db.update.UpdateExpression == nil || *db.update.UpdateExpression != wantUpdate {
+		t.Fatalf("UpdateExpression = %v, want %q", db.update.UpdateExpression, wantUpdate)
+	}
+	wantCond := "attribute_exists(PK) AND #status = :pending AND (attribute_not_exists(pinned) OR pinned = :false)"
+	if db.update.ConditionExpression == nil || *db.update.ConditionExpression != wantCond {
+		t.Fatalf("ConditionExpression = %v, want %q", db.update.ConditionExpression, wantCond)
+	}
+	if db.update.ExpressionAttributeNames["#status"] != "status" || db.update.ExpressionAttributeNames["#ttl"] != "ttl" {
+		t.Fatalf("expression attribute names = %v", db.update.ExpressionAttributeNames)
+	}
+	values := db.update.ExpressionAttributeValues
+	if str(values[":published"]) != StatusPublished || str(values[":pending"]) != StatusPending {
+		t.Fatalf("update values = %v", values)
+	}
+	if falseVal, ok := boolAttr(values[":false"]); !ok || falseVal {
+		t.Fatalf(":false = %v, want false", values[":false"])
+	}
+}
+
 func TestUpdatesMapConditionFailureToNotPending(t *testing.T) {
 	db := &fakeDB{updateErr: &types.ConditionalCheckFailedException{}}
 	s := New(db, "t")
@@ -230,6 +272,9 @@ func TestUpdatesMapConditionFailureToNotPending(t *testing.T) {
 	if err := s.Publish(context.Background(), JobPK("JOB1"), "ORDER1", "k"); !errors.Is(err, ErrNotPending) {
 		t.Fatalf("Publish err = %v", err)
 	}
+	if err := s.PublishFree(context.Background(), JobPK("JOB1")); !errors.Is(err, ErrNotPending) {
+		t.Fatalf("PublishFree err = %v", err)
+	}
 }
 
 func TestSetOrderPropagatesOtherErrors(t *testing.T) {
@@ -238,6 +283,9 @@ func TestSetOrderPropagatesOtherErrors(t *testing.T) {
 
 	if err := s.SetOrder(context.Background(), JobPK("JOB1"), "ORDER1", "ORDER2", 5000); !errors.Is(err, want) || errors.Is(err, ErrNotPending) {
 		t.Fatalf("SetOrder err = %v, want %v", err, want)
+	}
+	if err := s.PublishFree(context.Background(), JobPK("JOB1")); !errors.Is(err, want) || errors.Is(err, ErrNotPending) {
+		t.Fatalf("PublishFree err = %v, want %v", err, want)
 	}
 }
 
