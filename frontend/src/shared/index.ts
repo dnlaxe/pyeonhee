@@ -1,5 +1,6 @@
 export { Container } from "./layout/Container";
 export { Button } from "./ui/Button";
+export { CopyButton } from "./ui/CopyButton";
 export { PageHeader } from "./ui/PageHeader";
 export { ListingLogo } from "./ui/ListingLogo";
 export { TagList } from "./ui/TagList";
