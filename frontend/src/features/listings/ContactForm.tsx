@@ -4,6 +4,7 @@ import { throwIfNotOk } from "../../lib/httpError.ts";
 import { formRules } from "../../config";
 import {
   Button,
+  CopyButton,
   Form,
   focusFirstInvalid,
   FormField,
@@ -65,7 +66,8 @@ export function ContactForm({ actionLabel, extraClass, email, kind, id }: Props)
   );
   const [botCheckError, setBotCheckError] = useState("");
 
-  const revealEmail = Boolean(email?.trim());
+  const trimmedEmail = email?.trim() ?? "";
+  const revealEmail = Boolean(trimmedEmail);
   const label = revealEmail ? "Contact" : actionLabel;
 
   const send = useMutation({
@@ -91,9 +93,10 @@ export function ContactForm({ actionLabel, extraClass, email, kind, id }: Props)
   if (open && revealEmail) {
     return (
       <p
-        className={`text-email-reveal m-0${extraClass ? ` ${extraClass}` : ""}`}
+        className={`text-email-reveal m-0 flex flex-wrap items-center gap-x-2 gap-y-1${extraClass ? ` ${extraClass}` : ""}`}
       >
-        {email}
+        <span>{trimmedEmail}</span>
+        <CopyButton value={trimmedEmail} label="email" />
       </p>
     );
   }

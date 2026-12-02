@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Container,
+  CopyButton,
   ListingLogo,
   Prose,
   TagList,
@@ -19,62 +19,6 @@ import {
   formatWhatsApp,
   safeHttpUrl,
 } from "./serviceContacts";
-
-function CopyButton({ value }: { value: string }) {
-  const [status, setStatus] = useState("");
-  const timerRef = useRef<number | null>(null);
-  const lastMessageRef = useRef("");
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-      }
-    };
-  }, []);
-
-  function report(ok: boolean) {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-    }
-    let message = ok ? "Copied" : "Copy failed";
-    if (message === lastMessageRef.current) {
-      message += "\u00A0";
-    }
-    lastMessageRef.current = message;
-    setStatus(message);
-    timerRef.current = window.setTimeout(() => {
-      setStatus("");
-      timerRef.current = null;
-    }, 2000);
-  }
-
-  async function handleCopy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      report(true);
-    } catch {
-      report(false);
-    }
-  }
-
-  return (
-    <span className="ml-2 inline-flex items-center gap-2 align-middle">
-      <button
-        type="button"
-        className="btn-copy"
-        onClick={() => {
-          void handleCopy();
-        }}
-      >
-        Copy
-      </button>
-      <span role="status" className="text-meta">
-        {status}
-      </span>
-    </span>
-  );
-}
 
 export function ServiceDetail() {
   const { id } = useParams<{ id: string }>();
@@ -158,29 +102,43 @@ export function ServiceDetail() {
               </p>
             ) : null}
             {service.contact ? (
-              <p className="m-0">
-                <span className="text-emphasis">Email:</span>{" "}
-                <a href={`mailto:${service.contact}`} className="link-body">
-                  {service.contact}
-                </a>
+              <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span>
+                  <span className="text-emphasis">Email:</span>{" "}
+                  <a href={`mailto:${service.contact}`} className="link-body">
+                    {service.contact}
+                  </a>
+                </span>
+                <CopyButton value={service.contact} label="email" />
               </p>
             ) : null}
             {kakaoTalk ? (
-              <p className="m-0">
-                <span className="text-emphasis">KakaoTalk:</span>{" "}
+              <p
+                className={
+                  kakaoTalk.kind === "id"
+                    ? "m-0 flex flex-wrap items-center gap-x-2 gap-y-1"
+                    : "m-0"
+                }
+              >
                 {kakaoTalk.kind === "link" ? (
-                  <a
-                    href={kakaoTalk.href}
-                    className="link-body"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {kakaoTalk.label}
-                  </a>
+                  <>
+                    <span className="text-emphasis">KakaoTalk:</span>{" "}
+                    <a
+                      href={kakaoTalk.href}
+                      className="link-body"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {kakaoTalk.label}
+                    </a>
+                  </>
                 ) : (
                   <>
-                    <span>{kakaoTalk.value}</span>
-                    <CopyButton value={kakaoTalk.value} />
+                    <span>
+                      <span className="text-emphasis">KakaoTalk:</span>{" "}
+                      {kakaoTalk.value}
+                    </span>
+                    <CopyButton value={kakaoTalk.value} label="KakaoTalk ID" />
                   </>
                 )}
               </p>
