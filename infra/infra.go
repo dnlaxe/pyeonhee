@@ -129,32 +129,8 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 	})
 
 	httpApi.AddRoutes(&awsapigatewayv2.AddRoutesOptions{
-		Path:        jsii.String("/api/jobs"),
-		Methods:     &[]awsapigatewayv2.HttpMethod{awsapigatewayv2.HttpMethod_POST},
-		Integration: integration,
-	})
-
-	httpApi.AddRoutes(&awsapigatewayv2.AddRoutesOptions{
 		Path:        jsii.String("/api/jobs/{id}"),
 		Methods:     &[]awsapigatewayv2.HttpMethod{awsapigatewayv2.HttpMethod_GET},
-		Integration: integration,
-	})
-
-	httpApi.AddRoutes(&awsapigatewayv2.AddRoutesOptions{
-		Path:        jsii.String("/api/market"),
-		Methods:     &[]awsapigatewayv2.HttpMethod{awsapigatewayv2.HttpMethod_POST},
-		Integration: integration,
-	})
-
-	httpApi.AddRoutes(&awsapigatewayv2.AddRoutesOptions{
-		Path:        jsii.String("/api/services"),
-		Methods:     &[]awsapigatewayv2.HttpMethod{awsapigatewayv2.HttpMethod_POST},
-		Integration: integration,
-	})
-
-	httpApi.AddRoutes(&awsapigatewayv2.AddRoutesOptions{
-		Path:        jsii.String("/api/listings/publish"),
-		Methods:     &[]awsapigatewayv2.HttpMethod{awsapigatewayv2.HttpMethod_POST},
 		Integration: integration,
 	})
 
@@ -170,29 +146,27 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 		Integration: integration,
 	})
 
-	httpApi.AddRoutes(&awsapigatewayv2.AddRoutesOptions{
-		Path:        jsii.String("/api/payments/checkout"),
-		Methods:     &[]awsapigatewayv2.HttpMethod{awsapigatewayv2.HttpMethod_POST},
-		Integration: integration,
-	})
-
-	httpApi.AddRoutes(&awsapigatewayv2.AddRoutesOptions{
-		Path:        jsii.String("/api/payments/confirm"),
-		Methods:     &[]awsapigatewayv2.HttpMethod{awsapigatewayv2.HttpMethod_POST},
-		Integration: integration,
-	})
-
-	httpApi.AddRoutes(&awsapigatewayv2.AddRoutesOptions{
-		Path:        jsii.String("/api/contact"),
-		Methods:     &[]awsapigatewayv2.HttpMethod{awsapigatewayv2.HttpMethod_POST},
-		Integration: integration,
-	})
-
-	httpApi.AddRoutes(&awsapigatewayv2.AddRoutesOptions{
-		Path:        jsii.String("/api/report"),
-		Methods:     &[]awsapigatewayv2.HttpMethod{awsapigatewayv2.HttpMethod_POST},
-		Integration: integration,
-	})
+	writePaths := []string{
+		"/api/jobs",
+		"/api/market",
+		"/api/services",
+		"/api/listings/publish",
+		"/api/payments/checkout",
+		"/api/payments/confirm",
+		"/api/contact",
+		"/api/report",
+	}
+	var writeRoutes []awsapigatewayv2.HttpRoute
+	for _, path := range writePaths {
+		routes := httpApi.AddRoutes(&awsapigatewayv2.AddRoutesOptions{
+			Path:        jsii.String(path),
+			Methods:     &[]awsapigatewayv2.HttpMethod{awsapigatewayv2.HttpMethod_POST},
+			Integration: integration,
+		})
+		if routes != nil {
+			writeRoutes = append(writeRoutes, *routes...)
+		}
+	}
 
 	if cfnStage, ok := httpApi.DefaultStage().Node().DefaultChild().(awsapigatewayv2.CfnStage); ok {
 		cfnStage.SetDefaultRouteSettings(&awsapigatewayv2.CfnStage_RouteSettingsProperty{
@@ -203,16 +177,16 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 			"ThrottlingRateLimit":  5,
 			"ThrottlingBurstLimit": 10,
 		}
-		cfnStage.SetRouteSettings(map[string]interface{}{
-			"POST /api/jobs":              writeThrottle,
-			"POST /api/market":            writeThrottle,
-			"POST /api/services":          writeThrottle,
-			"POST /api/listings/publish":  writeThrottle,
-			"POST /api/payments/checkout": writeThrottle,
-			"POST /api/payments/confirm":  writeThrottle,
-			"POST /api/contact":           writeThrottle,
-			"POST /api/report":            writeThrottle,
-		})
+		routeSettings := make(map[string]interface{}, len(writePaths))
+		for _, path := range writePaths {
+			routeSettings["POST "+path] = writeThrottle
+		}
+		cfnStage.SetRouteSettings(routeSettings)
+		for _, route := range writeRoutes {
+			if cfnRoute, ok := route.Node().DefaultChild().(awsapigatewayv2.CfnRoute); ok {
+				cfnStage.AddDependency(cfnRoute)
+			}
+		}
 	}
 
 	siteBucket := awss3.NewBucket(stack, jsii.String("SiteBucket"), &awss3.BucketProps{

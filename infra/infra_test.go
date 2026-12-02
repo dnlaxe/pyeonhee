@@ -239,3 +239,51 @@ func TestPublishListingRouteAndThrottle(t *testing.T) {
 		},
 	})
 }
+
+func TestStageRouteSettingsDependOnRoutes(t *testing.T) {
+	template := synthTestTemplate(t)
+
+	routeLogicalIDs := map[string]string{}
+	routes := template.FindResources(jsii.String("AWS::ApiGatewayV2::Route"), nil)
+	for logicalID, raw := range *routes {
+		props := (*raw)["Properties"].(map[string]interface{})
+		routeKey := props["RouteKey"].(string)
+		routeLogicalIDs[routeKey] = logicalID
+	}
+
+	stages := template.FindResources(jsii.String("AWS::ApiGatewayV2::Stage"), nil)
+	if len(*stages) != 1 {
+		t.Fatalf("expected 1 API Gateway Stage, got %d", len(*stages))
+	}
+
+	for _, raw := range *stages {
+		res := *raw
+		props := res["Properties"].(map[string]interface{})
+		routeSettings, ok := props["RouteSettings"].(map[string]interface{})
+		if !ok || len(routeSettings) == 0 {
+			t.Fatalf("expected non-empty RouteSettings on stage, got %v", props["RouteSettings"])
+		}
+
+		dependsOn := map[string]bool{}
+		switch deps := res["DependsOn"].(type) {
+		case string:
+			dependsOn[deps] = true
+		case []interface{}:
+			for _, d := range deps {
+				if id, ok := d.(string); ok {
+					dependsOn[id] = true
+				}
+			}
+		}
+
+		for routeKey := range routeSettings {
+			logicalID, exists := routeLogicalIDs[routeKey]
+			if !exists {
+				t.Fatalf("RouteSettings references unknown route %q", routeKey)
+			}
+			if !dependsOn[logicalID] {
+				t.Errorf("Stage DependsOn missing route %q (%s); got %v", routeKey, logicalID, res["DependsOn"])
+			}
+		}
+	}
+}
