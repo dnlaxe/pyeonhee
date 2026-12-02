@@ -95,17 +95,17 @@ func (f *fakeStore) SetOrder(_ context.Context, pk, prevOrderID, orderID string,
 	}
 	switch {
 	case f.job != nil && pk == store.JobPK(f.job.ID):
-		if f.job.Status != store.StatusPending || f.job.OrderID != prevOrderID {
+		if f.job.Status != store.StatusPending || !f.job.Pinned || f.job.OrderID != prevOrderID {
 			return store.ErrNotPending
 		}
 		f.job.OrderID, f.job.Amount = orderID, amount
 	case f.market != nil && pk == store.MarketPK(f.market.ID):
-		if f.market.Status != store.StatusPending || f.market.OrderID != prevOrderID {
+		if f.market.Status != store.StatusPending || !f.market.Pinned || f.market.OrderID != prevOrderID {
 			return store.ErrNotPending
 		}
 		f.market.OrderID, f.market.Amount = orderID, amount
 	case f.service != nil && pk == store.ServicePK(f.service.ID):
-		if f.service.Status != store.StatusPending || f.service.OrderID != prevOrderID {
+		if f.service.Status != store.StatusPending || !f.service.Pinned || f.service.OrderID != prevOrderID {
 			return store.ErrNotPending
 		}
 		f.service.OrderID, f.service.Amount = orderID, amount
@@ -135,6 +135,31 @@ func (f *fakeStore) Publish(_ context.Context, pk, orderID, paymentKey string) e
 		f.service.Status, f.service.PaymentKey = store.StatusPublished, paymentKey
 	}
 	f.published, f.publishedKey = true, paymentKey
+	return nil
+}
+
+func (f *fakeStore) PublishFree(_ context.Context, pk string) error {
+	if f.publishErr != nil {
+		return f.publishErr
+	}
+	switch {
+	case f.job != nil && pk == store.JobPK(f.job.ID):
+		if f.job.Status != store.StatusPending || f.job.Pinned {
+			return store.ErrNotPending
+		}
+		f.job.Status = store.StatusPublished
+	case f.market != nil && pk == store.MarketPK(f.market.ID):
+		if f.market.Status != store.StatusPending || f.market.Pinned {
+			return store.ErrNotPending
+		}
+		f.market.Status = store.StatusPublished
+	case f.service != nil && pk == store.ServicePK(f.service.ID):
+		if f.service.Status != store.StatusPending || f.service.Pinned {
+			return store.ErrNotPending
+		}
+		f.service.Status = store.StatusPublished
+	}
+	f.published = true
 	return nil
 }
 

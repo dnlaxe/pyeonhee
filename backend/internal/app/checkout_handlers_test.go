@@ -63,13 +63,13 @@ func TestCheckoutRetryReplacesPendingOrder(t *testing.T) {
 		},
 		{
 			name:   "market",
-			st:     &fakeStore{market: &store.MarketItem{ID: "M1", Status: store.StatusPending, OrderID: "ORDER1", Amount: marketPriceKRW}},
+			st:     &fakeStore{market: &store.MarketItem{ID: "M1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: marketPriceKRW}},
 			body:   `{"kind":"market","id":"M1"}`,
 			wantPK: store.MarketPK("M1"),
 		},
 		{
 			name:   "service",
-			st:     &fakeStore{service: &store.ServiceItem{ID: "S1", Status: store.StatusPending, OrderID: "ORDER1", Amount: servicePriceKRW}},
+			st:     &fakeStore{service: &store.ServiceItem{ID: "S1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: servicePriceKRW}},
 			body:   `{"kind":"service","id":"S1"}`,
 			wantPK: store.ServicePK("S1"),
 		},
@@ -270,6 +270,7 @@ func TestCheckoutRejects(t *testing.T) {
 		{"missing id", storedJob(store.StatusPending, ""), `{}`, nil, http.StatusBadRequest},
 		{"client sends amount", storedJob(store.StatusPending, ""), `{"kind":"job","id":"JOB1","amount":100}`, nil, http.StatusBadRequest},
 		{"job missing", nil, `{"kind":"job","id":"JOB1"}`, nil, http.StatusNotFound},
+		{"unpinned listing does not require payment", &store.JobItem{ID: "JOB1", Status: store.StatusPending}, `{"kind":"job","id":"JOB1"}`, nil, http.StatusBadRequest},
 		{"job already published", storedJob(store.StatusPublished, "ORDER1"), `{"kind":"job","id":"JOB1"}`, nil, http.StatusConflict},
 		{"job not pending on update", storedJob(store.StatusPending, ""), `{"kind":"job","id":"JOB1"}`, store.ErrNotPending, http.StatusConflict},
 		{"database error", storedJob(store.StatusPending, ""), `{"kind":"job","id":"JOB1"}`, errors.New("dynamo down"), http.StatusInternalServerError},
@@ -286,7 +287,7 @@ func TestCheckoutRejects(t *testing.T) {
 }
 
 func storedJob(status, orderID string) *store.JobItem {
-	return &store.JobItem{ID: "JOB1", Status: status, OrderID: orderID, Amount: jobPriceKRW}
+	return &store.JobItem{ID: "JOB1", Pinned: true, Status: status, OrderID: orderID, Amount: jobPriceKRW}
 }
 
 func postConfirm(st *fakeStore, photos PhotoStore, body string) *httptest.ResponseRecorder {
@@ -421,6 +422,144 @@ func TestConfirmServiceSendsReceiptToPosterEmail(t *testing.T) {
 			}
 			if mailer.publishedTo != tt.wantTo {
 				t.Fatalf("SendPublished to = %q, want %q", mailer.publishedTo, tt.wantTo)
+			}
+		})
+	}
+}
+
+func postPublish(st *fakeStore, photos PhotoStore, mailer mail.Sender, body string) *httptest.ResponseRecorder {
+	if mailer == nil {
+		mailer = mail.Nop{}
+	}
+	a := &App{Store: st, Photos: photos, Mail: mailer}
+	req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	a.NewRouter().ServeHTTP(rec, req)
+	return rec
+}
+
+func TestPublishFreeListing(t *testing.T) {
+	tests := []struct {
+		name   string
+		st     *fakeStore
+		body   string
+		wantTo string
+	}{
+		{
+			name:   "job",
+			st:     &fakeStore{job: &store.JobItem{ID: "JOB1", Title: "Dev", PosterEmail: "job@example.com", Status: store.StatusPending}},
+			body:   `{"kind":"job","id":"JOB1"}`,
+			wantTo: "job@example.com",
+		},
+		{
+			name:   "market",
+			st:     &fakeStore{market: &store.MarketItem{ID: "M1", Title: "Desk", PosterEmail: "market@example.com", Status: store.StatusPending}},
+			body:   `{"kind":"market","id":"M1"}`,
+			wantTo: "market@example.com",
+		},
+		{
+			name:   "service",
+			st:     &fakeStore{service: &store.ServiceItem{ID: "S1", Company: "Clinic", PosterEmail: "svc@example.com", Status: store.StatusPending}},
+			body:   `{"kind":"service","id":"S1"}`,
+			wantTo: "svc@example.com",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mailer := &fakeMail{}
+			rec := postPublish(tt.st, nil, mailer, tt.body)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(rec.Body.String(), `"status":"published"`) {
+				t.Fatalf("body = %q, want published status", rec.Body.String())
+			}
+			if !tt.st.published {
+				t.Fatal("expected listing to be published")
+			}
+			if mailer.publishedTo != tt.wantTo {
+				t.Fatalf("SendPublished to = %q, want %q", mailer.publishedTo, tt.wantTo)
+			}
+		})
+	}
+}
+
+func TestPublishFreeChecksAndPromotesPhotos(t *testing.T) {
+	t.Run("valid photo is checked and promoted", func(t *testing.T) {
+		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Logo: "media/logo.png", Status: store.StatusPending}}
+		photos := &fakePhotoStore{}
+
+		rec := postPublish(st, photos, nil, `{"kind":"job","id":"JOB1"}`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+		}
+		if !slices.Equal(photos.checked, []string{"media/logo.png"}) {
+			t.Fatalf("checked = %v", photos.checked)
+		}
+		if !slices.Equal(photos.promoted, []string{"media/logo.png"}) {
+			t.Fatalf("promoted = %v", photos.promoted)
+		}
+		if !st.published {
+			t.Fatal("expected job to be published")
+		}
+	})
+
+	t.Run("missing photo returns 422 without promoting or publishing", func(t *testing.T) {
+		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Logo: "media/logo.png", Status: store.StatusPending}}
+		photos := &fakePhotoStore{checkErr: errBadPhoto}
+
+		rec := postPublish(st, photos, nil, `{"kind":"job","id":"JOB1"}`)
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("status = %d, want 422, body = %q", rec.Code, rec.Body.String())
+		}
+		if len(photos.promoted) > 0 || st.published {
+			t.Fatalf("should not promote or publish when photo is missing: promoted=%v published=%v", photos.promoted, st.published)
+		}
+	})
+}
+
+func TestPublishFreeIsIdempotent(t *testing.T) {
+	st := &fakeStore{job: &store.JobItem{ID: "JOB1", PosterEmail: "job@example.com", Status: store.StatusPublished}}
+	mailer := &fakeMail{}
+
+	rec := postPublish(st, nil, mailer, `{"kind":"job","id":"JOB1"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+	}
+	if st.published || mailer.publishedTo != "" {
+		t.Fatalf("already published free listing should not re-publish or re-email: published=%v mailTo=%q", st.published, mailer.publishedTo)
+	}
+}
+
+func TestPublishFreeRejects(t *testing.T) {
+	expired := &store.JobItem{ID: "JOB1", Status: store.StatusPending, TTL: time.Now().Add(-time.Minute).Unix()}
+	tests := []struct {
+		name       string
+		job        *store.JobItem
+		body       string
+		publishErr error
+		status     int
+	}{
+		{"missing id", &store.JobItem{ID: "JOB1", Status: store.StatusPending}, `{"kind":"job"}`, nil, http.StatusBadRequest},
+		{"unknown kind", &store.JobItem{ID: "JOB1", Status: store.StatusPending}, `{"kind":"other","id":"JOB1"}`, nil, http.StatusBadRequest},
+		{"unknown field", &store.JobItem{ID: "JOB1", Status: store.StatusPending}, `{"kind":"job","id":"JOB1","pinned":false}`, nil, http.StatusBadRequest},
+		{"not found", nil, `{"kind":"job","id":"JOB1"}`, nil, http.StatusNotFound},
+		{"pinned listing requires payment", storedJob(store.StatusPending, ""), `{"kind":"job","id":"JOB1"}`, nil, http.StatusPaymentRequired},
+		{"expired ttl", expired, `{"kind":"job","id":"JOB1"}`, nil, http.StatusGone},
+		{"publish race conflict", &store.JobItem{ID: "JOB1", Status: store.StatusPending}, `{"kind":"job","id":"JOB1"}`, store.ErrNotPending, http.StatusConflict},
+		{"database error", &store.JobItem{ID: "JOB1", Status: store.StatusPending}, `{"kind":"job","id":"JOB1"}`, errors.New("dynamo down"), http.StatusInternalServerError},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st := &fakeStore{job: tt.job, publishErr: tt.publishErr}
+			rec := postPublish(st, nil, nil, tt.body)
+			if rec.Code != tt.status {
+				t.Fatalf("status = %d, want %d, body = %q", rec.Code, tt.status, rec.Body.String())
+			}
+			if st.published {
+				t.Fatal("listing published on rejected request")
 			}
 		})
 	}
