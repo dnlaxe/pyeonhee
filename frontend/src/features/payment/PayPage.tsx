@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Container, ErrorMessage, useDocumentTitle } from "../../shared";
@@ -157,6 +157,20 @@ async function confirmPayment(body: ConfirmVars): Promise<PayKind> {
   return body.kind;
 }
 
+const inFlightConfirms = new Map<string, Promise<PayKind>>();
+
+function confirmPaymentOnce(body: ConfirmVars): Promise<PayKind> {
+  const key = `${body.kind}:${body.id}:${body.orderId}:${body.paymentKey}:${body.amount}`;
+  const existing = inFlightConfirms.get(key);
+  if (existing) return existing;
+
+  const promise = confirmPayment(body).finally(() => {
+    inFlightConfirms.delete(key);
+  });
+  inFlightConfirms.set(key, promise);
+  return promise;
+}
+
 function PayLayout({ title, children }: { title: string; children: ReactNode }) {
   useDocumentTitle(title);
 
@@ -233,7 +247,7 @@ export function PaySuccessPage() {
   const complete = Boolean(kind && id && orderId && paymentKey && amount);
   const queryClient = useQueryClient();
   const confirm = useMutation({
-    mutationFn: confirmPayment,
+    mutationFn: confirmPaymentOnce,
     onSuccess: (confirmedKind) => {
       sessionStorage.removeItem(draftKeyFor(confirmedKind));
       if (sessionStorage.getItem("payTarget") === confirmedKind) {
@@ -245,17 +259,12 @@ export function PaySuccessPage() {
     },
   });
 
-  const confirmKey = complete
-    ? `${kind}:${id}:${orderId}:${paymentKey}:${amount}`
-    : null;
-  const triggeredKeyRef = useRef<string | null>(null);
   const { mutate } = confirm;
 
   useEffect(() => {
-    if (!confirmKey || !kind || triggeredKeyRef.current === confirmKey) return;
-    triggeredKeyRef.current = confirmKey;
+    if (!complete || !kind) return;
     mutate({ kind, id, orderId, paymentKey, amount });
-  }, [confirmKey, kind, id, orderId, paymentKey, amount, mutate]);
+  }, [complete, kind, id, orderId, paymentKey, amount, mutate]);
 
   if (!kind || !id || !orderId || !paymentKey || !amount) {
     return (
