@@ -24,6 +24,7 @@ type ServiceItem struct {
 	WhatsApp   string   `dynamodbav:"whatsApp,omitempty"`
 	Instagram  string   `dynamodbav:"instagram,omitempty"`
 	Tags       []string `dynamodbav:"tags"`
+	Pinned     bool     `dynamodbav:"pinned"`
 	Status     string   `dynamodbav:"status"`
 	CreatedAt  string   `dynamodbav:"createdAt"`
 	OrderID    string   `dynamodbav:"orderId,omitempty"`

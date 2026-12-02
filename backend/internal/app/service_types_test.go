@@ -16,6 +16,7 @@ func TestCreateServiceRequestToItem(t *testing.T) {
 	req.KakaoTalk = "https://pf.kakao.com/_abc"
 	req.WhatsApp = "+82-10-1234-5678"
 	req.Instagram = "@seoullegal"
+	req.Pinned = true
 	now := time.Date(2026, 10, 13, 12, 0, 0, 0, time.FixedZone("KST", 9*60*60))
 
 	item := req.toServiceItem("SVC1", "media/logo.png", now)
@@ -37,6 +38,9 @@ func TestCreateServiceRequestToItem(t *testing.T) {
 		item.KakaoTalk != req.KakaoTalk || item.WhatsApp != req.WhatsApp || item.Instagram != req.Instagram {
 		t.Fatalf("contacts = %+v", item)
 	}
+	if !item.Pinned {
+		t.Fatal("expected item.Pinned to be true")
+	}
 	if wantTTL := now.Add(store.PendingTTL).Unix(); item.TTL != wantTTL {
 		t.Fatalf("ttl = %d, want %d", item.TTL, wantTTL)
 	}
@@ -55,6 +59,7 @@ func TestServiceResponseJSON(t *testing.T) {
 			WhatsApp:    "+82-10-1234-5678",
 			Instagram:   "@seoullegal",
 			Tags:        []string{"Visa & Legal"},
+			Pinned:      true,
 		})
 
 		body, err := json.Marshal(resp)
@@ -68,6 +73,7 @@ func TestServiceResponseJSON(t *testing.T) {
 			`"kakaoTalk":"immikorea"`,
 			`"whatsApp":"+82-10-1234-5678"`,
 			`"instagram":"@seoullegal"`,
+			`"pinned":true`,
 		} {
 			if !strings.Contains(text, want) {
 				t.Fatalf("json %s missing %s", text, want)
@@ -92,6 +98,9 @@ func TestServiceResponseJSON(t *testing.T) {
 		}
 		if !strings.Contains(text, `"tags":[]`) {
 			t.Fatalf("json %s should serialize nil tags as []", text)
+		}
+		if !strings.Contains(text, `"pinned":false`) {
+			t.Fatalf("json %s should include pinned:false", text)
 		}
 	})
 }

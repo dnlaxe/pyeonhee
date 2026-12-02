@@ -18,6 +18,7 @@ type ServiceResponse struct {
 	WhatsApp  string   `json:"whatsApp,omitempty"`
 	Instagram string   `json:"instagram,omitempty"`
 	Tags      []string `json:"tags"`
+	Pinned    bool     `json:"pinned"`
 	Status    string   `json:"status"`
 	CreatedAt string   `json:"createdAt"`
 }
@@ -34,6 +35,7 @@ type CreateServiceRequest struct {
 	Instagram    string     `json:"instagram,omitempty"`
 	Message      string     `json:"message"`
 	Logo         *PhotoSpec `json:"logo,omitempty"`
+	Pinned       bool       `json:"pinned"`
 	Password     string     `json:"password"`
 }
 
@@ -54,6 +56,7 @@ func toServiceResponse(item store.ServiceItem) ServiceResponse {
 		WhatsApp:  item.WhatsApp,
 		Instagram: item.Instagram,
 		Tags:      tags,
+		Pinned:    item.Pinned,
 		Status:    item.Status,
 		CreatedAt: item.CreatedAt,
 	}
@@ -75,9 +78,10 @@ func (r CreateServiceRequest) toServiceItem(id, logo string, now time.Time) stor
 		KakaoTalk:   r.KakaoTalk,
 		WhatsApp:    r.WhatsApp,
 		Instagram:   r.Instagram,
-		Tags:       []string{r.Category},
-		Status:     store.StatusPending,
-		CreatedAt:  now.UTC().Format(time.RFC3339),
-		TTL:        now.Add(store.PendingTTL).Unix(),
+		Tags:        []string{r.Category},
+		Pinned:      r.Pinned,
+		Status:      store.StatusPending,
+		CreatedAt:   now.UTC().Format(time.RFC3339),
+		TTL:         now.Add(store.PendingTTL).Unix(),
 	}
 }
