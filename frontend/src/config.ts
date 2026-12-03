@@ -55,36 +55,46 @@ export const formRules = {
     },
     location: LOCATION_RULE,
     employmentType: {
-      options: ["Full Time", "Part Time", "Internship"] as readonly string[],
+      options: [
+        "Full-Time",
+        "Part-Time",
+        "Contract / Camp",
+        "Freelance / Gig",
+        "Internship",
+      ] as readonly string[],
     },
     track: {
       options: {
         Teaching: [
-          "English Teaching",
-          "High School",
-          "University",
-          "Kindergarten",
-          "Private Tutoring",
+          "Hagwon",
+          "Public School",
+          "International & Private School",
+          "University & College",
+          "Adult & Corporate",
+          "Online Teaching",
+          "Tutoring & Test Prep",
+          "Other",
         ],
         "Non-teaching": [
-          "Front End",
-          "Back End",
-          "Accounting",
-          "Hospitality",
-          "Marketing",
-          "Design",
-          "Customer Service",
-          "Sports",
+          "Tech, IT & Data",
+          "Sales, Trade & Biz Dev",
+          "Marketing & PR",
+          "Translation & Localization",
+          "Design & Creative",
+          "Media, Modeling & Talent",
+          "Hospitality & F&B",
+          "Customer Service & Support",
+          "Operations, Admin & Finance",
           "Other",
         ],
       } as Record<string, readonly string[]>,
     },
     korean: {
       options: [
-        "No Korean required",
-        "Basic Korean required",
-        "Conversational Korean required",
-        "Fluent Korean required",
+        "No Korean",
+        "Basic (TOPIK 1–2)",
+        "Conversational (TOPIK 3–4)",
+        "Fluent (TOPIK 5–6)",
       ] as readonly string[],
     },
     description: BODY_RULE,
@@ -122,15 +132,41 @@ export const formRules = {
     category: {
       options: [
         "Furniture",
+        "Appliances",
         "Electronics",
-        "Clothing",
-        "Kitchen",
-        "Books",
-        "Sports",
+        "Home & Kitchen",
+        "Clothing & Accessories",
+        "Bikes & Vehicles",
+        "Sports & Outdoors",
+        "Books, Music & Hobbies",
+        "Baby & Kids",
+        "Other",
       ] as readonly string[],
     },
     price: { maxLength: 60 },
     description: BODY_RULE,
+    descriptionPlaceholders: {
+      Furniture:
+        "Include rough dimensions (cm), whether it disassembles, elevator access, and your move-out date.",
+      Appliances:
+        "Mention voltage (220V vs. 110V), plug type, purchase year, and whether pickup needs a car.",
+      Electronics:
+        "Include model, keyboard layout (US vs. KR), specs, and battery or screen condition.",
+      "Home & Kitchen":
+        "Mention condition, quantity or set pieces, and pickup or parcel options.",
+      "Clothing & Accessories":
+        "Include US/EU/KR size (e.g. US 9 / 270mm), brand, condition, and parcel options.",
+      "Bikes & Vehicles":
+        "Include frame size or model year, mileage/condition, accessories, and where to meet.",
+      "Sports & Outdoors":
+        "Include size/specs, condition, how often it was used, and pickup details.",
+      "Books, Music & Hobbies":
+        "Include edition/language or model, condition, and pickup or parcel options.",
+      "Baby & Kids":
+        "Include age range, brand/model, condition, and pickup details.",
+      Other:
+        "Include condition, what's included, and your pickup or delivery details.",
+    } as Record<string, string>,
   },
   service: {
     copy: {
@@ -244,7 +280,7 @@ export const heroPhrases: readonly [string, string][] = [
 ];
 
 export const suggestedSearches: readonly string[] = [
-  "english teaching",
+  "hagwon",
   "seongsu",
   "furniture",
   "visa",
@@ -253,7 +289,7 @@ export const suggestedSearches: readonly string[] = [
   "monitor",
   "housing",
   "moving",
-  "part time",
+  "part-time",
   "itaewon",
   "gangnam",
   "electronics",

@@ -1,13 +1,14 @@
 export const marketFilters = [
   "Furniture",
+  "Appliances",
   "Electronics",
-  "Clothing",
-  "Kitchen",
-  "Books",
-  "Sports",
-  "Free",
-  "Selling",
-  "Wanted",
+  "Home & Kitchen",
+  "Clothing & Accessories",
+  "Bikes & Vehicles",
+  "Sports & Outdoors",
+  "Books, Music & Hobbies",
+  "Baby & Kids",
+  "Other",
 ] as const;
 
 export type MarketTag = (typeof marketFilters)[number];
