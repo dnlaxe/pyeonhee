@@ -46,7 +46,6 @@
 .kindSelect {
   flex: 0 0 auto;
   align-self: stretch;
-  field-sizing: content;
   margin: 0;
   border: 0;
   border-radius: var(--radius-pill) 0 0 var(--radius-pill);
