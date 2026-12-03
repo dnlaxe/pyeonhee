@@ -76,7 +76,7 @@ func TestCreateJobRequestToItem(t *testing.T) {
 	if item.CreatedAt != "2026-10-13T03:00:00Z" {
 		t.Fatalf("createdAt = %q, want UTC RFC3339", item.CreatedAt)
 	}
-	wantTags := []string{"Full Time", "Teaching", "English Teaching", "No Korean required"}
+	wantTags := []string{"Full-Time", "Teaching", "Hagwon", "No Korean"}
 	if !slices.Equal(item.Tags, wantTags) {
 		t.Fatalf("tags = %v, want %v", item.Tags, wantTags)
 	}

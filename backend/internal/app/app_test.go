@@ -381,7 +381,6 @@ func TestCreateMarketPresignsPhotosOnce(t *testing.T) {
 		"emailOption":"hide",
 		"title":"IKEA Desk",
 		"location":"Seoul",
-		"listingType":"Selling",
 		"category":"Furniture",
 		"price":"50000",
 		"description":"` + strings.Repeat("a", minBodyLength) + `",
@@ -412,6 +411,34 @@ func TestCreateMarketPresignsPhotosOnce(t *testing.T) {
 	}
 	if st.market.TTL == 0 {
 		t.Fatal("expected pending market TTL to be set")
+	}
+}
+
+func TestCreateMarketRejectsListingType(t *testing.T) {
+	st := &fakeStore{}
+	a := &App{
+		Store:    st,
+		BotCheck: botcheck.Mock{Password: "secret"},
+	}
+
+	body := `{
+		"email":"seller@example.com",
+		"emailOption":"hide",
+		"title":"IKEA Desk",
+		"location":"Seoul",
+		"listingType":"Selling",
+		"category":"Furniture",
+		"price":"50000",
+		"description":"` + strings.Repeat("a", minBodyLength) + `",
+		"password":"secret"
+	}`
+
+	req := httptest.NewRequest(http.MethodPost, "/api/market", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	a.NewRouter().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d, body = %s", rec.Code, http.StatusBadRequest, rec.Body.String())
 	}
 }
 

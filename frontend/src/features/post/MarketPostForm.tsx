@@ -32,7 +32,6 @@ type MarketDraft = {
   emailOption: string;
   title: string;
   location: string;
-  listingType: string;
   category: string;
   price: string;
   description: string;
@@ -54,7 +53,6 @@ export function MarketPostForm() {
   const photoRules = formRules.market.photos;
   const MAX_PHOTOS = photoRules.max;
   const [draft] = useState(readMarketDraft);
-  const [listingType, setListingType] = useState(draft?.listingType ?? "");
   const [pinned, setPinned] = useState(draft?.pinned ?? false);
   const paymentMethodId = useId();
   const { photos, addPhotos, removePhoto } = usePhotoFiles(photoRules);
@@ -94,7 +92,6 @@ export function MarketPostForm() {
           emailOption: fields.emailOption,
           title: fields.title,
           location: fields.location,
-          listingType: fields.listingType,
           category: fields.category,
           price: fields.price,
           description: fields.description,
@@ -205,7 +202,6 @@ export function MarketPostForm() {
             emailOption: String(data.get("emailOption") ?? ""),
             title: String(data.get("title") ?? ""),
             location: String(data.get("location") ?? ""),
-            listingType: String(data.get("listingType") ?? ""),
             category: String(data.get("category") ?? ""),
             price: String(data.get("price") ?? ""),
             description: String(data.get("description") ?? ""),
@@ -217,12 +213,6 @@ export function MarketPostForm() {
         onChange={(e) => {
           if (!submitted) return;
           const data = new FormData(e.currentTarget);
-          if (
-            e.target instanceof HTMLSelectElement &&
-            e.target.name === "listingType"
-          ) {
-            data.set("category", "");
-          }
           setErrors(validateMarket(data));
         }}
       >
@@ -271,43 +261,26 @@ export function MarketPostForm() {
               invalid={Boolean(errors.location)}
             />
           </FormField>
-          <FormField label="Listing type:" error={errors.listingType}>
-            <SelectInput
-              name="listingType"
-              required
-              value={listingType}
-              invalid={Boolean(errors.listingType)}
-              onChange={(e) => setListingType(e.target.value)}
-            >
-              <option value="" disabled>
-                Select…
-              </option>
-              {formRules.market.listingType.options.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </SelectInput>
-          </FormField>
-
           <FormField label="Category:" error={errors.category}>
             <SelectInput
               name="category"
               required
-              disabled={!listingType}
-              key={listingType || "none"}
-              defaultValue={draft?.category ?? ""}
+              defaultValue={
+                draft?.category &&
+                formRules.market.category.options.includes(draft.category)
+                  ? draft.category
+                  : ""
+              }
               invalid={Boolean(errors.category)}
             >
               <option value="" disabled>
-                {listingType ? "Select…" : "Select listing type first"}
+                Select…
               </option>
-              {listingType &&
-                formRules.market.category.options.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
+              {formRules.market.category.options.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
             </SelectInput>
           </FormField>
 
@@ -316,7 +289,7 @@ export function MarketPostForm() {
               type="text"
               name="price"
               required
-              placeholder="e.g. ₩50,000 or Negotiable"
+              placeholder="e.g. ₩50,000, Free, or Negotiable"
               defaultValue={draft?.price ?? ""}
               invalid={Boolean(errors.price)}
             />

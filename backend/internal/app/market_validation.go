@@ -11,7 +11,6 @@ func (r *CreateMarketRequest) normalize() {
 	r.EmailOption = strings.TrimSpace(r.EmailOption)
 	r.Title = strings.TrimSpace(r.Title)
 	r.Location = strings.TrimSpace(r.Location)
-	r.ListingType = strings.TrimSpace(r.ListingType)
 	r.Category = strings.TrimSpace(r.Category)
 	r.Price = strings.TrimSpace(r.Price)
 	r.Description = strings.TrimSpace(r.Description)
@@ -53,10 +52,6 @@ func (r CreateMarketRequest) validate() map[string]string {
 		errs["location"] = "Make the location a little longer."
 	case locationLen > maxLocationLength:
 		errs["location"] = "Shorten the location."
-	}
-
-	if !slices.Contains(marketListingTypes, r.ListingType) {
-		errs["listingType"] = "Choose a listing type."
 	}
 
 	if !slices.Contains(marketCategories, r.Category) {

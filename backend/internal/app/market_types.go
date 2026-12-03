@@ -21,17 +21,16 @@ type MarketResponse struct {
 }
 
 type CreateMarketRequest struct {
-	Email       string   `json:"email"`
-	EmailOption string   `json:"emailOption"`
-	Title       string   `json:"title"`
-	Location    string   `json:"location"`
-	ListingType string   `json:"listingType"`
-	Category    string   `json:"category"`
-	Price       string   `json:"price"`
+	Email       string      `json:"email"`
+	EmailOption string      `json:"emailOption"`
+	Title       string      `json:"title"`
+	Location    string      `json:"location"`
+	Category    string      `json:"category"`
+	Price       string      `json:"price"`
 	Description string      `json:"description"`
 	Images      []PhotoSpec `json:"images,omitempty"`
 	Pinned      bool        `json:"pinned"`
-	Password    string   `json:"password"`
+	Password    string      `json:"password"`
 }
 
 func toMarketResponse(item store.MarketItem) MarketResponse {
@@ -72,7 +71,7 @@ func (r CreateMarketRequest) toMarketItem(id string, images []string, now time.T
 		Price:       r.Price,
 		Description: r.Description,
 		Images:      images,
-		Tags:        []string{r.ListingType, r.Category},
+		Tags:        []string{r.Category},
 		PosterEmail: r.Email,
 		EmailOption: r.EmailOption,
 		Pinned:      r.Pinned,

@@ -85,7 +85,6 @@ export type MarketErrors = {
   emailOption?: string;
   title?: string;
   location?: string;
-  listingType?: string;
   category?: string;
   price?: string;
   description?: string;
@@ -100,7 +99,6 @@ export function validateMarket(data: FormData): MarketErrors {
   const emailOption = String(data.get("emailOption") ?? "").trim();
   const title = String(data.get("title") ?? "").trim();
   const location = String(data.get("location") ?? "").trim();
-  const listingType = String(data.get("listingType") ?? "").trim();
   const category = String(data.get("category") ?? "").trim();
   const price = String(data.get("price") ?? "").trim();
   const description = String(data.get("description") ?? "").trim();
@@ -133,9 +131,7 @@ export function validateMarket(data: FormData): MarketErrors {
     errors.location = "Shorten the location.";
   }
 
-  if (!rules.listingType.options.includes(listingType)) {
-    errors.listingType = "Choose a listing type.";
-  } else if (!rules.category.options.includes(category)) {
+  if (!rules.category.options.includes(category)) {
     errors.category = "Choose a category.";
   }
 
