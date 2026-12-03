@@ -41,6 +41,14 @@ const (
 )
 
 func (a *App) checkout(w http.ResponseWriter, r *http.Request) {
+	if a.PostingDisabled {
+		http.Error(w, "posting is temporarily paused", http.StatusServiceUnavailable)
+		return
+	}
+	if !a.PinsEnabled {
+		http.Error(w, "payments are currently disabled", http.StatusForbidden)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<10)
 
 	var req checkoutRequest
@@ -169,6 +177,10 @@ func (a *App) getPayListing(ctx context.Context, kind, id string) (payListing, e
 }
 
 func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
+	if !a.PinsEnabled {
+		http.Error(w, "payments are currently disabled", http.StatusForbidden)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<10)
 
 	var req confirmRequest
@@ -230,7 +242,7 @@ func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
 	}
 
 	pk, _ := listingPK(kind, listing.id)
-	err = a.Store.Publish(r.Context(), pk, listing.orderID, req.PaymentKey)
+	err = a.Store.Publish(r.Context(), pk, listing.orderID, req.PaymentKey, publishExpiry(kind, time.Now(), true))
 	if err != nil {
 		if errors.Is(err, store.ErrNotPending) {
 			http.Error(w, err.Error(), http.StatusConflict)
@@ -246,6 +258,10 @@ func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) publishListing(w http.ResponseWriter, r *http.Request) {
+	if a.PostingDisabled {
+		http.Error(w, "posting is temporarily paused", http.StatusServiceUnavailable)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<10)
 
 	var req checkoutRequest
@@ -293,7 +309,7 @@ func (a *App) publishListing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := a.Store.PublishFree(r.Context(), pk); err != nil {
+	if err := a.Store.PublishFree(r.Context(), pk, publishExpiry(req.Kind, time.Now(), false)); err != nil {
 		if errors.Is(err, store.ErrNotPending) {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
@@ -304,6 +320,27 @@ func (a *App) publishListing(w http.ResponseWriter, r *http.Request) {
 
 	a.sendPublishedEmail(r.Context(), req.Kind, listing)
 	writePaymentConfirmed(w)
+}
+
+func publishExpiry(kind string, now time.Time, pinned bool) store.PublishExpiry {
+	var dur time.Duration
+	switch kind {
+	case payJob:
+		dur = store.JobListingDuration
+	case payMarket:
+		dur = store.MarketListingDuration
+	case payService:
+		dur = store.ServiceListingDuration
+	}
+	expiresAt := now.Add(dur).Unix()
+	exp := store.PublishExpiry{
+		ExpiresAt: expiresAt,
+		TTL:       expiresAt,
+	}
+	if pinned {
+		exp.PinnedUntil = expiresAt
+	}
+	return exp
 }
 
 func listingPK(kind, id string) (string, bool) {

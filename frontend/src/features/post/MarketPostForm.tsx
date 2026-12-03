@@ -53,7 +53,10 @@ export function MarketPostForm() {
   const photoRules = formRules.market.photos;
   const MAX_PHOTOS = photoRules.max;
   const [draft] = useState(readMarketDraft);
-  const [pinned, setPinned] = useState(draft?.pinned ?? false);
+  const pinsEnabled = formRules.payment.pinsEnabled;
+  const [pinned, setPinned] = useState(
+    () => pinsEnabled && (draft?.pinned ?? false),
+  );
   const paymentMethodId = useId();
   const { photos, addPhotos, removePhoto } = usePhotoFiles(photoRules);
   const [errors, setErrors] = useState<MarketErrors>({});
@@ -205,7 +208,7 @@ export function MarketPostForm() {
             category: String(data.get("category") ?? ""),
             price: String(data.get("price") ?? ""),
             description: String(data.get("description") ?? ""),
-            pinned: data.get("pinned") === "on",
+            pinned: pinsEnabled && data.get("pinned") === "on",
             method: String(data.get("method") ?? ""),
           });
           setReady(true);
@@ -316,22 +319,27 @@ export function MarketPostForm() {
             />
           </FormField>
 
-          <PinField
-            label="Show at the top of the market"
-            checked={pinned}
-            onChange={setPinned}
-            controlsId={paymentMethodId}
-          />
-
-          {pinned ? (
-            <div id={paymentMethodId}>
-              <RadioGroup
-                legend="How to pay:"
-                name="method"
-                options={formRules.payment.options}
-                defaultValue={draft?.method || "mock"}
+          {pinsEnabled ? (
+            <>
+              <PinField
+                label="Show at the top of the market"
+                durationLabel={formRules.market.copy.durationLabel}
+                checked={pinned}
+                onChange={setPinned}
+                controlsId={paymentMethodId}
               />
-            </div>
+
+              {pinned ? (
+                <div id={paymentMethodId}>
+                  <RadioGroup
+                    legend="How to pay:"
+                    name="method"
+                    options={formRules.payment.options}
+                    defaultValue={draft?.method || "mock"}
+                  />
+                </div>
+              ) : null}
+            </>
           ) : null}
         </fieldset>
 
@@ -339,7 +347,7 @@ export function MarketPostForm() {
           <div className="mt-2 flex flex-col gap-2">
             <FormErrorSummary count={Object.keys(errors).length} />
             <Button type="submit">
-              {pinned
+              {pinsEnabled && pinned
                 ? `Continue to payment (${formRules.payment.pinFeeLabel})`
                 : "Publish for free"}
             </Button>

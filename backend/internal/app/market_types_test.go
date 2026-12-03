@@ -18,7 +18,7 @@ func TestMarketJSONOmitsPosterEmail(t *testing.T) {
 		EmailOption: "hide",
 	}
 
-	market := toMarketResponse(item)
+	market := toMarketResponse(item, time.Now())
 	if market.Email != "" {
 		t.Fatalf("hide market item has email %q", market.Email)
 	}
@@ -41,7 +41,7 @@ func TestMarketJSONIncludesEmailWhenShown(t *testing.T) {
 		EmailOption: "show",
 	}
 
-	market := toMarketResponse(item)
+	market := toMarketResponse(item, time.Now())
 	if market.Email != "poster@example.com" {
 		t.Fatalf("email = %q", market.Email)
 	}

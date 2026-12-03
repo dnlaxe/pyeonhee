@@ -60,7 +60,7 @@ func TestServiceResponseJSON(t *testing.T) {
 			Instagram:   "@seoullegal",
 			Tags:        []string{"Visa & Legal"},
 			Pinned:      true,
-		})
+		}, time.Now())
 
 		body, err := json.Marshal(resp)
 		if err != nil {
@@ -85,7 +85,7 @@ func TestServiceResponseJSON(t *testing.T) {
 	})
 
 	t.Run("omits empty optional contacts", func(t *testing.T) {
-		resp := toServiceResponse(store.ServiceItem{ID: "svc1", Company: "Seoul Legal Clinic"})
+		resp := toServiceResponse(store.ServiceItem{ID: "svc1", Company: "Seoul Legal Clinic"}, time.Now())
 		body, err := json.Marshal(resp)
 		if err != nil {
 			t.Fatal(err)

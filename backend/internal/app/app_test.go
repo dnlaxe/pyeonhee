@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/botcheck"
 	"github.com/dnlaxe/pyeonhee/backend/internal/config"
@@ -32,9 +33,10 @@ type fakeStore struct {
 	orderID     string
 	orderAmount int64
 
-	publishErr   error
-	published    bool
-	publishedKey string
+	publishErr      error
+	published       bool
+	publishedKey    string
+	publishedExpiry store.PublishExpiry
 }
 
 func (f *fakeStore) ListPublishedListings(_ context.Context) (store.PublishedListings, error) {
@@ -113,7 +115,7 @@ func (f *fakeStore) SetOrder(_ context.Context, pk, prevOrderID, orderID string,
 	return nil
 }
 
-func (f *fakeStore) Publish(_ context.Context, pk, orderID, paymentKey string) error {
+func (f *fakeStore) Publish(_ context.Context, pk, orderID, paymentKey string, exp store.PublishExpiry) error {
 	if f.publishErr != nil {
 		return f.publishErr
 	}
@@ -123,22 +125,25 @@ func (f *fakeStore) Publish(_ context.Context, pk, orderID, paymentKey string) e
 			return store.ErrNotPending
 		}
 		f.job.Status, f.job.PaymentKey = store.StatusPublished, paymentKey
+		f.job.ExpiresAt, f.job.PinnedUntil, f.job.TTL = exp.ExpiresAt, exp.PinnedUntil, exp.TTL
 	case f.market != nil && pk == store.MarketPK(f.market.ID):
 		if f.market.Status != store.StatusPending || f.market.OrderID != orderID {
 			return store.ErrNotPending
 		}
 		f.market.Status, f.market.PaymentKey = store.StatusPublished, paymentKey
+		f.market.ExpiresAt, f.market.PinnedUntil, f.market.TTL = exp.ExpiresAt, exp.PinnedUntil, exp.TTL
 	case f.service != nil && pk == store.ServicePK(f.service.ID):
 		if f.service.Status != store.StatusPending || f.service.OrderID != orderID {
 			return store.ErrNotPending
 		}
 		f.service.Status, f.service.PaymentKey = store.StatusPublished, paymentKey
+		f.service.ExpiresAt, f.service.PinnedUntil, f.service.TTL = exp.ExpiresAt, exp.PinnedUntil, exp.TTL
 	}
-	f.published, f.publishedKey = true, paymentKey
+	f.published, f.publishedKey, f.publishedExpiry = true, paymentKey, exp
 	return nil
 }
 
-func (f *fakeStore) PublishFree(_ context.Context, pk string) error {
+func (f *fakeStore) PublishFree(_ context.Context, pk string, exp store.PublishExpiry) error {
 	if f.publishErr != nil {
 		return f.publishErr
 	}
@@ -148,18 +153,21 @@ func (f *fakeStore) PublishFree(_ context.Context, pk string) error {
 			return store.ErrNotPending
 		}
 		f.job.Status = store.StatusPublished
+		f.job.ExpiresAt, f.job.TTL = exp.ExpiresAt, exp.TTL
 	case f.market != nil && pk == store.MarketPK(f.market.ID):
 		if f.market.Status != store.StatusPending || f.market.Pinned {
 			return store.ErrNotPending
 		}
 		f.market.Status = store.StatusPublished
+		f.market.ExpiresAt, f.market.TTL = exp.ExpiresAt, exp.TTL
 	case f.service != nil && pk == store.ServicePK(f.service.ID):
 		if f.service.Status != store.StatusPending || f.service.Pinned {
 			return store.ErrNotPending
 		}
 		f.service.Status = store.StatusPublished
+		f.service.ExpiresAt, f.service.TTL = exp.ExpiresAt, exp.TTL
 	}
-	f.published = true
+	f.published, f.publishedExpiry = true, exp
 	return nil
 }
 
@@ -241,6 +249,135 @@ func TestListListingsStoreError(t *testing.T) {
 
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
+	}
+}
+
+func TestListListingsFiltersExpiredAndUnpinsExpiredPins(t *testing.T) {
+	past := time.Now().Add(-time.Minute).Unix()
+	future := time.Now().Add(time.Hour).Unix()
+
+	a := &App{
+		Store: &fakeStore{listings: store.PublishedListings{
+			Jobs: []store.JobItem{
+				{ID: "j-expired", Title: "Expired", CreatedAt: "2026-01-03T00:00:00Z", Status: store.StatusPublished, ExpiresAt: past},
+				{ID: "j-unpinned", Title: "Old Pin", Pinned: true, PinnedUntil: past, CreatedAt: "2026-01-01T00:00:00Z", Status: store.StatusPublished, ExpiresAt: future},
+				{ID: "j-live", Title: "New", CreatedAt: "2026-01-02T00:00:00Z", Status: store.StatusPublished, ExpiresAt: future},
+			},
+			Market: []store.MarketItem{
+				{ID: "m-expired", Title: "Old Desk", CreatedAt: "2026-01-03T00:00:00Z", Status: store.StatusPublished, ExpiresAt: past},
+				{ID: "m-live", Title: "Chair", Pinned: true, PinnedUntil: future, CreatedAt: "2026-01-01T00:00:00Z", Status: store.StatusPublished, ExpiresAt: future},
+			},
+			Services: []store.ServiceItem{
+				{ID: "s-expired", Company: "Old Co", CreatedAt: "2026-01-03T00:00:00Z", Status: store.StatusPublished, ExpiresAt: past},
+				{ID: "s-unpinned", Company: "Past Pin Co", Pinned: true, PinnedUntil: past, CreatedAt: "2026-01-01T00:00:00Z", Status: store.StatusPublished, ExpiresAt: future},
+				{ID: "s-live", Company: "New Co", CreatedAt: "2026-01-02T00:00:00Z", Status: store.StatusPublished, ExpiresAt: future},
+			},
+		}},
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/listings", nil)
+	rec := httptest.NewRecorder()
+	a.NewRouter().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body.String())
+	}
+
+	var resp ListingsResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if len(resp.Jobs) != 2 || resp.Jobs[0].ID != "j-live" || resp.Jobs[1].ID != "j-unpinned" || resp.Jobs[1].Pinned {
+		t.Fatalf("jobs = %+v, want [j-live, j-unpinned(pinned=false)]", resp.Jobs)
+	}
+	if len(resp.Market) != 1 || resp.Market[0].ID != "m-live" || !resp.Market[0].Pinned {
+		t.Fatalf("market = %+v, want [m-live(pinned=true)]", resp.Market)
+	}
+	if len(resp.Services) != 2 || resp.Services[0].ID != "s-live" || resp.Services[1].ID != "s-unpinned" || resp.Services[1].Pinned {
+		t.Fatalf("services = %+v, want [s-live, s-unpinned(pinned=false)]", resp.Services)
+	}
+}
+
+func TestGetListingExpiredReturnsNotFound(t *testing.T) {
+	past := time.Now().Add(-time.Minute).Unix()
+	tests := []struct {
+		name string
+		path string
+		st   *fakeStore
+	}{
+		{"job", "/api/jobs/J1", &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusPublished, ExpiresAt: past}}},
+		{"market", "/api/market/M1", &fakeStore{market: &store.MarketItem{ID: "M1", Status: store.StatusPublished, ExpiresAt: past}}},
+		{"service", "/api/services/S1", &fakeStore{service: &store.ServiceItem{ID: "S1", Status: store.StatusPublished, ExpiresAt: past}}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := &App{Store: tt.st}
+			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
+			rec := httptest.NewRecorder()
+			a.NewRouter().ServeHTTP(rec, req)
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("status = %d, want 404, body = %q", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestGetListingUnpinsAfterPinnedUntil(t *testing.T) {
+	past := time.Now().Add(-time.Minute).Unix()
+	future := time.Now().Add(time.Hour).Unix()
+
+	tests := []struct {
+		name       string
+		path       string
+		st         *fakeStore
+		wantPinned bool
+	}{
+		{
+			name:       "job pin expired",
+			path:       "/api/jobs/J1",
+			st:         &fakeStore{job: &store.JobItem{ID: "J1", Pinned: true, PinnedUntil: past, Status: store.StatusPublished, ExpiresAt: future}},
+			wantPinned: false,
+		},
+		{
+			name:       "job pin active",
+			path:       "/api/jobs/J1",
+			st:         &fakeStore{job: &store.JobItem{ID: "J1", Pinned: true, PinnedUntil: future, Status: store.StatusPublished, ExpiresAt: future}},
+			wantPinned: true,
+		},
+		{
+			name:       "market pin expired",
+			path:       "/api/market/M1",
+			st:         &fakeStore{market: &store.MarketItem{ID: "M1", Pinned: true, PinnedUntil: past, Status: store.StatusPublished, ExpiresAt: future}},
+			wantPinned: false,
+		},
+		{
+			name:       "service pin expired",
+			path:       "/api/services/S1",
+			st:         &fakeStore{service: &store.ServiceItem{ID: "S1", Pinned: true, PinnedUntil: past, Status: store.StatusPublished, ExpiresAt: future}},
+			wantPinned: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := &App{Store: tt.st}
+			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
+			rec := httptest.NewRecorder()
+			a.NewRouter().ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+			}
+			var resp struct {
+				Pinned bool `json:"pinned"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+				t.Fatal(err)
+			}
+			if resp.Pinned != tt.wantPinned {
+				t.Fatalf("pinned = %v, want %v", resp.Pinned, tt.wantPinned)
+			}
+		})
 	}
 }
 
@@ -482,8 +619,9 @@ func TestCreateServiceContacts(t *testing.T) {
 	t.Run("creates pinned service", func(t *testing.T) {
 		st := &fakeStore{}
 		a := &App{
-			Store:    st,
-			BotCheck: botcheck.Mock{Password: "secret"},
+			Store:       st,
+			BotCheck:    botcheck.Mock{Password: "secret"},
+			PinsEnabled: true,
 		}
 
 		body := `{
@@ -533,6 +671,106 @@ func TestCreateServiceContacts(t *testing.T) {
 		}
 		if !strings.Contains(rec.Body.String(), `"contact"`) {
 			t.Fatalf("body = %s, want contact error", rec.Body.String())
+		}
+	})
+}
+
+func TestCreateRejectsPinnedWhenPinsDisabled(t *testing.T) {
+	desc := strings.Repeat("a", minBodyLength)
+	tests := []struct {
+		name string
+		path string
+		body string
+	}{
+		{
+			name: "job",
+			path: "/api/jobs",
+			body: `{"email":"a@b.co","emailOption":"hide","title":"Teacher","location":"Seoul","employmentType":"Full-Time","track":"Teaching","area":"Hagwon","korean":"No Korean","description":"` + desc + `","pinned":true,"password":"secret"}`,
+		},
+		{
+			name: "market",
+			path: "/api/market",
+			body: `{"email":"a@b.co","emailOption":"hide","title":"Desk","location":"Seoul","category":"Furniture","price":"50000","description":"` + desc + `","pinned":true,"password":"secret"}`,
+		},
+		{
+			name: "service",
+			path: "/api/services",
+			body: `{"email":"a@b.co","company":"Clinic","category":"Dental","location":"Seoul","kakaoTalk":"clinic1","message":"` + desc + `","pinned":true,"password":"secret"}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st := &fakeStore{}
+			a := &App{
+				Store:       st,
+				BotCheck:    botcheck.Mock{Password: "secret"},
+				PinsEnabled: false,
+			}
+			req := httptest.NewRequest(http.MethodPost, tt.path, strings.NewReader(tt.body))
+			rec := httptest.NewRecorder()
+			a.NewRouter().ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want 403, body = %q", rec.Code, rec.Body.String())
+			}
+			if st.job != nil || st.market != nil || st.service != nil {
+				t.Fatal("listing should not be saved when pins are disabled")
+			}
+		})
+	}
+
+	t.Run("unpinned post still allowed", func(t *testing.T) {
+		st := &fakeStore{}
+		a := &App{
+			Store:       st,
+			BotCheck:    botcheck.Mock{Password: "secret"},
+			PinsEnabled: false,
+		}
+		body := `{"email":"a@b.co","emailOption":"hide","title":"Desk","location":"Seoul","category":"Furniture","price":"50000","description":"` + desc + `","pinned":false,"password":"secret"}`
+		req := httptest.NewRequest(http.MethodPost, "/api/market", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		a.NewRouter().ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201, body = %q", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+func TestPostingDisabledReturnsServiceUnavailable(t *testing.T) {
+	a := &App{
+		Store:           &fakeStore{},
+		PinsEnabled:     true,
+		PostingDisabled: true,
+	}
+	router := a.NewRouter()
+
+	for _, path := range []string{
+		"/api/jobs",
+		"/api/market",
+		"/api/services",
+		"/api/listings/publish",
+		"/api/payments/checkout",
+	} {
+		t.Run(path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{}`))
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want 503, body = %q", rec.Code, rec.Body.String())
+			}
+		})
+	}
+
+	t.Run("browsing stays up", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/listings", nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
 		}
 	})
 }

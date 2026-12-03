@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
@@ -69,6 +70,7 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 		linkPath    string
 		status      string
 		emailOption string
+		expiresAt   int64
 		err         error
 	)
 
@@ -76,12 +78,12 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 	case "job":
 		item, e := a.Store.GetJob(r.Context(), req.ID)
 		err = e
-		posterEmail, title, status, emailOption = item.PosterEmail, item.Title, item.Status, item.EmailOption
+		posterEmail, title, status, emailOption, expiresAt = item.PosterEmail, item.Title, item.Status, item.EmailOption, item.ExpiresAt
 		linkPath = "/jobs/" + item.ID
 	case "market":
 		item, e := a.Store.GetMarket(r.Context(), req.ID)
 		err = e
-		posterEmail, title, status, emailOption = item.PosterEmail, item.Title, item.Status, item.EmailOption
+		posterEmail, title, status, emailOption, expiresAt = item.PosterEmail, item.Title, item.Status, item.EmailOption, item.ExpiresAt
 		linkPath = "/market/" + item.ID
 	default:
 		http.Error(w, "invalid json body", http.StatusBadRequest)
@@ -96,7 +98,7 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, "contact: get", err)
 		return
 	}
-	if status != store.StatusPublished {
+	if status != store.StatusPublished || isListingExpired(expiresAt, time.Now()) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}

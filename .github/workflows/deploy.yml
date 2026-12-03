@@ -49,6 +49,7 @@ jobs:
         working-directory: frontend
         env:
           VITE_PAYMENT: ${{ vars.VITE_PAYMENT }}
+          VITE_PINS_ENABLED: ${{ vars.PINS_ENABLED }}
         run: npm run build
 
       - name: Install CDK CLI
@@ -66,4 +67,6 @@ jobs:
           MONTHLY_BUDGET_USD: ${{ vars.MONTHLY_BUDGET_USD }}
           SITE_DOMAIN: ${{ secrets.SITE_DOMAIN }}
           SITE_CERTIFICATE_ARN: ${{ secrets.SITE_CERTIFICATE_ARN }}
+          PINS_ENABLED: ${{ vars.PINS_ENABLED }}
+          POSTING_ENABLED: ${{ vars.POSTING_ENABLED }}
         run: cdk deploy --require-approval never --ci

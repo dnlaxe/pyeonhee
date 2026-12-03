@@ -77,6 +77,8 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 			"BOT_CHECK_PROVIDER":      jsii.String(envOr("BOT_CHECK_PROVIDER", "mock")),
 			"PAYMENT_PROVIDER":        jsii.String(envOr("PAYMENT_PROVIDER", "mock")),
 			"SES_FROM_EMAIL":          jsii.String(os.Getenv("SES_FROM_EMAIL")),
+			"PINS_ENABLED":            jsii.String(envOr("PINS_ENABLED", "false")),
+			"POSTING_ENABLED":         jsii.String(envOr("POSTING_ENABLED", "true")),
 		},
 	})
 

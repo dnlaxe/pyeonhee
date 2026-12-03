@@ -31,6 +31,7 @@ export const formRules = {
     copy: {
       label: "Job",
       title: "Post a job",
+      durationLabel: "2 months",
       privacy:
         "Your job post may appear on the job board for foreigners living in Korea. Include only details you are comfortable sharing publicly. pyeonhee does not sell your information or use it for ads.",
     },
@@ -103,6 +104,7 @@ export const formRules = {
     copy: {
       label: "Market",
       title: "Post to market",
+      durationLabel: "2 weeks",
       privacy:
         "Your listing may appear on the market for foreigners living in Korea. Include only details you are comfortable sharing publicly. pyeonhee does not sell your information or use it for ads.",
     },
@@ -147,6 +149,7 @@ export const formRules = {
     copy: {
       label: "Service",
       title: "Post a service",
+      durationLabel: "6 months",
       privacy:
         "Your service may appear on English Services for foreigners living in Korea. Include only details you are comfortable sharing publicly. pyeonhee does not sell your information or use it for ads.",
     },
@@ -205,6 +208,7 @@ export const formRules = {
   },
   payment: {
     // Must match backend/internal/app/checkout_handlers.go.
+    pinsEnabled: import.meta.env.VITE_PINS_ENABLED === "true",
     pinFeeKRW: 5000,
     pinFeeLabel: "₩5,000",
     options: [{ value: "mock", label: "Mock" }],

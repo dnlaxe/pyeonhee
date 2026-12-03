@@ -86,6 +86,26 @@ export async function createListing<Errors>(
   }
 
   if (res.status === 401) return { kind: "botCheckFailed" };
+  if (res.status === 503) {
+    throw new AppError(
+      "Posting is temporarily paused. Please try again later.",
+      {
+        tone: "warning",
+        title: "Posting paused",
+        status: 503,
+      },
+    );
+  }
+  if (res.status === 403) {
+    throw new AppError(
+      "Pinned posts are currently unavailable. Refresh the page to publish for free.",
+      {
+        tone: "warning",
+        title: "Pinning unavailable",
+        status: 403,
+      },
+    );
+  }
   throwIfNotOk(res);
 
   const { id, uploads = [] } = (await res.json()) as {
@@ -157,6 +177,16 @@ export async function publishListing(
         tone: "warning",
         title: "Payment required",
         status: 402,
+      },
+    );
+  }
+  if (res.status === 503) {
+    throw new AppError(
+      "Posting is temporarily paused. Please try again later.",
+      {
+        tone: "warning",
+        title: "Posting paused",
+        status: 503,
       },
     );
   }

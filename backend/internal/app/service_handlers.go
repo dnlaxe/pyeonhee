@@ -20,7 +20,8 @@ func (a *App) getService(w http.ResponseWriter, r *http.Request) {
 	}
 
 	item, err := a.Store.GetService(r.Context(), id)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && item.Status != store.StatusPublished) {
+	now := time.Now()
+	if errors.Is(err, store.ErrNotFound) || (err == nil && (item.Status != store.StatusPublished || isListingExpired(item.ExpiresAt, now))) {
 		http.Error(w, "service not found", http.StatusNotFound)
 		return
 	}
@@ -29,12 +30,16 @@ func (a *App) getService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	service := toServiceResponse(item)
+	service := toServiceResponse(item, now)
 	service.Logo = a.mediaURL(service.Logo)
 	writeJSON(w, http.StatusOK, service)
 }
 
 func (a *App) createService(w http.ResponseWriter, r *http.Request) {
+	if a.PostingDisabled {
+		http.Error(w, "posting is temporarily paused", http.StatusServiceUnavailable)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxListingBodyBytes)
 
 	var req CreateServiceRequest
@@ -42,6 +47,10 @@ func (a *App) createService(w http.ResponseWriter, r *http.Request) {
 	data.DisallowUnknownFields()
 	if err := data.Decode(&req); err != nil {
 		writeDecodeError(w, err)
+		return
+	}
+	if req.Pinned && !a.PinsEnabled {
+		http.Error(w, "pinning is currently disabled", http.StatusForbidden)
 		return
 	}
 

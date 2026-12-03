@@ -34,7 +34,7 @@ type CreateJobRequest struct {
 	Password       string `json:"password"`
 }
 
-func toJobResponse(item store.JobItem) JobResponse {
+func toJobResponse(item store.JobItem, now time.Time) JobResponse {
 	tags := item.Tags
 	if tags == nil {
 		tags = []string{}
@@ -46,7 +46,7 @@ func toJobResponse(item store.JobItem) JobResponse {
 		Description: item.Description,
 		Tags:        tags,
 		Logo:        item.Logo,
-		Pinned:      item.Pinned,
+		Pinned:      isListingPinned(item.Pinned, item.PinnedUntil, now),
 		Status:      item.Status,
 		CreatedAt:   item.CreatedAt,
 	}

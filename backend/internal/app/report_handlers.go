@@ -66,24 +66,25 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var (
-		title  string
-		status string
-		err    error
+		title     string
+		status    string
+		expiresAt int64
+		err       error
 	)
 
 	switch req.Kind {
 	case store.EntityJob:
 		item, e := a.Store.GetJob(r.Context(), req.ID)
 		err = e
-		title, status = item.Title, item.Status
+		title, status, expiresAt = item.Title, item.Status, item.ExpiresAt
 	case store.EntityMarket:
 		item, e := a.Store.GetMarket(r.Context(), req.ID)
 		err = e
-		title, status = item.Title, item.Status
+		title, status, expiresAt = item.Title, item.Status, item.ExpiresAt
 	case store.EntityService:
 		item, e := a.Store.GetService(r.Context(), req.ID)
 		err = e
-		title, status = item.Company, item.Status
+		title, status, expiresAt = item.Company, item.Status, item.ExpiresAt
 	default:
 		http.Error(w, "invalid json body", http.StatusBadRequest)
 		return
@@ -97,7 +98,7 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, "report: get", err)
 		return
 	}
-	if status != store.StatusPublished {
+	if status != store.StatusPublished || isListingExpired(expiresAt, time.Now()) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}

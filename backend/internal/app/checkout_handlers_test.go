@@ -18,7 +18,7 @@ import (
 )
 
 func postCheckout(st *fakeStore, photos PhotoStore, body string) *httptest.ResponseRecorder {
-	a := &App{Store: st, Photos: photos}
+	a := &App{Store: st, Photos: photos, PinsEnabled: true}
 	req := httptest.NewRequest(http.MethodPost, "/api/payments/checkout", strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	a.checkout(rec, req)
@@ -291,7 +291,7 @@ func storedJob(status, orderID string) *store.JobItem {
 }
 
 func postConfirm(st *fakeStore, photos PhotoStore, body string) *httptest.ResponseRecorder {
-	a := &App{Store: st, Photos: photos, Payments: payment.Mock{}, Mail: mail.Nop{}}
+	a := &App{Store: st, Photos: photos, Payments: payment.Mock{}, Mail: mail.Nop{}, PinsEnabled: true}
 	req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	a.confirmPayment(rec, req)
@@ -410,7 +410,7 @@ func TestConfirmServiceSendsReceiptToPosterEmail(t *testing.T) {
 				Amount:      servicePriceKRW,
 			}}
 			mailer := &fakeMail{}
-			a := &App{Store: st, Payments: payment.Mock{}, Mail: mailer}
+			a := &App{Store: st, Payments: payment.Mock{}, Mail: mailer, PinsEnabled: true}
 
 			body := `{"kind":"service","id":"S1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`
 			req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(body))
@@ -563,4 +563,134 @@ func TestPublishFreeRejects(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestConfirmSetsExpiryAndPinDurationByKind(t *testing.T) {
+	tests := []struct {
+		name    string
+		st      *fakeStore
+		body    string
+		wantDur time.Duration
+	}{
+		{
+			name:    "job lasts 60 days",
+			st:      &fakeStore{job: storedJob(store.StatusPending, "ORDER1")},
+			body:    goodConfirm,
+			wantDur: store.JobListingDuration,
+		},
+		{
+			name:    "market lasts 14 days",
+			st:      &fakeStore{market: &store.MarketItem{ID: "M1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: marketPriceKRW}},
+			body:    `{"kind":"market","id":"M1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
+			wantDur: store.MarketListingDuration,
+		},
+		{
+			name:    "service lasts 180 days",
+			st:      &fakeStore{service: &store.ServiceItem{ID: "S1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: servicePriceKRW}},
+			body:    `{"kind":"service","id":"S1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
+			wantDur: store.ServiceListingDuration,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			before := time.Now()
+			rec := postConfirm(tt.st, nil, tt.body)
+			after := time.Now()
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+			}
+			exp := tt.st.publishedExpiry
+			minExp := before.Add(tt.wantDur).Unix()
+			maxExp := after.Add(tt.wantDur).Unix()
+			if exp.ExpiresAt < minExp || exp.ExpiresAt > maxExp {
+				t.Fatalf("ExpiresAt = %d, want in [%d, %d]", exp.ExpiresAt, minExp, maxExp)
+			}
+			if exp.PinnedUntil != exp.ExpiresAt || exp.TTL != exp.ExpiresAt {
+				t.Fatalf("publishedExpiry = %+v, want PinnedUntil and TTL equal to ExpiresAt", exp)
+			}
+		})
+	}
+}
+
+func TestPublishFreeSetsExpiryByKindWithoutPinUntil(t *testing.T) {
+	tests := []struct {
+		name    string
+		st      *fakeStore
+		body    string
+		wantDur time.Duration
+	}{
+		{
+			name:    "job lasts 60 days",
+			st:      &fakeStore{job: &store.JobItem{ID: "JOB1", Status: store.StatusPending}},
+			body:    `{"kind":"job","id":"JOB1"}`,
+			wantDur: store.JobListingDuration,
+		},
+		{
+			name:    "market lasts 14 days",
+			st:      &fakeStore{market: &store.MarketItem{ID: "M1", Status: store.StatusPending}},
+			body:    `{"kind":"market","id":"M1"}`,
+			wantDur: store.MarketListingDuration,
+		},
+		{
+			name:    "service lasts 180 days",
+			st:      &fakeStore{service: &store.ServiceItem{ID: "S1", Status: store.StatusPending}},
+			body:    `{"kind":"service","id":"S1"}`,
+			wantDur: store.ServiceListingDuration,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			before := time.Now()
+			rec := postPublish(tt.st, nil, nil, tt.body)
+			after := time.Now()
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+			}
+			exp := tt.st.publishedExpiry
+			minExp := before.Add(tt.wantDur).Unix()
+			maxExp := after.Add(tt.wantDur).Unix()
+			if exp.ExpiresAt < minExp || exp.ExpiresAt > maxExp {
+				t.Fatalf("ExpiresAt = %d, want in [%d, %d]", exp.ExpiresAt, minExp, maxExp)
+			}
+			if exp.PinnedUntil != 0 || exp.TTL != exp.ExpiresAt {
+				t.Fatalf("publishedExpiry = %+v, want PinnedUntil=0 and TTL=ExpiresAt", exp)
+			}
+		})
+	}
+}
+
+func TestPaymentsDisabledWhenPinsDisabled(t *testing.T) {
+	t.Run("checkout returns 403", func(t *testing.T) {
+		st := &fakeStore{job: storedJob(store.StatusPending, "")}
+		a := &App{Store: st, Payments: payment.Mock{}, Mail: mail.Nop{}, PinsEnabled: false}
+		req := httptest.NewRequest(http.MethodPost, "/api/payments/checkout", strings.NewReader(`{"kind":"job","id":"JOB1"}`))
+		rec := httptest.NewRecorder()
+		a.checkout(rec, req)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403, body = %q", rec.Code, rec.Body.String())
+		}
+		if st.orderID != "" {
+			t.Fatalf("SetOrder should not run when pins are disabled, got %q", st.orderID)
+		}
+	})
+
+	t.Run("confirm returns 403", func(t *testing.T) {
+		st := &fakeStore{job: storedJob(store.StatusPending, "ORDER1")}
+		a := &App{Store: st, Payments: payment.Mock{}, Mail: mail.Nop{}, PinsEnabled: false}
+		req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(goodConfirm))
+		rec := httptest.NewRecorder()
+		a.confirmPayment(rec, req)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403, body = %q", rec.Code, rec.Body.String())
+		}
+		if st.published {
+			t.Fatal("listing should not publish when pins are disabled")
+		}
+	})
 }

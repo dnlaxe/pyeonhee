@@ -3,6 +3,8 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -17,6 +19,8 @@ type Config struct {
 	PaymentProvider      string   `yaml:"payment_provider"`
 	UploadsBucket        string   `yaml:"uploads_bucket"`
 	SESFromEmail         string   `yaml:"ses_from_email"`
+	PinsEnabled          bool     `yaml:"pins_enabled"`
+	PostingEnabled       bool     `yaml:"posting_enabled"`
 }
 
 func Defaults() Config {
@@ -25,6 +29,8 @@ func Defaults() Config {
 		TableName:        "",
 		BotCheckProvider: "mock",
 		PaymentProvider:  "mock",
+		PinsEnabled:      false,
+		PostingEnabled:   true,
 	}
 }
 
@@ -40,11 +46,13 @@ func Load(path string) (Config, error) {
 		return Config{}, fmt.Errorf("parse config: %w", err)
 	}
 
-	applyEnv(&cfg)
+	if err := applyEnv(&cfg); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
 }
 
-func applyEnv(cfg *Config) {
+func applyEnv(cfg *Config) error {
 	if v := os.Getenv("TABLE_NAME"); v != "" {
 		cfg.TableName = v
 	}
@@ -76,4 +84,21 @@ func applyEnv(cfg *Config) {
 	if v := os.Getenv("SES_FROM_EMAIL"); v != "" {
 		cfg.SESFromEmail = v
 	}
+
+	if v := strings.TrimSpace(os.Getenv("PINS_ENABLED")); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("parse PINS_ENABLED: %w", err)
+		}
+		cfg.PinsEnabled = b
+	}
+
+	if v := strings.TrimSpace(os.Getenv("POSTING_ENABLED")); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("parse POSTING_ENABLED: %w", err)
+		}
+		cfg.PostingEnabled = b
+	}
+	return nil
 }

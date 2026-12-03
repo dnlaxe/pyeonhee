@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Container, ErrorMessage, useDocumentTitle } from "../../shared";
 import { AppError, throwIfNotOk } from "../../lib/httpError";
+import { formRules } from "../../config";
 import { listingsQueryOptions } from "../listings";
 import { PaymentStep } from "./PaymentStep";
 import type { Order } from "./types";
@@ -191,6 +192,20 @@ export function PayPage() {
   const draft = resolveDraft(kind, id);
   const start = useMutation({ mutationFn: checkout });
 
+  if (!formRules.payment.pinsEnabled) {
+    return (
+      <PayLayout title="Payment">
+        <p className="text-intro m-0">
+          Pinned posts and payments are not available right now. All posts can
+          be published for free.
+        </p>
+        <div>
+          <Button to="/post">Post for free</Button>
+        </div>
+      </PayLayout>
+    );
+  }
+
   if (!draft) {
     return (
       <PayLayout title="Payment">
@@ -328,6 +343,21 @@ export function PayFailPage() {
   const cancelled = params.get("code") === "PAY_PROCESS_CANCELED";
   const kind = params.get("kind");
   const id = params.get("id");
+
+  if (!formRules.payment.pinsEnabled) {
+    return (
+      <PayLayout title="Payment">
+        <p className="text-intro m-0">
+          Pinned posts and payments are not available right now. All posts can
+          be published for free.
+        </p>
+        <div>
+          <Button to="/post">Post for free</Button>
+        </div>
+      </PayLayout>
+    );
+  }
+
   const retryTo =
     (kind === "job" || kind === "market" || kind === "service") && id
       ? `/pay/${kind}/${id}`
