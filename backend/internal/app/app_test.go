@@ -32,9 +32,10 @@ type fakeStore struct {
 	orderID     string
 	orderAmount int64
 
-	publishErr   error
-	published    bool
-	publishedKey string
+	publishErr      error
+	published       bool
+	publishedKey    string
+	publishedExpiry store.PublishExpiry
 }
 
 func (f *fakeStore) ListPublishedListings(_ context.Context) (store.PublishedListings, error) {
@@ -113,7 +114,7 @@ func (f *fakeStore) SetOrder(_ context.Context, pk, prevOrderID, orderID string,
 	return nil
 }
 
-func (f *fakeStore) Publish(_ context.Context, pk, orderID, paymentKey string) error {
+func (f *fakeStore) Publish(_ context.Context, pk, orderID, paymentKey string, exp store.PublishExpiry) error {
 	if f.publishErr != nil {
 		return f.publishErr
 	}
@@ -123,22 +124,25 @@ func (f *fakeStore) Publish(_ context.Context, pk, orderID, paymentKey string) e
 			return store.ErrNotPending
 		}
 		f.job.Status, f.job.PaymentKey = store.StatusPublished, paymentKey
+		f.job.ExpiresAt, f.job.PinnedUntil, f.job.TTL = exp.ExpiresAt, exp.PinnedUntil, exp.TTL
 	case f.market != nil && pk == store.MarketPK(f.market.ID):
 		if f.market.Status != store.StatusPending || f.market.OrderID != orderID {
 			return store.ErrNotPending
 		}
 		f.market.Status, f.market.PaymentKey = store.StatusPublished, paymentKey
+		f.market.ExpiresAt, f.market.PinnedUntil, f.market.TTL = exp.ExpiresAt, exp.PinnedUntil, exp.TTL
 	case f.service != nil && pk == store.ServicePK(f.service.ID):
 		if f.service.Status != store.StatusPending || f.service.OrderID != orderID {
 			return store.ErrNotPending
 		}
 		f.service.Status, f.service.PaymentKey = store.StatusPublished, paymentKey
+		f.service.ExpiresAt, f.service.PinnedUntil, f.service.TTL = exp.ExpiresAt, exp.PinnedUntil, exp.TTL
 	}
-	f.published, f.publishedKey = true, paymentKey
+	f.published, f.publishedKey, f.publishedExpiry = true, paymentKey, exp
 	return nil
 }
 
-func (f *fakeStore) PublishFree(_ context.Context, pk string) error {
+func (f *fakeStore) PublishFree(_ context.Context, pk string, exp store.PublishExpiry) error {
 	if f.publishErr != nil {
 		return f.publishErr
 	}
@@ -148,18 +152,21 @@ func (f *fakeStore) PublishFree(_ context.Context, pk string) error {
 			return store.ErrNotPending
 		}
 		f.job.Status = store.StatusPublished
+		f.job.ExpiresAt, f.job.TTL = exp.ExpiresAt, exp.TTL
 	case f.market != nil && pk == store.MarketPK(f.market.ID):
 		if f.market.Status != store.StatusPending || f.market.Pinned {
 			return store.ErrNotPending
 		}
 		f.market.Status = store.StatusPublished
+		f.market.ExpiresAt, f.market.TTL = exp.ExpiresAt, exp.TTL
 	case f.service != nil && pk == store.ServicePK(f.service.ID):
 		if f.service.Status != store.StatusPending || f.service.Pinned {
 			return store.ErrNotPending
 		}
 		f.service.Status = store.StatusPublished
+		f.service.ExpiresAt, f.service.TTL = exp.ExpiresAt, exp.TTL
 	}
-	f.published = true
+	f.published, f.publishedExpiry = true, exp
 	return nil
 }
 

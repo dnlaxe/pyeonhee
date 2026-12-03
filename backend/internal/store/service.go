@@ -30,6 +30,8 @@ type ServiceItem struct {
 	OrderID     string   `dynamodbav:"orderId,omitempty"`
 	Amount      int64    `dynamodbav:"amount,omitempty"`
 	PaymentKey  string   `dynamodbav:"paymentKey,omitempty"`
+	ExpiresAt   int64    `dynamodbav:"expiresAt,omitempty"`
+	PinnedUntil int64    `dynamodbav:"pinnedUntil,omitempty"`
 	TTL         int64    `dynamodbav:"ttl,omitempty"`
 }
 

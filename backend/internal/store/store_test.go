@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
@@ -216,30 +215,38 @@ func TestSetOrderRetry(t *testing.T) {
 
 func TestPublish(t *testing.T) {
 	db := &fakeDB{}
-	if err := New(db, "t").Publish(context.Background(), JobPK("JOB1"), "ORDER1", "mock_abc"); err != nil {
+	exp := PublishExpiry{ExpiresAt: 1700000000, PinnedUntil: 1700000000, TTL: 1700000000}
+	if err := New(db, "t").Publish(context.Background(), JobPK("JOB1"), "ORDER1", "mock_abc", exp); err != nil {
 		t.Fatal(err)
 	}
-	values := db.update.ExpressionAttributeValues
-	if str(values[":paymentKey"]) != "mock_abc" || str(values[":orderId"]) != "ORDER1" {
-		t.Fatalf("update values = %v", values)
+	wantUpdate := "SET #status = :published, paymentKey = :paymentKey, expiresAt = :expiresAt, pinnedUntil = :pinnedUntil, #ttl = :ttl"
+	if db.update.UpdateExpression == nil || *db.update.UpdateExpression != wantUpdate {
+		t.Fatalf("UpdateExpression = %v, want %q", db.update.UpdateExpression, wantUpdate)
 	}
-	if db.update.UpdateExpression == nil || !strings.Contains(*db.update.UpdateExpression, "REMOVE #ttl") {
-		t.Fatalf("update expression = %v, want REMOVE #ttl", db.update.UpdateExpression)
-	}
-	if db.update.ExpressionAttributeNames["#ttl"] != "ttl" {
+	if db.update.ExpressionAttributeNames["#status"] != "status" || db.update.ExpressionAttributeNames["#ttl"] != "ttl" {
 		t.Fatalf("expression attribute names = %v", db.update.ExpressionAttributeNames)
+	}
+	values := db.update.ExpressionAttributeValues
+	if str(values[":paymentKey"]) != "mock_abc" ||
+		str(values[":orderId"]) != "ORDER1" ||
+		str(values[":expiresAt"]) != "1700000000" ||
+		str(values[":pinnedUntil"]) != "1700000000" ||
+		str(values[":ttl"]) != "1700000000" {
+		t.Fatalf("update values = %v", values)
 	}
 }
 
 func TestPublishFree(t *testing.T) {
 	db := &fakeDB{}
-	if err := New(db, "t").PublishFree(context.Background(), JobPK("JOB1")); err != nil {
+	// Pass a non-zero PinnedUntil to prove PublishFree never writes pinnedUntil.
+	exp := PublishExpiry{ExpiresAt: 1700000000, PinnedUntil: 1700000000, TTL: 1700000000}
+	if err := New(db, "t").PublishFree(context.Background(), JobPK("JOB1"), exp); err != nil {
 		t.Fatal(err)
 	}
 	if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "JOB#JOB1" || sk != SortKeyMeta {
 		t.Fatalf("key = (%q, %q)", pk, sk)
 	}
-	wantUpdate := "SET #status = :published REMOVE #ttl"
+	wantUpdate := "SET #status = :published, expiresAt = :expiresAt, #ttl = :ttl"
 	if db.update.UpdateExpression == nil || *db.update.UpdateExpression != wantUpdate {
 		t.Fatalf("UpdateExpression = %v, want %q", db.update.UpdateExpression, wantUpdate)
 	}
@@ -251,11 +258,17 @@ func TestPublishFree(t *testing.T) {
 		t.Fatalf("expression attribute names = %v", db.update.ExpressionAttributeNames)
 	}
 	values := db.update.ExpressionAttributeValues
-	if str(values[":published"]) != StatusPublished || str(values[":pending"]) != StatusPending {
+	if str(values[":published"]) != StatusPublished ||
+		str(values[":pending"]) != StatusPending ||
+		str(values[":expiresAt"]) != "1700000000" ||
+		str(values[":ttl"]) != "1700000000" {
 		t.Fatalf("update values = %v", values)
 	}
 	if falseVal, ok := boolAttr(values[":false"]); !ok || falseVal {
 		t.Fatalf(":false = %v, want false", values[":false"])
+	}
+	if _, hasPinnedUntil := values[":pinnedUntil"]; hasPinnedUntil {
+		t.Fatalf("unexpected :pinnedUntil in PublishFree values: %v", values)
 	}
 }
 
@@ -269,10 +282,10 @@ func TestUpdatesMapConditionFailureToNotPending(t *testing.T) {
 	if err := s.SetOrder(context.Background(), JobPK("JOB1"), "ORDER1", "ORDER2", 5000); !errors.Is(err, ErrNotPending) {
 		t.Fatalf("SetOrder retry err = %v", err)
 	}
-	if err := s.Publish(context.Background(), JobPK("JOB1"), "ORDER1", "k"); !errors.Is(err, ErrNotPending) {
+	if err := s.Publish(context.Background(), JobPK("JOB1"), "ORDER1", "k", PublishExpiry{}); !errors.Is(err, ErrNotPending) {
 		t.Fatalf("Publish err = %v", err)
 	}
-	if err := s.PublishFree(context.Background(), JobPK("JOB1")); !errors.Is(err, ErrNotPending) {
+	if err := s.PublishFree(context.Background(), JobPK("JOB1"), PublishExpiry{}); !errors.Is(err, ErrNotPending) {
 		t.Fatalf("PublishFree err = %v", err)
 	}
 }
@@ -284,7 +297,7 @@ func TestSetOrderPropagatesOtherErrors(t *testing.T) {
 	if err := s.SetOrder(context.Background(), JobPK("JOB1"), "ORDER1", "ORDER2", 5000); !errors.Is(err, want) || errors.Is(err, ErrNotPending) {
 		t.Fatalf("SetOrder err = %v, want %v", err, want)
 	}
-	if err := s.PublishFree(context.Background(), JobPK("JOB1")); !errors.Is(err, want) || errors.Is(err, ErrNotPending) {
+	if err := s.PublishFree(context.Background(), JobPK("JOB1"), PublishExpiry{}); !errors.Is(err, want) || errors.Is(err, ErrNotPending) {
 		t.Fatalf("PublishFree err = %v, want %v", err, want)
 	}
 }
@@ -363,4 +376,67 @@ func TestPutAndGetServiceContacts(t *testing.T) {
 		got.KakaoTalk != "seouldental" || got.WhatsApp != "+82-10-1234-5678" || got.Instagram != "@seouldental" {
 		t.Fatalf("got service = %+v", got)
 	}
+}
+
+func TestListingExpiryFieldsRoundTrip(t *testing.T) {
+	t.Run("job", func(t *testing.T) {
+		db := &fakeDB{}
+		s := New(db, "t")
+		if err := s.PutJob(context.Background(), JobItem{ID: "J1", ExpiresAt: 100, PinnedUntil: 200}); err != nil {
+			t.Fatal(err)
+		}
+		if str(db.put.Item["expiresAt"]) != "100" || str(db.put.Item["pinnedUntil"]) != "200" {
+			t.Fatalf("put job attrs = %v", db.put.Item)
+		}
+		db.item = db.put.Item
+		got, err := s.GetJob(context.Background(), "J1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ExpiresAt != 100 || got.PinnedUntil != 200 {
+			t.Fatalf("got job = %+v", got)
+		}
+
+		if err := s.PutJob(context.Background(), JobItem{ID: "J2"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := db.put.Item["expiresAt"]; ok {
+			t.Fatalf("expected zero expiresAt to be omitted: %v", db.put.Item)
+		}
+		if _, ok := db.put.Item["pinnedUntil"]; ok {
+			t.Fatalf("expected zero pinnedUntil to be omitted: %v", db.put.Item)
+		}
+	})
+
+	t.Run("market", func(t *testing.T) {
+		db := &fakeDB{}
+		s := New(db, "t")
+		if err := s.PutMarket(context.Background(), MarketItem{ID: "M1", ExpiresAt: 300, PinnedUntil: 400}); err != nil {
+			t.Fatal(err)
+		}
+		db.item = db.put.Item
+		got, err := s.GetMarket(context.Background(), "M1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ExpiresAt != 300 || got.PinnedUntil != 400 {
+			t.Fatalf("got market = %+v", got)
+		}
+	})
+
+	t.Run("service", func(t *testing.T) {
+		db := &fakeDB{}
+		s := New(db, "t")
+		if err := s.PutService(context.Background(), ServiceItem{ID: "S1", ExpiresAt: 500, PinnedUntil: 600}); err != nil {
+			t.Fatal(err)
+		}
+		db.item = db.put.Item
+		got, err := s.GetService(context.Background(), "S1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ExpiresAt != 500 || got.PinnedUntil != 600 {
+			t.Fatalf("got service = %+v", got)
+		}
+	})
 }

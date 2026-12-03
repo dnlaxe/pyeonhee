@@ -27,8 +27,17 @@ const (
 	ReportPartitionKey = "REPORT"
 	ReportStatusOpen   = "open"
 
-	PendingTTL = 24 * time.Hour
+	PendingTTL             = 24 * time.Hour
+	JobListingDuration     = 60 * 24 * time.Hour
+	MarketListingDuration  = 14 * 24 * time.Hour
+	ServiceListingDuration = 180 * 24 * time.Hour
 )
+
+type PublishExpiry struct {
+	ExpiresAt   int64
+	PinnedUntil int64
+	TTL         int64
+}
 
 var (
 	ErrNotFound   = errors.New("not found")
@@ -176,31 +185,34 @@ func (s *Store) SetOrder(ctx context.Context, pk, prevOrderID, orderID string, a
 	return notPendingOr(err)
 }
 
-func (s *Store) Publish(ctx context.Context, pk, orderID, paymentKey string) error {
+func (s *Store) Publish(ctx context.Context, pk, orderID, paymentKey string, exp PublishExpiry) error {
 	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName:        &s.table,
 		Key:              metaKey(pk),
-		UpdateExpression: new("SET #status = :published, paymentKey = :paymentKey REMOVE #ttl"),
+		UpdateExpression: new("SET #status = :published, paymentKey = :paymentKey, expiresAt = :expiresAt, pinnedUntil = :pinnedUntil, #ttl = :ttl"),
 		ExpressionAttributeNames: map[string]string{
 			"#status": "status",
 			"#ttl":    "ttl",
 		},
 		ConditionExpression: new("#status = :pending AND orderId = :orderId"),
 		ExpressionAttributeValues: map[string]types.AttributeValue{
-			":published":  &types.AttributeValueMemberS{Value: StatusPublished},
-			":pending":    &types.AttributeValueMemberS{Value: StatusPending},
-			":orderId":    &types.AttributeValueMemberS{Value: orderID},
-			":paymentKey": &types.AttributeValueMemberS{Value: paymentKey},
+			":published":   &types.AttributeValueMemberS{Value: StatusPublished},
+			":pending":     &types.AttributeValueMemberS{Value: StatusPending},
+			":orderId":     &types.AttributeValueMemberS{Value: orderID},
+			":paymentKey":  &types.AttributeValueMemberS{Value: paymentKey},
+			":expiresAt":   &types.AttributeValueMemberN{Value: strconv.FormatInt(exp.ExpiresAt, 10)},
+			":pinnedUntil": &types.AttributeValueMemberN{Value: strconv.FormatInt(exp.PinnedUntil, 10)},
+			":ttl":         &types.AttributeValueMemberN{Value: strconv.FormatInt(exp.TTL, 10)},
 		},
 	})
 	return notPendingOr(err)
 }
 
-func (s *Store) PublishFree(ctx context.Context, pk string) error {
+func (s *Store) PublishFree(ctx context.Context, pk string, exp PublishExpiry) error {
 	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName:        &s.table,
 		Key:              metaKey(pk),
-		UpdateExpression: new("SET #status = :published REMOVE #ttl"),
+		UpdateExpression: new("SET #status = :published, expiresAt = :expiresAt, #ttl = :ttl"),
 		ExpressionAttributeNames: map[string]string{
 			"#status": "status",
 			"#ttl":    "ttl",
@@ -210,6 +222,8 @@ func (s *Store) PublishFree(ctx context.Context, pk string) error {
 			":published": &types.AttributeValueMemberS{Value: StatusPublished},
 			":pending":   &types.AttributeValueMemberS{Value: StatusPending},
 			":false":     &types.AttributeValueMemberBOOL{Value: false},
+			":expiresAt": &types.AttributeValueMemberN{Value: strconv.FormatInt(exp.ExpiresAt, 10)},
+			":ttl":       &types.AttributeValueMemberN{Value: strconv.FormatInt(exp.TTL, 10)},
 		},
 	})
 	return notPendingOr(err)
