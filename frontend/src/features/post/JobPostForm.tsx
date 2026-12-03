@@ -56,7 +56,10 @@ export function JobPostForm() {
   const [track, setTrack] = useState<"Teaching" | "Non-teaching" | "">(
     draft?.track ?? "",
   );
-  const [pinned, setPinned] = useState(draft?.pinned ?? false);
+  const pinsEnabled = formRules.payment.pinsEnabled;
+  const [pinned, setPinned] = useState(
+    () => pinsEnabled && (draft?.pinned ?? false),
+  );
   const paymentMethodId = useId();
   const [errors, setErrors] = useState<JobErrors>({});
   const [submitted, setSubmitted] = useState(false);
@@ -210,7 +213,7 @@ export function JobPostForm() {
             area: String(data.get("area") ?? ""),
             korean: String(data.get("korean") ?? ""),
             description: String(data.get("description") ?? ""),
-            pinned: data.get("pinned") === "on",
+            pinned: pinsEnabled && data.get("pinned") === "on",
             method: String(data.get("method") ?? ""),
           });
           setReady(true);
@@ -372,28 +375,33 @@ export function JobPostForm() {
             />
           </FormField>
 
-          <PinField
-            label="Show at the top of the job board"
-            checked={pinned}
-            onChange={setPinned}
-            controlsId={paymentMethodId}
-          />
-          {pinned ? (
-            <div id={paymentMethodId}>
-              <RadioGroup
-                legend="How to pay:"
-                name="method"
-                options={formRules.payment.options}
-                defaultValue={draft?.method || "mock"}
+          {pinsEnabled ? (
+            <>
+              <PinField
+                label="Show at the top of the job board"
+                durationLabel={formRules.jobs.copy.durationLabel}
+                checked={pinned}
+                onChange={setPinned}
+                controlsId={paymentMethodId}
               />
-            </div>
+              {pinned ? (
+                <div id={paymentMethodId}>
+                  <RadioGroup
+                    legend="How to pay:"
+                    name="method"
+                    options={formRules.payment.options}
+                    defaultValue={draft?.method || "mock"}
+                  />
+                </div>
+              ) : null}
+            </>
           ) : null}
         </fieldset>
         {!ready ? (
           <div className="mt-2 flex flex-col gap-2">
             <FormErrorSummary count={Object.keys(errors).length} />
             <Button type="submit">
-              {pinned
+              {pinsEnabled && pinned
                 ? `Continue to payment (${formRules.payment.pinFeeLabel})`
                 : "Publish for free"}
             </Button>

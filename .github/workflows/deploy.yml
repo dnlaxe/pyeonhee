@@ -49,7 +49,7 @@ jobs:
         working-directory: frontend
         env:
           VITE_PAYMENT: ${{ vars.VITE_PAYMENT }}
-          VITE_PINS_ENABLED: ${{ vars.VITE_PINS_ENABLED }}
+          VITE_PINS_ENABLED: ${{ vars.PINS_ENABLED }}
         run: npm run build
 
       - name: Install CDK CLI

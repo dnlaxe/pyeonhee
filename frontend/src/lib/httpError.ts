@@ -41,7 +41,8 @@ export function throwIfNotOk(res: Response): void {
 			throw new AppError("Not found.", {
 				tone: "neutral",
 				title: "Not found",
-				detail: "This post may have been removed or the link is outdated.",
+				detail:
+					"This post may have expired or been removed, or the link is outdated.",
 				status: 404,
 			});
 		case 401:
