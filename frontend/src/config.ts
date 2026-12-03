@@ -126,9 +126,6 @@ export const formRules = {
       allowedTypes: ALLOWED_PHOTO_TYPES,
     },
     location: LOCATION_RULE,
-    listingType: {
-      options: ["Selling", "Wanted", "Free"] as readonly string[],
-    },
     category: {
       options: [
         "Furniture",
@@ -145,28 +142,6 @@ export const formRules = {
     },
     price: { maxLength: 60 },
     description: BODY_RULE,
-    descriptionPlaceholders: {
-      Furniture:
-        "Include rough dimensions (cm), whether it disassembles, elevator access, and your move-out date.",
-      Appliances:
-        "Mention voltage (220V vs. 110V), plug type, purchase year, and whether pickup needs a car.",
-      Electronics:
-        "Include model, keyboard layout (US vs. KR), specs, and battery or screen condition.",
-      "Home & Kitchen":
-        "Mention condition, quantity or set pieces, and pickup or parcel options.",
-      "Clothing & Accessories":
-        "Include US/EU/KR size (e.g. US 9 / 270mm), brand, condition, and parcel options.",
-      "Bikes & Vehicles":
-        "Include frame size or model year, mileage/condition, accessories, and where to meet.",
-      "Sports & Outdoors":
-        "Include size/specs, condition, how often it was used, and pickup details.",
-      "Books, Music & Hobbies":
-        "Include edition/language or model, condition, and pickup or parcel options.",
-      "Baby & Kids":
-        "Include age range, brand/model, condition, and pickup details.",
-      Other:
-        "Include condition, what's included, and your pickup or delivery details.",
-    } as Record<string, string>,
   },
   service: {
     copy: {

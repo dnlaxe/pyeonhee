@@ -39,7 +39,6 @@ export type MarketFields = {
   emailOption: string;
   title: string;
   location: string;
-  listingType: string;
   category: string;
   price: string;
   description: string;
