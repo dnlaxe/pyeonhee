@@ -18,7 +18,7 @@ import (
 )
 
 func postCheckout(st *fakeStore, photos PhotoStore, body string) *httptest.ResponseRecorder {
-	a := &App{Store: st, Photos: photos}
+	a := &App{Store: st, Photos: photos, PinsEnabled: true}
 	req := httptest.NewRequest(http.MethodPost, "/api/payments/checkout", strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	a.checkout(rec, req)
@@ -291,7 +291,7 @@ func storedJob(status, orderID string) *store.JobItem {
 }
 
 func postConfirm(st *fakeStore, photos PhotoStore, body string) *httptest.ResponseRecorder {
-	a := &App{Store: st, Photos: photos, Payments: payment.Mock{}, Mail: mail.Nop{}}
+	a := &App{Store: st, Photos: photos, Payments: payment.Mock{}, Mail: mail.Nop{}, PinsEnabled: true}
 	req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	a.confirmPayment(rec, req)
@@ -410,7 +410,7 @@ func TestConfirmServiceSendsReceiptToPosterEmail(t *testing.T) {
 				Amount:      servicePriceKRW,
 			}}
 			mailer := &fakeMail{}
-			a := &App{Store: st, Payments: payment.Mock{}, Mail: mailer}
+			a := &App{Store: st, Payments: payment.Mock{}, Mail: mailer, PinsEnabled: true}
 
 			body := `{"kind":"service","id":"S1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`
 			req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(body))
@@ -661,4 +661,36 @@ func TestPublishFreeSetsExpiryByKindWithoutPinUntil(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPaymentsDisabledWhenPinsDisabled(t *testing.T) {
+	t.Run("checkout returns 403", func(t *testing.T) {
+		st := &fakeStore{job: storedJob(store.StatusPending, "")}
+		a := &App{Store: st, Payments: payment.Mock{}, Mail: mail.Nop{}, PinsEnabled: false}
+		req := httptest.NewRequest(http.MethodPost, "/api/payments/checkout", strings.NewReader(`{"kind":"job","id":"JOB1"}`))
+		rec := httptest.NewRecorder()
+		a.checkout(rec, req)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403, body = %q", rec.Code, rec.Body.String())
+		}
+		if st.orderID != "" {
+			t.Fatalf("SetOrder should not run when pins are disabled, got %q", st.orderID)
+		}
+	})
+
+	t.Run("confirm returns 403", func(t *testing.T) {
+		st := &fakeStore{job: storedJob(store.StatusPending, "ORDER1")}
+		a := &App{Store: st, Payments: payment.Mock{}, Mail: mail.Nop{}, PinsEnabled: false}
+		req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(goodConfirm))
+		rec := httptest.NewRecorder()
+		a.confirmPayment(rec, req)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403, body = %q", rec.Code, rec.Body.String())
+		}
+		if st.published {
+			t.Fatal("listing should not publish when pins are disabled")
+		}
+	})
 }

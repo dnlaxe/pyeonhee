@@ -36,6 +36,10 @@ func (a *App) getService(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) createService(w http.ResponseWriter, r *http.Request) {
+	if a.PostingDisabled {
+		http.Error(w, "posting is temporarily paused", http.StatusServiceUnavailable)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxListingBodyBytes)
 
 	var req CreateServiceRequest
@@ -43,6 +47,10 @@ func (a *App) createService(w http.ResponseWriter, r *http.Request) {
 	data.DisallowUnknownFields()
 	if err := data.Decode(&req); err != nil {
 		writeDecodeError(w, err)
+		return
+	}
+	if req.Pinned && !a.PinsEnabled {
+		http.Error(w, "pinning is currently disabled", http.StatusForbidden)
 		return
 	}
 

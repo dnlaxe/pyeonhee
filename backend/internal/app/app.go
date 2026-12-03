@@ -31,13 +31,15 @@ type Store interface {
 }
 
 type App struct {
-	Store        Store
-	CORSOrigins  []string
-	MediaBaseURL string
-	Payments     payment.Provider
-	BotCheck     botcheck.Checker
-	Photos       PhotoStore
-	Mail         mail.Sender
+	Store           Store
+	CORSOrigins     []string
+	MediaBaseURL    string
+	Payments        payment.Provider
+	BotCheck        botcheck.Checker
+	Photos          PhotoStore
+	Mail            mail.Sender
+	PinsEnabled     bool
+	PostingDisabled bool
 }
 
 func New(ctx context.Context, cfg config.Config) (*App, error) {
@@ -75,12 +77,14 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	}
 
 	return &App{
-		Store:        st,
-		CORSOrigins:  cfg.CORSOrigins,
-		MediaBaseURL: cfg.MediaBaseURL,
-		Payments:     payments,
-		BotCheck:     botCheck,
-		Photos:       photos,
-		Mail:         mailer,
+		Store:           st,
+		CORSOrigins:     cfg.CORSOrigins,
+		MediaBaseURL:    cfg.MediaBaseURL,
+		Payments:        payments,
+		BotCheck:        botCheck,
+		Photos:          photos,
+		Mail:            mailer,
+		PinsEnabled:     cfg.PinsEnabled,
+		PostingDisabled: !cfg.PostingEnabled,
 	}, nil
 }

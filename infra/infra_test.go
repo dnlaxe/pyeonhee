@@ -287,3 +287,35 @@ func TestStageRouteSettingsDependOnRoutes(t *testing.T) {
 		}
 	}
 }
+
+func TestFeatureGateLambdaEnvVars(t *testing.T) {
+	t.Run("defaults", func(t *testing.T) {
+		t.Setenv("PINS_ENABLED", "")
+		t.Setenv("POSTING_ENABLED", "")
+
+		template := synthTestTemplate(t)
+		template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]interface{}{
+			"Environment": map[string]interface{}{
+				"Variables": map[string]interface{}{
+					"PINS_ENABLED":    "false",
+					"POSTING_ENABLED": "true",
+				},
+			},
+		})
+	})
+
+	t.Run("overrides", func(t *testing.T) {
+		t.Setenv("PINS_ENABLED", "true")
+		t.Setenv("POSTING_ENABLED", "false")
+
+		template := synthTestTemplate(t)
+		template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]interface{}{
+			"Environment": map[string]interface{}{
+				"Variables": map[string]interface{}{
+					"PINS_ENABLED":    "true",
+					"POSTING_ENABLED": "false",
+				},
+			},
+		})
+	})
+}

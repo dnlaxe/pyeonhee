@@ -619,8 +619,9 @@ func TestCreateServiceContacts(t *testing.T) {
 	t.Run("creates pinned service", func(t *testing.T) {
 		st := &fakeStore{}
 		a := &App{
-			Store:    st,
-			BotCheck: botcheck.Mock{Password: "secret"},
+			Store:       st,
+			BotCheck:    botcheck.Mock{Password: "secret"},
+			PinsEnabled: true,
 		}
 
 		body := `{
@@ -670,6 +671,106 @@ func TestCreateServiceContacts(t *testing.T) {
 		}
 		if !strings.Contains(rec.Body.String(), `"contact"`) {
 			t.Fatalf("body = %s, want contact error", rec.Body.String())
+		}
+	})
+}
+
+func TestCreateRejectsPinnedWhenPinsDisabled(t *testing.T) {
+	desc := strings.Repeat("a", minBodyLength)
+	tests := []struct {
+		name string
+		path string
+		body string
+	}{
+		{
+			name: "job",
+			path: "/api/jobs",
+			body: `{"email":"a@b.co","emailOption":"hide","title":"Teacher","location":"Seoul","employmentType":"Full-Time","track":"Teaching","area":"Hagwon","korean":"No Korean","description":"` + desc + `","pinned":true,"password":"secret"}`,
+		},
+		{
+			name: "market",
+			path: "/api/market",
+			body: `{"email":"a@b.co","emailOption":"hide","title":"Desk","location":"Seoul","category":"Furniture","price":"50000","description":"` + desc + `","pinned":true,"password":"secret"}`,
+		},
+		{
+			name: "service",
+			path: "/api/services",
+			body: `{"email":"a@b.co","company":"Clinic","category":"Dental","location":"Seoul","kakaoTalk":"clinic1","message":"` + desc + `","pinned":true,"password":"secret"}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st := &fakeStore{}
+			a := &App{
+				Store:       st,
+				BotCheck:    botcheck.Mock{Password: "secret"},
+				PinsEnabled: false,
+			}
+			req := httptest.NewRequest(http.MethodPost, tt.path, strings.NewReader(tt.body))
+			rec := httptest.NewRecorder()
+			a.NewRouter().ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want 403, body = %q", rec.Code, rec.Body.String())
+			}
+			if st.job != nil || st.market != nil || st.service != nil {
+				t.Fatal("listing should not be saved when pins are disabled")
+			}
+		})
+	}
+
+	t.Run("unpinned post still allowed", func(t *testing.T) {
+		st := &fakeStore{}
+		a := &App{
+			Store:       st,
+			BotCheck:    botcheck.Mock{Password: "secret"},
+			PinsEnabled: false,
+		}
+		body := `{"email":"a@b.co","emailOption":"hide","title":"Desk","location":"Seoul","category":"Furniture","price":"50000","description":"` + desc + `","pinned":false,"password":"secret"}`
+		req := httptest.NewRequest(http.MethodPost, "/api/market", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		a.NewRouter().ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201, body = %q", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+func TestPostingDisabledReturnsServiceUnavailable(t *testing.T) {
+	a := &App{
+		Store:           &fakeStore{},
+		PinsEnabled:     true,
+		PostingDisabled: true,
+	}
+	router := a.NewRouter()
+
+	for _, path := range []string{
+		"/api/jobs",
+		"/api/market",
+		"/api/services",
+		"/api/listings/publish",
+		"/api/payments/checkout",
+	} {
+		t.Run(path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{}`))
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want 503, body = %q", rec.Code, rec.Body.String())
+			}
+		})
+	}
+
+	t.Run("browsing stays up", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/listings", nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
 		}
 	})
 }

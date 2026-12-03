@@ -41,6 +41,14 @@ const (
 )
 
 func (a *App) checkout(w http.ResponseWriter, r *http.Request) {
+	if a.PostingDisabled {
+		http.Error(w, "posting is temporarily paused", http.StatusServiceUnavailable)
+		return
+	}
+	if !a.PinsEnabled {
+		http.Error(w, "payments are currently disabled", http.StatusForbidden)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<10)
 
 	var req checkoutRequest
@@ -169,6 +177,10 @@ func (a *App) getPayListing(ctx context.Context, kind, id string) (payListing, e
 }
 
 func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
+	if !a.PinsEnabled {
+		http.Error(w, "payments are currently disabled", http.StatusForbidden)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<10)
 
 	var req confirmRequest
@@ -246,6 +258,10 @@ func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) publishListing(w http.ResponseWriter, r *http.Request) {
+	if a.PostingDisabled {
+		http.Error(w, "posting is temporarily paused", http.StatusServiceUnavailable)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<10)
 
 	var req checkoutRequest
