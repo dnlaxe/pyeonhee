@@ -20,7 +20,8 @@ func (a *App) getJob(w http.ResponseWriter, r *http.Request) {
 	}
 
 	item, err := a.Store.GetJob(r.Context(), id)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && item.Status != store.StatusPublished) {
+	now := time.Now()
+	if errors.Is(err, store.ErrNotFound) || (err == nil && (item.Status != store.StatusPublished || isListingExpired(item.ExpiresAt, now))) {
 		http.Error(w, "job not found", http.StatusNotFound)
 		return
 	}
@@ -29,7 +30,7 @@ func (a *App) getJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	job := toJobResponse(item)
+	job := toJobResponse(item, now)
 	job.Logo = a.mediaURL(job.Logo)
 	writeJSON(w, http.StatusOK, job)
 }

@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/botcheck"
 	"github.com/dnlaxe/pyeonhee/backend/internal/config"
@@ -248,6 +249,135 @@ func TestListListingsStoreError(t *testing.T) {
 
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
+	}
+}
+
+func TestListListingsFiltersExpiredAndUnpinsExpiredPins(t *testing.T) {
+	past := time.Now().Add(-time.Minute).Unix()
+	future := time.Now().Add(time.Hour).Unix()
+
+	a := &App{
+		Store: &fakeStore{listings: store.PublishedListings{
+			Jobs: []store.JobItem{
+				{ID: "j-expired", Title: "Expired", CreatedAt: "2026-01-03T00:00:00Z", Status: store.StatusPublished, ExpiresAt: past},
+				{ID: "j-unpinned", Title: "Old Pin", Pinned: true, PinnedUntil: past, CreatedAt: "2026-01-01T00:00:00Z", Status: store.StatusPublished, ExpiresAt: future},
+				{ID: "j-live", Title: "New", CreatedAt: "2026-01-02T00:00:00Z", Status: store.StatusPublished, ExpiresAt: future},
+			},
+			Market: []store.MarketItem{
+				{ID: "m-expired", Title: "Old Desk", CreatedAt: "2026-01-03T00:00:00Z", Status: store.StatusPublished, ExpiresAt: past},
+				{ID: "m-live", Title: "Chair", Pinned: true, PinnedUntil: future, CreatedAt: "2026-01-01T00:00:00Z", Status: store.StatusPublished, ExpiresAt: future},
+			},
+			Services: []store.ServiceItem{
+				{ID: "s-expired", Company: "Old Co", CreatedAt: "2026-01-03T00:00:00Z", Status: store.StatusPublished, ExpiresAt: past},
+				{ID: "s-unpinned", Company: "Past Pin Co", Pinned: true, PinnedUntil: past, CreatedAt: "2026-01-01T00:00:00Z", Status: store.StatusPublished, ExpiresAt: future},
+				{ID: "s-live", Company: "New Co", CreatedAt: "2026-01-02T00:00:00Z", Status: store.StatusPublished, ExpiresAt: future},
+			},
+		}},
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/listings", nil)
+	rec := httptest.NewRecorder()
+	a.NewRouter().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body.String())
+	}
+
+	var resp ListingsResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if len(resp.Jobs) != 2 || resp.Jobs[0].ID != "j-live" || resp.Jobs[1].ID != "j-unpinned" || resp.Jobs[1].Pinned {
+		t.Fatalf("jobs = %+v, want [j-live, j-unpinned(pinned=false)]", resp.Jobs)
+	}
+	if len(resp.Market) != 1 || resp.Market[0].ID != "m-live" || !resp.Market[0].Pinned {
+		t.Fatalf("market = %+v, want [m-live(pinned=true)]", resp.Market)
+	}
+	if len(resp.Services) != 2 || resp.Services[0].ID != "s-live" || resp.Services[1].ID != "s-unpinned" || resp.Services[1].Pinned {
+		t.Fatalf("services = %+v, want [s-live, s-unpinned(pinned=false)]", resp.Services)
+	}
+}
+
+func TestGetListingExpiredReturnsNotFound(t *testing.T) {
+	past := time.Now().Add(-time.Minute).Unix()
+	tests := []struct {
+		name string
+		path string
+		st   *fakeStore
+	}{
+		{"job", "/api/jobs/J1", &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusPublished, ExpiresAt: past}}},
+		{"market", "/api/market/M1", &fakeStore{market: &store.MarketItem{ID: "M1", Status: store.StatusPublished, ExpiresAt: past}}},
+		{"service", "/api/services/S1", &fakeStore{service: &store.ServiceItem{ID: "S1", Status: store.StatusPublished, ExpiresAt: past}}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := &App{Store: tt.st}
+			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
+			rec := httptest.NewRecorder()
+			a.NewRouter().ServeHTTP(rec, req)
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("status = %d, want 404, body = %q", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestGetListingUnpinsAfterPinnedUntil(t *testing.T) {
+	past := time.Now().Add(-time.Minute).Unix()
+	future := time.Now().Add(time.Hour).Unix()
+
+	tests := []struct {
+		name       string
+		path       string
+		st         *fakeStore
+		wantPinned bool
+	}{
+		{
+			name:       "job pin expired",
+			path:       "/api/jobs/J1",
+			st:         &fakeStore{job: &store.JobItem{ID: "J1", Pinned: true, PinnedUntil: past, Status: store.StatusPublished, ExpiresAt: future}},
+			wantPinned: false,
+		},
+		{
+			name:       "job pin active",
+			path:       "/api/jobs/J1",
+			st:         &fakeStore{job: &store.JobItem{ID: "J1", Pinned: true, PinnedUntil: future, Status: store.StatusPublished, ExpiresAt: future}},
+			wantPinned: true,
+		},
+		{
+			name:       "market pin expired",
+			path:       "/api/market/M1",
+			st:         &fakeStore{market: &store.MarketItem{ID: "M1", Pinned: true, PinnedUntil: past, Status: store.StatusPublished, ExpiresAt: future}},
+			wantPinned: false,
+		},
+		{
+			name:       "service pin expired",
+			path:       "/api/services/S1",
+			st:         &fakeStore{service: &store.ServiceItem{ID: "S1", Pinned: true, PinnedUntil: past, Status: store.StatusPublished, ExpiresAt: future}},
+			wantPinned: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := &App{Store: tt.st}
+			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
+			rec := httptest.NewRecorder()
+			a.NewRouter().ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+			}
+			var resp struct {
+				Pinned bool `json:"pinned"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+				t.Fatal(err)
+			}
+			if resp.Pinned != tt.wantPinned {
+				t.Fatalf("pinned = %v, want %v", resp.Pinned, tt.wantPinned)
+			}
+		})
 	}
 }
 

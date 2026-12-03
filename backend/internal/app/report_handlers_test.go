@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/botcheck"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
@@ -193,6 +194,31 @@ func TestReportErrors(t *testing.T) {
 		rec := postReport(st, `{"kind":"job","id":"J1","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`)
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
+		}
+	})
+
+	t.Run("expired listings", func(t *testing.T) {
+		past := time.Now().Add(-time.Minute).Unix()
+		cases := []struct {
+			kind string
+			id   string
+			st   *fakeStore
+		}{
+			{"job", "J1", &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusPublished, ExpiresAt: past}}},
+			{"market", "M1", &fakeStore{market: &store.MarketItem{ID: "M1", Status: store.StatusPublished, ExpiresAt: past}}},
+			{"service", "S1", &fakeStore{service: &store.ServiceItem{ID: "S1", Status: store.StatusPublished, ExpiresAt: past}}},
+		}
+		for _, tc := range cases {
+			t.Run(tc.kind, func(t *testing.T) {
+				body := `{"kind":"` + tc.kind + `","id":"` + tc.id + `","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`
+				rec := postReport(tc.st, body)
+				if rec.Code != http.StatusNotFound {
+					t.Fatalf("status = %d, want 404", rec.Code)
+				}
+				if tc.st.report != nil {
+					t.Fatal("report should not be saved for expired listing")
+				}
+			})
 		}
 	})
 

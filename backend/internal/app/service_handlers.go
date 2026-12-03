@@ -20,7 +20,8 @@ func (a *App) getService(w http.ResponseWriter, r *http.Request) {
 	}
 
 	item, err := a.Store.GetService(r.Context(), id)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && item.Status != store.StatusPublished) {
+	now := time.Now()
+	if errors.Is(err, store.ErrNotFound) || (err == nil && (item.Status != store.StatusPublished || isListingExpired(item.ExpiresAt, now))) {
 		http.Error(w, "service not found", http.StatusNotFound)
 		return
 	}
@@ -29,7 +30,7 @@ func (a *App) getService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	service := toServiceResponse(item)
+	service := toServiceResponse(item, now)
 	service.Logo = a.mediaURL(service.Logo)
 	writeJSON(w, http.StatusOK, service)
 }

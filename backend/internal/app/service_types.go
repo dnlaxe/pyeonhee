@@ -39,7 +39,7 @@ type CreateServiceRequest struct {
 	Password     string     `json:"password"`
 }
 
-func toServiceResponse(item store.ServiceItem) ServiceResponse {
+func toServiceResponse(item store.ServiceItem, now time.Time) ServiceResponse {
 	tags := item.Tags
 	if tags == nil {
 		tags = []string{}
@@ -56,7 +56,7 @@ func toServiceResponse(item store.ServiceItem) ServiceResponse {
 		WhatsApp:  item.WhatsApp,
 		Instagram: item.Instagram,
 		Tags:      tags,
-		Pinned:    item.Pinned,
+		Pinned:    isListingPinned(item.Pinned, item.PinnedUntil, now),
 		Status:    item.Status,
 		CreatedAt: item.CreatedAt,
 	}

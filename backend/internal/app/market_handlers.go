@@ -20,7 +20,8 @@ func (a *App) getMarket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	item, err := a.Store.GetMarket(r.Context(), id)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && item.Status != store.StatusPublished) {
+	now := time.Now()
+	if errors.Is(err, store.ErrNotFound) || (err == nil && (item.Status != store.StatusPublished || isListingExpired(item.ExpiresAt, now))) {
 		http.Error(w, "market not found", http.StatusNotFound)
 		return
 	}
@@ -29,7 +30,7 @@ func (a *App) getMarket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	market := toMarketResponse(item)
+	market := toMarketResponse(item, now)
 	market.Images = a.mediaURLs(market.Images)
 	writeJSON(w, http.StatusOK, market)
 }

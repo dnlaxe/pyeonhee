@@ -6,14 +6,16 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/botcheck"
 	"github.com/dnlaxe/pyeonhee/backend/internal/mail"
+	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
-func postContact(body string) *httptest.ResponseRecorder {
+func postContact(st *fakeStore, body string) *httptest.ResponseRecorder {
 	a := &App{
-		Store:    &fakeStore{},
+		Store:    st,
 		BotCheck: botcheck.Mock{Password: "secret"},
 		Mail:     mail.Nop{},
 	}
@@ -68,7 +70,7 @@ func TestContactValidation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rec := postContact(tt.body)
+			rec := postContact(&fakeStore{}, tt.body)
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want %d, body = %q", rec.Code, http.StatusBadRequest, rec.Body.String())
 			}
@@ -86,6 +88,47 @@ func TestContactValidation(t *testing.T) {
 				if resp.Errors[key] == "" {
 					t.Errorf("missing expected validation error for %q in %v", key, resp.Errors)
 				}
+			}
+		})
+	}
+}
+
+func TestContactRejectsExpiredListings(t *testing.T) {
+	past := time.Now().Add(-time.Minute).Unix()
+	tests := []struct {
+		name string
+		st   *fakeStore
+		body string
+	}{
+		{
+			name: "expired job",
+			st: &fakeStore{job: &store.JobItem{
+				ID:          "JOB1",
+				PosterEmail: "poster@example.com",
+				EmailOption: "hide",
+				Status:      store.StatusPublished,
+				ExpiresAt:   past,
+			}},
+			body: `{"kind":"job","id":"JOB1","email":"alice@example.com","message":"Hello, is this still open?","password":"secret"}`,
+		},
+		{
+			name: "expired market",
+			st: &fakeStore{market: &store.MarketItem{
+				ID:          "M1",
+				PosterEmail: "poster@example.com",
+				EmailOption: "hide",
+				Status:      store.StatusPublished,
+				ExpiresAt:   past,
+			}},
+			body: `{"kind":"market","id":"M1","email":"alice@example.com","message":"Hello, is this still available?","password":"secret"}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := postContact(tt.st, tt.body)
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("status = %d, want 404, body = %q", rec.Code, rec.Body.String())
 			}
 		})
 	}

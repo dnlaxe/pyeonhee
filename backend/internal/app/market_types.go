@@ -33,7 +33,7 @@ type CreateMarketRequest struct {
 	Password    string      `json:"password"`
 }
 
-func toMarketResponse(item store.MarketItem) MarketResponse {
+func toMarketResponse(item store.MarketItem, now time.Time) MarketResponse {
 	images := item.Images
 	if images == nil {
 		images = []string{}
@@ -50,7 +50,7 @@ func toMarketResponse(item store.MarketItem) MarketResponse {
 		Description: item.Description,
 		Images:      images,
 		Tags:        tags,
-		Pinned:      item.Pinned,
+		Pinned:      isListingPinned(item.Pinned, item.PinnedUntil, now),
 		Status:      item.Status,
 		CreatedAt:   item.CreatedAt,
 	}

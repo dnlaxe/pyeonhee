@@ -18,7 +18,7 @@ func TestJobJSONOmitsPosterEmail(t *testing.T) {
 		EmailOption: "hide",
 	}
 
-	job := toJobResponse(item)
+	job := toJobResponse(item, time.Now())
 	if job.Email != "" {
 		t.Fatalf("hide job has email %q", job.Email)
 	}
@@ -41,7 +41,7 @@ func TestJobJSONIncludesEmailWhenShown(t *testing.T) {
 		EmailOption: "show",
 	}
 
-	job := toJobResponse(item)
+	job := toJobResponse(item, time.Now())
 	if job.Email != "poster@example.com" {
 		t.Fatalf("email = %q", job.Email)
 	}
