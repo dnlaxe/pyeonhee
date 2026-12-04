@@ -126,18 +126,21 @@ func (f *fakeStore) Publish(_ context.Context, pk, orderID, paymentKey string, e
 		}
 		f.job.Status, f.job.PaymentKey = store.StatusPublished, paymentKey
 		f.job.ExpiresAt, f.job.PinnedUntil, f.job.TTL = exp.ExpiresAt, exp.PinnedUntil, exp.TTL
+		f.job.ManageTokenHash = exp.ManageTokenHash
 	case f.market != nil && pk == store.MarketPK(f.market.ID):
 		if f.market.Status != store.StatusPending || f.market.OrderID != orderID {
 			return store.ErrNotPending
 		}
 		f.market.Status, f.market.PaymentKey = store.StatusPublished, paymentKey
 		f.market.ExpiresAt, f.market.PinnedUntil, f.market.TTL = exp.ExpiresAt, exp.PinnedUntil, exp.TTL
+		f.market.ManageTokenHash = exp.ManageTokenHash
 	case f.service != nil && pk == store.ServicePK(f.service.ID):
 		if f.service.Status != store.StatusPending || f.service.OrderID != orderID {
 			return store.ErrNotPending
 		}
 		f.service.Status, f.service.PaymentKey = store.StatusPublished, paymentKey
 		f.service.ExpiresAt, f.service.PinnedUntil, f.service.TTL = exp.ExpiresAt, exp.PinnedUntil, exp.TTL
+		f.service.ManageTokenHash = exp.ManageTokenHash
 	}
 	f.published, f.publishedKey, f.publishedExpiry = true, paymentKey, exp
 	return nil
@@ -154,18 +157,21 @@ func (f *fakeStore) PublishFree(_ context.Context, pk string, exp store.PublishP
 		}
 		f.job.Status = store.StatusPublished
 		f.job.ExpiresAt, f.job.TTL = exp.ExpiresAt, exp.TTL
+		f.job.ManageTokenHash = exp.ManageTokenHash
 	case f.market != nil && pk == store.MarketPK(f.market.ID):
 		if f.market.Status != store.StatusPending || f.market.Pinned {
 			return store.ErrNotPending
 		}
 		f.market.Status = store.StatusPublished
 		f.market.ExpiresAt, f.market.TTL = exp.ExpiresAt, exp.TTL
+		f.market.ManageTokenHash = exp.ManageTokenHash
 	case f.service != nil && pk == store.ServicePK(f.service.ID):
 		if f.service.Status != store.StatusPending || f.service.Pinned {
 			return store.ErrNotPending
 		}
 		f.service.Status = store.StatusPublished
 		f.service.ExpiresAt, f.service.TTL = exp.ExpiresAt, exp.TTL
+		f.service.ManageTokenHash = exp.ManageTokenHash
 	}
 	f.published, f.publishedExpiry = true, exp
 	return nil

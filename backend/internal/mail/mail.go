@@ -3,6 +3,7 @@ package mail
 import (
 	"context"
 	"fmt"
+	"log"
 	netmail "net/mail"
 	"strings"
 
@@ -15,7 +16,7 @@ import (
 const senderName = "Pyeonhee"
 
 type Sender interface {
-	SendPublished(ctx context.Context, to, title, link string) error
+	SendPublished(ctx context.Context, to, title, link, manageLink string) error
 	SendContact(ctx context.Context, to, reply, title, link, message string) error
 }
 
@@ -61,7 +62,10 @@ func New(ctx context.Context, from string) (Sender, error) {
 
 type Nop struct{}
 
-func (Nop) SendPublished(ctx context.Context, to, title, link string) error {
+func (Nop) SendPublished(_ context.Context, to, title, link, manageLink string) error {
+	if manageLink != "" {
+		log.Printf("mail.Nop SendPublished to=%s title=%q link=%s manage=%s", to, title, link, manageLink)
+	}
 	return nil
 }
 
@@ -69,12 +73,15 @@ func (Nop) SendContact(ctx context.Context, to, reply, title, link, message stri
 	return fmt.Errorf("mail not configured")
 }
 
-func (s SES) SendPublished(ctx context.Context, to, title, link string) error {
+func (s SES) SendPublished(ctx context.Context, to, title, link, manageLink string) error {
 	if to == "" {
 		return nil
 	}
 	subject := "Your post is published"
 	body := fmt.Sprintf("%s is live.\n\n%s\n", title, link)
+	if manageLink != "" {
+		body += fmt.Sprintf("\nNeed to take this post down later? Use your private link (keep it to yourself — anyone with it can remove your post):\n%s\n", manageLink)
+	}
 
 	_, err := s.client.SendEmail(ctx, &ses.SendEmailInput{
 		Source: aws.String(s.from),
