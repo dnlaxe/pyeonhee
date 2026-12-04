@@ -240,6 +240,24 @@ func TestPublishListingRouteAndThrottle(t *testing.T) {
 	})
 }
 
+func TestManageAndTakedownRoutesAndThrottle(t *testing.T) {
+	template := synthTestTemplate(t)
+
+	for _, routeKey := range []string{"POST /api/listings/manage", "POST /api/listings/takedown"} {
+		template.HasResourceProperties(jsii.String("AWS::ApiGatewayV2::Route"), map[string]interface{}{
+			"RouteKey": routeKey,
+		})
+		template.HasResourceProperties(jsii.String("AWS::ApiGatewayV2::Stage"), map[string]interface{}{
+			"RouteSettings": map[string]interface{}{
+				routeKey: map[string]interface{}{
+					"ThrottlingRateLimit":  5,
+					"ThrottlingBurstLimit": 10,
+				},
+			},
+		})
+	}
+}
+
 func TestStageRouteSettingsDependOnRoutes(t *testing.T) {
 	template := synthTestTemplate(t)
 

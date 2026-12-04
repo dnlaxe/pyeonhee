@@ -1,0 +1,305 @@
+package app
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dnlaxe/pyeonhee/backend/internal/store"
+)
+
+func postManageRoute(a *App, path, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	a.NewRouter().ServeHTTP(rec, req)
+	return rec
+}
+
+func TestManageListingReturnsStatusByKind(t *testing.T) {
+	const token = "secret-manage-token"
+	hash := hashManageToken(token)
+	future := time.Now().Add(24 * time.Hour).Unix()
+
+	tests := []struct {
+		name      string
+		st        *fakeStore
+		body      string
+		wantKind  string
+		wantID    string
+		wantTitle string
+		wantPin   bool
+	}{
+		{
+			name:      "job",
+			st:        &fakeStore{job: &store.JobItem{ID: "JOB1", Title: "Go Engineer", Status: store.StatusPublished, Pinned: true, PinnedUntil: future, CreatedAt: "2026-12-01T00:00:00Z", ExpiresAt: future, ManageTokenHash: hash}},
+			body:      `{"kind":"job","id":"JOB1","token":"secret-manage-token"}`,
+			wantKind:  "job",
+			wantID:    "JOB1",
+			wantTitle: "Go Engineer",
+			wantPin:   true,
+		},
+		{
+			name:      "market",
+			st:        &fakeStore{market: &store.MarketItem{ID: "M1", Title: "IKEA Desk", Status: store.StatusPublished, CreatedAt: "2026-12-01T00:00:00Z", ExpiresAt: future, ManageTokenHash: hash}},
+			body:      `{"kind":"market","id":"M1","token":"secret-manage-token"}`,
+			wantKind:  "market",
+			wantID:    "M1",
+			wantTitle: "IKEA Desk",
+			wantPin:   false,
+		},
+		{
+			name:      "service",
+			st:        &fakeStore{service: &store.ServiceItem{ID: "S1", Company: "Seoul Dental", Status: store.StatusPublished, CreatedAt: "2026-12-01T00:00:00Z", ExpiresAt: future, ManageTokenHash: hash}},
+			body:      `{"kind":"service","id":"S1","token":"secret-manage-token"}`,
+			wantKind:  "service",
+			wantID:    "S1",
+			wantTitle: "Seoul Dental",
+			wantPin:   false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := postManageRoute(&App{Store: tt.st}, "/api/listings/manage", tt.body)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+			}
+			var resp manageListingResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+				t.Fatal(err)
+			}
+			if resp.Kind != tt.wantKind || resp.ID != tt.wantID || resp.Title != tt.wantTitle ||
+				resp.Status != store.StatusPublished || resp.Pinned != tt.wantPin ||
+				resp.CreatedAt != "2026-12-01T00:00:00Z" || resp.ExpiresAt != future {
+				t.Fatalf("resp = %+v", resp)
+			}
+		})
+	}
+}
+
+func TestManageListingLifecycleStates(t *testing.T) {
+	const token = "secret-manage-token"
+	hash := hashManageToken(token)
+	past := time.Now().Add(-time.Hour).Unix()
+	future := time.Now().Add(time.Hour).Unix()
+
+	t.Run("expired listing", func(t *testing.T) {
+		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Title: "Old Job", Status: store.StatusPublished, ExpiresAt: past, ManageTokenHash: hash}}
+		rec := postManageRoute(&App{Store: st}, "/api/listings/manage", `{"kind":"job","id":"JOB1","token":"secret-manage-token"}`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+		}
+		var resp manageListingResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if resp.Status != "expired" {
+			t.Fatalf("status = %q, want expired", resp.Status)
+		}
+	})
+
+	t.Run("removed listing", func(t *testing.T) {
+		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Title: "Gone Job", Status: store.StatusRemoved, RemovedAt: "2026-12-04T00:00:00Z", ManageTokenHash: hash}}
+		rec := postManageRoute(&App{Store: st}, "/api/listings/manage", `{"kind":"job","id":"JOB1","token":"secret-manage-token"}`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+		}
+		var resp manageListingResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if resp.Status != store.StatusRemoved || resp.RemovedAt != "2026-12-04T00:00:00Z" {
+			t.Fatalf("resp = %+v", resp)
+		}
+	})
+
+	t.Run("works when posting is paused", func(t *testing.T) {
+		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Title: "Live Job", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}}
+		rec := postManageRoute(&App{Store: st, PostingDisabled: true}, "/api/listings/manage", `{"kind":"job","id":"JOB1","token":"secret-manage-token"}`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200, body = %q", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+func TestManageListingRejectsInvalidRequests(t *testing.T) {
+	hash := hashManageToken("good-token")
+
+	tests := []struct {
+		name     string
+		st       *fakeStore
+		body     string
+		wantCode int
+	}{
+		{"bad json", &fakeStore{}, `{`, http.StatusBadRequest},
+		{"unknown field", &fakeStore{}, `{"kind":"job","id":"J1","token":"t","extra":1}`, http.StatusBadRequest},
+		{"missing id", &fakeStore{}, `{"kind":"job","id":"","token":"t"}`, http.StatusBadRequest},
+		{"missing token", &fakeStore{}, `{"kind":"job","id":"J1","token":""}`, http.StatusBadRequest},
+		{"invalid kind", &fakeStore{}, `{"kind":"other","id":"J1","token":"t"}`, http.StatusBadRequest},
+		{"not found", &fakeStore{}, `{"kind":"job","id":"J1","token":"good-token"}`, http.StatusNotFound},
+		{"pending draft", &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusPending, ManageTokenHash: hash}}, `{"kind":"job","id":"J1","token":"good-token"}`, http.StatusNotFound},
+		{"legacy empty hash", &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusPublished}}, `{"kind":"job","id":"J1","token":"good-token"}`, http.StatusNotFound},
+		{"wrong token", &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusPublished, ManageTokenHash: hash}}, `{"kind":"job","id":"J1","token":"wrong-token"}`, http.StatusNotFound},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := postManageRoute(&App{Store: tt.st}, "/api/listings/manage", tt.body)
+			if rec.Code != tt.wantCode {
+				t.Fatalf("status = %d, want %d, body = %q", rec.Code, tt.wantCode, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestTakedownListingRemovesByKind(t *testing.T) {
+	const token = "secret-manage-token"
+	hash := hashManageToken(token)
+	future := time.Now().Add(24 * time.Hour).Unix()
+
+	tests := []struct {
+		name    string
+		st      *fakeStore
+		body    string
+		wantPK  string
+		getPath string
+	}{
+		{
+			name:    "job",
+			st:      &fakeStore{job: &store.JobItem{ID: "JOB1", Title: "Dev", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}},
+			body:    `{"kind":"job","id":"JOB1","token":"secret-manage-token"}`,
+			wantPK:  store.JobPK("JOB1"),
+			getPath: "/api/jobs/JOB1",
+		},
+		{
+			name:    "market",
+			st:      &fakeStore{market: &store.MarketItem{ID: "M1", Title: "Desk", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}},
+			body:    `{"kind":"market","id":"M1","token":"secret-manage-token"}`,
+			wantPK:  store.MarketPK("M1"),
+			getPath: "/api/market/M1",
+		},
+		{
+			name:    "service",
+			st:      &fakeStore{service: &store.ServiceItem{ID: "S1", Company: "Clinic", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}},
+			body:    `{"kind":"service","id":"S1","token":"secret-manage-token"}`,
+			wantPK:  store.ServicePK("S1"),
+			getPath: "/api/services/S1",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := &App{Store: tt.st}
+			before := time.Now()
+			rec := postManageRoute(a, "/api/listings/takedown", tt.body)
+			after := time.Now()
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(rec.Body.String(), `"status":"removed"`) {
+				t.Fatalf("body = %q, want removed status", rec.Body.String())
+			}
+			if tt.st.removeCalls != 1 || tt.st.removedPK != tt.wantPK || tt.st.removedHash != hash {
+				t.Fatalf("Remove calls=%d pk=%q hash=%q", tt.st.removeCalls, tt.st.removedPK, tt.st.removedHash)
+			}
+			if _, err := time.Parse(time.RFC3339, tt.st.removedAt); err != nil {
+				t.Fatalf("removedAt %q not RFC3339: %v", tt.st.removedAt, err)
+			}
+			minTTL := before.Add(store.RemovedTTL).Unix()
+			maxTTL := after.Add(store.RemovedTTL).Unix()
+			if tt.st.removedTTL < minTTL || tt.st.removedTTL > maxTTL {
+				t.Fatalf("removedTTL = %d, want in [%d, %d]", tt.st.removedTTL, minTTL, maxTTL)
+			}
+
+			getReq := httptest.NewRequest(http.MethodGet, tt.getPath, nil)
+			getRec := httptest.NewRecorder()
+			a.NewRouter().ServeHTTP(getRec, getReq)
+			if getRec.Code != http.StatusNotFound {
+				t.Fatalf("GET %s after takedown = %d, want 404", tt.getPath, getRec.Code)
+			}
+		})
+	}
+}
+
+func TestTakedownListingEdgeCases(t *testing.T) {
+	hash := hashManageToken("good-token")
+	future := time.Now().Add(time.Hour).Unix()
+	past := time.Now().Add(-time.Hour).Unix()
+
+	t.Run("idempotent when already removed", func(t *testing.T) {
+		st := &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusRemoved, ManageTokenHash: hash}}
+		rec := postManageRoute(&App{Store: st}, "/api/listings/takedown", `{"kind":"job","id":"J1","token":"good-token"}`)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"removed"`) {
+			t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+		}
+		if st.removeCalls != 0 {
+			t.Fatalf("removeCalls = %d, want 0", st.removeCalls)
+		}
+	})
+
+	t.Run("expired listing returns 409", func(t *testing.T) {
+		st := &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusPublished, ExpiresAt: past, ManageTokenHash: hash}}
+		rec := postManageRoute(&App{Store: st}, "/api/listings/takedown", `{"kind":"job","id":"J1","token":"good-token"}`)
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("status = %d, want 409, body = %q", rec.Code, rec.Body.String())
+		}
+		if st.removeCalls != 0 {
+			t.Fatalf("removeCalls = %d, want 0", st.removeCalls)
+		}
+	})
+
+	t.Run("works when posting is paused", func(t *testing.T) {
+		st := &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}}
+		rec := postManageRoute(&App{Store: st, PostingDisabled: true}, "/api/listings/takedown", `{"kind":"job","id":"J1","token":"good-token"}`)
+		if rec.Code != http.StatusOK || st.removeCalls != 1 {
+			t.Fatalf("status=%d removeCalls=%d body=%q", rec.Code, st.removeCalls, rec.Body.String())
+		}
+	})
+
+	rejects := []struct {
+		name     string
+		st       *fakeStore
+		body     string
+		wantCode int
+	}{
+		{"bad json", &fakeStore{}, `{`, http.StatusBadRequest},
+		{"missing token", &fakeStore{}, `{"kind":"job","id":"J1","token":""}`, http.StatusBadRequest},
+		{"invalid kind", &fakeStore{}, `{"kind":"other","id":"J1","token":"good-token"}`, http.StatusBadRequest},
+		{"not found", &fakeStore{}, `{"kind":"job","id":"J1","token":"good-token"}`, http.StatusNotFound},
+		{"pending draft", &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusPending, ManageTokenHash: hash}}, `{"kind":"job","id":"J1","token":"good-token"}`, http.StatusNotFound},
+		{"legacy empty hash", &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusPublished}}, `{"kind":"job","id":"J1","token":"good-token"}`, http.StatusNotFound},
+		{"wrong token", &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusPublished, ManageTokenHash: hash}}, `{"kind":"job","id":"J1","token":"wrong-token"}`, http.StatusNotFound},
+	}
+	for _, tt := range rejects {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := postManageRoute(&App{Store: tt.st}, "/api/listings/takedown", tt.body)
+			if rec.Code != tt.wantCode {
+				t.Fatalf("status = %d, want %d, body = %q", rec.Code, tt.wantCode, rec.Body.String())
+			}
+			if tt.st.removeCalls != 0 {
+				t.Fatalf("removeCalls = %d, want 0", tt.st.removeCalls)
+			}
+		})
+	}
+
+	t.Run("ErrNotPublished maps to 409", func(t *testing.T) {
+		st := &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}, removeErr: store.ErrNotPublished}
+		rec := postManageRoute(&App{Store: st}, "/api/listings/takedown", `{"kind":"job","id":"J1","token":"good-token"}`)
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("status = %d, want 409, body = %q", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("store error maps to 500", func(t *testing.T) {
+		st := &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}, removeErr: errors.New("dynamo down")}
+		rec := postManageRoute(&App{Store: st}, "/api/listings/takedown", `{"kind":"job","id":"J1","token":"good-token"}`)
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500, body = %q", rec.Code, rec.Body.String())
+		}
+	})
+}

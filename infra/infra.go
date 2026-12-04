@@ -153,6 +153,8 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 		"/api/market",
 		"/api/services",
 		"/api/listings/publish",
+		"/api/listings/manage",
+		"/api/listings/takedown",
 		"/api/payments/checkout",
 		"/api/payments/confirm",
 		"/api/contact",

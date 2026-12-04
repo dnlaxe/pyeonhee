@@ -37,6 +37,13 @@ type fakeStore struct {
 	published       bool
 	publishedKey    string
 	publishedExpiry store.PublishParams
+
+	removeErr   error
+	removedPK   string
+	removedHash string
+	removedAt   string
+	removedTTL  int64
+	removeCalls int
 }
 
 func (f *fakeStore) ListPublishedListings(_ context.Context) (store.PublishedListings, error) {
@@ -174,6 +181,37 @@ func (f *fakeStore) PublishFree(_ context.Context, pk string, exp store.PublishP
 		f.service.ManageTokenHash = exp.ManageTokenHash
 	}
 	f.published, f.publishedExpiry = true, exp
+	return nil
+}
+
+func (f *fakeStore) Remove(_ context.Context, pk, manageTokenHash, removedAt string, ttl int64) error {
+	f.removedPK, f.removedHash, f.removedAt, f.removedTTL = pk, manageTokenHash, removedAt, ttl
+	f.removeCalls++
+	if f.removeErr != nil {
+		return f.removeErr
+	}
+	if manageTokenHash == "" {
+		return store.ErrNotPublished
+	}
+	switch {
+	case f.job != nil && pk == store.JobPK(f.job.ID):
+		if f.job.Status != store.StatusPublished || f.job.ManageTokenHash != manageTokenHash {
+			return store.ErrNotPublished
+		}
+		f.job.Status, f.job.RemovedAt, f.job.TTL = store.StatusRemoved, removedAt, ttl
+	case f.market != nil && pk == store.MarketPK(f.market.ID):
+		if f.market.Status != store.StatusPublished || f.market.ManageTokenHash != manageTokenHash {
+			return store.ErrNotPublished
+		}
+		f.market.Status, f.market.RemovedAt, f.market.TTL = store.StatusRemoved, removedAt, ttl
+	case f.service != nil && pk == store.ServicePK(f.service.ID):
+		if f.service.Status != store.StatusPublished || f.service.ManageTokenHash != manageTokenHash {
+			return store.ErrNotPublished
+		}
+		f.service.Status, f.service.RemovedAt, f.service.TTL = store.StatusRemoved, removedAt, ttl
+	default:
+		return store.ErrNotPublished
+	}
 	return nil
 }
 
