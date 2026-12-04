@@ -10,7 +10,7 @@ dev:
 verify: verify-frontend verify-backend verify-infra
 
 verify-frontend:
-	cd frontend && npm run lint && npm run build
+	cd frontend && npm run lint && npm test && npm run build
 
 verify-backend:
 	cd backend && go vet ./... && go build ./... && go test ./...
