@@ -3,12 +3,16 @@ package mail
 import (
 	"context"
 	"fmt"
+	netmail "net/mail"
+	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/ses"
 	"github.com/aws/aws-sdk-go-v2/service/ses/types"
 )
+
+const senderName = "Pyeonhee"
 
 type Sender interface {
 	SendPublished(ctx context.Context, to, title, link string) error
@@ -25,10 +29,26 @@ type SES struct {
 }
 
 func NewSES(client SESClient, from string) SES {
-	return SES{client: client, from: from}
+	return SES{client: client, from: formatFrom(from)}
+}
+
+func formatFrom(from string) string {
+	from = strings.TrimSpace(from)
+	if from == "" {
+		return ""
+	}
+	addr, err := netmail.ParseAddress(from)
+	if err != nil {
+		return from
+	}
+	if addr.Name == "" {
+		addr.Name = senderName
+	}
+	return addr.String()
 }
 
 func New(ctx context.Context, from string) (Sender, error) {
+	from = strings.TrimSpace(from)
 	if from == "" {
 		return Nop{}, nil
 	}
