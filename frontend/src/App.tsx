@@ -9,6 +9,7 @@ import { FaqPage } from "./features/faq";
 import { NotFound } from "./features/not-found/NotFound";
 import { FeedPage } from "./features/feed";
 import { ReportPage } from "./features/report";
+import { ManageListingPage } from "./features/manage/ManageListingPage";
 import {
   PayFailPage,
   PayPage,
@@ -47,6 +48,7 @@ export function App() {
           <Route path="/pay/:kind/:id" element={<PayPage />} />
           <Route path="/faq" element={<FaqPage />} />
           <Route path="/report/:kind/:id" element={<ReportPage />} />
+          <Route path="/manage/:kind/:id" element={<ManageListingPage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </div>

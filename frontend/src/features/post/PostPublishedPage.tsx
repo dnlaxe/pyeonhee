@@ -22,7 +22,7 @@ export function PostPublishedPage() {
           <h1 className="heading-page m-0">Your post is live</h1>
           <p className="text-intro m-0">
             Your {label} has been published. We also sent a confirmation email
-            with a link to your post.
+            with a link to your post and a private link to take it down anytime.
           </p>
           <div>
             <Button to={`${path}/${id}`}>View your {label}</Button>
