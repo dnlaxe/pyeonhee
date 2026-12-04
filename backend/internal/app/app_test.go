@@ -36,7 +36,7 @@ type fakeStore struct {
 	publishErr      error
 	published       bool
 	publishedKey    string
-	publishedExpiry store.PublishExpiry
+	publishedExpiry store.PublishParams
 }
 
 func (f *fakeStore) ListPublishedListings(_ context.Context) (store.PublishedListings, error) {
@@ -115,7 +115,7 @@ func (f *fakeStore) SetOrder(_ context.Context, pk, prevOrderID, orderID string,
 	return nil
 }
 
-func (f *fakeStore) Publish(_ context.Context, pk, orderID, paymentKey string, exp store.PublishExpiry) error {
+func (f *fakeStore) Publish(_ context.Context, pk, orderID, paymentKey string, exp store.PublishParams) error {
 	if f.publishErr != nil {
 		return f.publishErr
 	}
@@ -143,7 +143,7 @@ func (f *fakeStore) Publish(_ context.Context, pk, orderID, paymentKey string, e
 	return nil
 }
 
-func (f *fakeStore) PublishFree(_ context.Context, pk string, exp store.PublishExpiry) error {
+func (f *fakeStore) PublishFree(_ context.Context, pk string, exp store.PublishParams) error {
 	if f.publishErr != nil {
 		return f.publishErr
 	}

@@ -18,6 +18,7 @@ const (
 
 	StatusPending   = "pending"
 	StatusPublished = "published"
+	StatusRemoved   = "removed"
 
 	EntityJob     = "job"
 	EntityMarket  = "market"
@@ -28,20 +29,23 @@ const (
 	ReportStatusOpen   = "open"
 
 	PendingTTL             = 24 * time.Hour
+	RemovedTTL             = 30 * 24 * time.Hour
 	JobListingDuration     = 60 * 24 * time.Hour
 	MarketListingDuration  = 14 * 24 * time.Hour
 	ServiceListingDuration = 180 * 24 * time.Hour
 )
 
-type PublishExpiry struct {
-	ExpiresAt   int64
-	PinnedUntil int64
-	TTL         int64
+type PublishParams struct {
+	ExpiresAt       int64
+	PinnedUntil     int64
+	TTL             int64
+	ManageTokenHash string
 }
 
 var (
-	ErrNotFound   = errors.New("not found")
-	ErrNotPending = errors.New("listing is not awaiting payment")
+	ErrNotFound     = errors.New("not found")
+	ErrNotPending   = errors.New("listing is not awaiting payment")
+	ErrNotPublished = errors.New("listing is not published")
 )
 
 type DynamoDB interface {
@@ -182,57 +186,82 @@ func (s *Store) SetOrder(ctx context.Context, pk, prevOrderID, orderID string, a
 		},
 		ExpressionAttributeValues: values,
 	})
-	return notPendingOr(err)
+	return mapCondErr(err, ErrNotPending)
 }
 
-func (s *Store) Publish(ctx context.Context, pk, orderID, paymentKey string, exp PublishExpiry) error {
+func (s *Store) Publish(ctx context.Context, pk, orderID, paymentKey string, p PublishParams) error {
 	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName:        &s.table,
 		Key:              metaKey(pk),
-		UpdateExpression: new("SET #status = :published, paymentKey = :paymentKey, expiresAt = :expiresAt, pinnedUntil = :pinnedUntil, #ttl = :ttl"),
+		UpdateExpression: new("SET #status = :published, paymentKey = :paymentKey, expiresAt = :expiresAt, pinnedUntil = :pinnedUntil, #ttl = :ttl, manageTokenHash = :manageTokenHash"),
 		ExpressionAttributeNames: map[string]string{
 			"#status": "status",
 			"#ttl":    "ttl",
 		},
 		ConditionExpression: new("#status = :pending AND orderId = :orderId"),
 		ExpressionAttributeValues: map[string]types.AttributeValue{
-			":published":   &types.AttributeValueMemberS{Value: StatusPublished},
-			":pending":     &types.AttributeValueMemberS{Value: StatusPending},
-			":orderId":     &types.AttributeValueMemberS{Value: orderID},
-			":paymentKey":  &types.AttributeValueMemberS{Value: paymentKey},
-			":expiresAt":   &types.AttributeValueMemberN{Value: strconv.FormatInt(exp.ExpiresAt, 10)},
-			":pinnedUntil": &types.AttributeValueMemberN{Value: strconv.FormatInt(exp.PinnedUntil, 10)},
-			":ttl":         &types.AttributeValueMemberN{Value: strconv.FormatInt(exp.TTL, 10)},
+			":published":       &types.AttributeValueMemberS{Value: StatusPublished},
+			":pending":         &types.AttributeValueMemberS{Value: StatusPending},
+			":orderId":         &types.AttributeValueMemberS{Value: orderID},
+			":paymentKey":      &types.AttributeValueMemberS{Value: paymentKey},
+			":expiresAt":       &types.AttributeValueMemberN{Value: strconv.FormatInt(p.ExpiresAt, 10)},
+			":pinnedUntil":     &types.AttributeValueMemberN{Value: strconv.FormatInt(p.PinnedUntil, 10)},
+			":ttl":             &types.AttributeValueMemberN{Value: strconv.FormatInt(p.TTL, 10)},
+			":manageTokenHash": &types.AttributeValueMemberS{Value: p.ManageTokenHash},
 		},
 	})
-	return notPendingOr(err)
+	return mapCondErr(err, ErrNotPending)
 }
 
-func (s *Store) PublishFree(ctx context.Context, pk string, exp PublishExpiry) error {
+func (s *Store) PublishFree(ctx context.Context, pk string, p PublishParams) error {
 	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName:        &s.table,
 		Key:              metaKey(pk),
-		UpdateExpression: new("SET #status = :published, expiresAt = :expiresAt, #ttl = :ttl"),
+		UpdateExpression: new("SET #status = :published, expiresAt = :expiresAt, #ttl = :ttl, manageTokenHash = :manageTokenHash"),
 		ExpressionAttributeNames: map[string]string{
 			"#status": "status",
 			"#ttl":    "ttl",
 		},
 		ConditionExpression: new("attribute_exists(PK) AND #status = :pending AND (attribute_not_exists(pinned) OR pinned = :false)"),
 		ExpressionAttributeValues: map[string]types.AttributeValue{
-			":published": &types.AttributeValueMemberS{Value: StatusPublished},
-			":pending":   &types.AttributeValueMemberS{Value: StatusPending},
-			":false":     &types.AttributeValueMemberBOOL{Value: false},
-			":expiresAt": &types.AttributeValueMemberN{Value: strconv.FormatInt(exp.ExpiresAt, 10)},
-			":ttl":       &types.AttributeValueMemberN{Value: strconv.FormatInt(exp.TTL, 10)},
+			":published":       &types.AttributeValueMemberS{Value: StatusPublished},
+			":pending":         &types.AttributeValueMemberS{Value: StatusPending},
+			":false":           &types.AttributeValueMemberBOOL{Value: false},
+			":expiresAt":       &types.AttributeValueMemberN{Value: strconv.FormatInt(p.ExpiresAt, 10)},
+			":ttl":             &types.AttributeValueMemberN{Value: strconv.FormatInt(p.TTL, 10)},
+			":manageTokenHash": &types.AttributeValueMemberS{Value: p.ManageTokenHash},
 		},
 	})
-	return notPendingOr(err)
+	return mapCondErr(err, ErrNotPending)
 }
 
-func notPendingOr(err error) error {
-	var failed *types.ConditionalCheckFailedException
-	if errors.As(err, &failed) {
-		return ErrNotPending
+func (s *Store) Remove(ctx context.Context, pk, manageTokenHash, removedAt string, ttl int64) error {
+	if manageTokenHash == "" {
+		return ErrNotPublished
+	}
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:        &s.table,
+		Key:              metaKey(pk),
+		UpdateExpression: new("SET #status = :removed, removedAt = :removedAt, #ttl = :ttl"),
+		ExpressionAttributeNames: map[string]string{
+			"#status": "status",
+			"#ttl":    "ttl",
+		},
+		ConditionExpression: new("attribute_exists(PK) AND #status = :published AND manageTokenHash = :manageTokenHash"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":removed":         &types.AttributeValueMemberS{Value: StatusRemoved},
+			":published":       &types.AttributeValueMemberS{Value: StatusPublished},
+			":manageTokenHash": &types.AttributeValueMemberS{Value: manageTokenHash},
+			":removedAt":       &types.AttributeValueMemberS{Value: removedAt},
+			":ttl":             &types.AttributeValueMemberN{Value: strconv.FormatInt(ttl, 10)},
+		},
+	})
+	return mapCondErr(err, ErrNotPublished)
+}
+
+func mapCondErr(err, target error) error {
+	if _, ok := errors.AsType[*types.ConditionalCheckFailedException](err); ok {
+		return target
 	}
 	return err
 }

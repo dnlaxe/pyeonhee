@@ -322,7 +322,7 @@ func (a *App) publishListing(w http.ResponseWriter, r *http.Request) {
 	writePaymentConfirmed(w)
 }
 
-func publishExpiry(kind string, now time.Time, pinned bool) store.PublishExpiry {
+func publishExpiry(kind string, now time.Time, pinned bool) store.PublishParams {
 	var dur time.Duration
 	switch kind {
 	case payJob:
@@ -333,7 +333,7 @@ func publishExpiry(kind string, now time.Time, pinned bool) store.PublishExpiry 
 		dur = store.ServiceListingDuration
 	}
 	expiresAt := now.Add(dur).Unix()
-	exp := store.PublishExpiry{
+	exp := store.PublishParams{
 		ExpiresAt: expiresAt,
 		TTL:       expiresAt,
 	}

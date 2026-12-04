@@ -215,11 +215,11 @@ func TestSetOrderRetry(t *testing.T) {
 
 func TestPublish(t *testing.T) {
 	db := &fakeDB{}
-	exp := PublishExpiry{ExpiresAt: 1700000000, PinnedUntil: 1700000000, TTL: 1700000000}
-	if err := New(db, "t").Publish(context.Background(), JobPK("JOB1"), "ORDER1", "mock_abc", exp); err != nil {
+	p := PublishParams{ExpiresAt: 1700000000, PinnedUntil: 1700000000, TTL: 1700000000, ManageTokenHash: "hash123"}
+	if err := New(db, "t").Publish(t.Context(), JobPK("JOB1"), "ORDER1", "mock_abc", p); err != nil {
 		t.Fatal(err)
 	}
-	wantUpdate := "SET #status = :published, paymentKey = :paymentKey, expiresAt = :expiresAt, pinnedUntil = :pinnedUntil, #ttl = :ttl"
+	wantUpdate := "SET #status = :published, paymentKey = :paymentKey, expiresAt = :expiresAt, pinnedUntil = :pinnedUntil, #ttl = :ttl, manageTokenHash = :manageTokenHash"
 	if db.update.UpdateExpression == nil || *db.update.UpdateExpression != wantUpdate {
 		t.Fatalf("UpdateExpression = %v, want %q", db.update.UpdateExpression, wantUpdate)
 	}
@@ -231,7 +231,8 @@ func TestPublish(t *testing.T) {
 		str(values[":orderId"]) != "ORDER1" ||
 		str(values[":expiresAt"]) != "1700000000" ||
 		str(values[":pinnedUntil"]) != "1700000000" ||
-		str(values[":ttl"]) != "1700000000" {
+		str(values[":ttl"]) != "1700000000" ||
+		str(values[":manageTokenHash"]) != "hash123" {
 		t.Fatalf("update values = %v", values)
 	}
 }
@@ -239,14 +240,14 @@ func TestPublish(t *testing.T) {
 func TestPublishFree(t *testing.T) {
 	db := &fakeDB{}
 	// Pass a non-zero PinnedUntil to prove PublishFree never writes pinnedUntil.
-	exp := PublishExpiry{ExpiresAt: 1700000000, PinnedUntil: 1700000000, TTL: 1700000000}
-	if err := New(db, "t").PublishFree(context.Background(), JobPK("JOB1"), exp); err != nil {
+	p := PublishParams{ExpiresAt: 1700000000, PinnedUntil: 1700000000, TTL: 1700000000, ManageTokenHash: "hash123"}
+	if err := New(db, "t").PublishFree(t.Context(), JobPK("JOB1"), p); err != nil {
 		t.Fatal(err)
 	}
 	if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "JOB#JOB1" || sk != SortKeyMeta {
 		t.Fatalf("key = (%q, %q)", pk, sk)
 	}
-	wantUpdate := "SET #status = :published, expiresAt = :expiresAt, #ttl = :ttl"
+	wantUpdate := "SET #status = :published, expiresAt = :expiresAt, #ttl = :ttl, manageTokenHash = :manageTokenHash"
 	if db.update.UpdateExpression == nil || *db.update.UpdateExpression != wantUpdate {
 		t.Fatalf("UpdateExpression = %v, want %q", db.update.UpdateExpression, wantUpdate)
 	}
@@ -261,7 +262,8 @@ func TestPublishFree(t *testing.T) {
 	if str(values[":published"]) != StatusPublished ||
 		str(values[":pending"]) != StatusPending ||
 		str(values[":expiresAt"]) != "1700000000" ||
-		str(values[":ttl"]) != "1700000000" {
+		str(values[":ttl"]) != "1700000000" ||
+		str(values[":manageTokenHash"]) != "hash123" {
 		t.Fatalf("update values = %v", values)
 	}
 	if falseVal, ok := boolAttr(values[":false"]); !ok || falseVal {
@@ -282,10 +284,10 @@ func TestUpdatesMapConditionFailureToNotPending(t *testing.T) {
 	if err := s.SetOrder(context.Background(), JobPK("JOB1"), "ORDER1", "ORDER2", 5000); !errors.Is(err, ErrNotPending) {
 		t.Fatalf("SetOrder retry err = %v", err)
 	}
-	if err := s.Publish(context.Background(), JobPK("JOB1"), "ORDER1", "k", PublishExpiry{}); !errors.Is(err, ErrNotPending) {
+	if err := s.Publish(context.Background(), JobPK("JOB1"), "ORDER1", "k", PublishParams{}); !errors.Is(err, ErrNotPending) {
 		t.Fatalf("Publish err = %v", err)
 	}
-	if err := s.PublishFree(context.Background(), JobPK("JOB1"), PublishExpiry{}); !errors.Is(err, ErrNotPending) {
+	if err := s.PublishFree(context.Background(), JobPK("JOB1"), PublishParams{}); !errors.Is(err, ErrNotPending) {
 		t.Fatalf("PublishFree err = %v", err)
 	}
 }
@@ -297,7 +299,7 @@ func TestSetOrderPropagatesOtherErrors(t *testing.T) {
 	if err := s.SetOrder(context.Background(), JobPK("JOB1"), "ORDER1", "ORDER2", 5000); !errors.Is(err, want) || errors.Is(err, ErrNotPending) {
 		t.Fatalf("SetOrder err = %v, want %v", err, want)
 	}
-	if err := s.PublishFree(context.Background(), JobPK("JOB1"), PublishExpiry{}); !errors.Is(err, want) || errors.Is(err, ErrNotPending) {
+	if err := s.PublishFree(context.Background(), JobPK("JOB1"), PublishParams{}); !errors.Is(err, want) || errors.Is(err, ErrNotPending) {
 		t.Fatalf("PublishFree err = %v, want %v", err, want)
 	}
 }
@@ -436,6 +438,132 @@ func TestListingExpiryFieldsRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got.ExpiresAt != 500 || got.PinnedUntil != 600 {
+			t.Fatalf("got service = %+v", got)
+		}
+	})
+}
+
+func TestRemove(t *testing.T) {
+	t.Run("removes published listing when token hash matches", func(t *testing.T) {
+		db := &fakeDB{}
+		err := New(db, "t").Remove(t.Context(), JobPK("JOB1"), "hash123", "2026-12-04T00:00:00Z", 1700000000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if db.update == nil {
+			t.Fatal("expected UpdateItem call")
+		}
+		if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "JOB#JOB1" || sk != SortKeyMeta {
+			t.Fatalf("key = (%q, %q)", pk, sk)
+		}
+		wantUpdate := "SET #status = :removed, removedAt = :removedAt, #ttl = :ttl"
+		if db.update.UpdateExpression == nil || *db.update.UpdateExpression != wantUpdate {
+			t.Fatalf("UpdateExpression = %v, want %q", db.update.UpdateExpression, wantUpdate)
+		}
+		wantCond := "attribute_exists(PK) AND #status = :published AND manageTokenHash = :manageTokenHash"
+		if db.update.ConditionExpression == nil || *db.update.ConditionExpression != wantCond {
+			t.Fatalf("ConditionExpression = %v, want %q", db.update.ConditionExpression, wantCond)
+		}
+		if db.update.ExpressionAttributeNames["#status"] != "status" || db.update.ExpressionAttributeNames["#ttl"] != "ttl" {
+			t.Fatalf("expression attribute names = %v", db.update.ExpressionAttributeNames)
+		}
+		values := db.update.ExpressionAttributeValues
+		if str(values[":removed"]) != StatusRemoved ||
+			str(values[":published"]) != StatusPublished ||
+			str(values[":manageTokenHash"]) != "hash123" ||
+			str(values[":removedAt"]) != "2026-12-04T00:00:00Z" ||
+			str(values[":ttl"]) != "1700000000" {
+			t.Fatalf("update values = %v", values)
+		}
+	})
+
+	t.Run("empty manageTokenHash rejected before calling db", func(t *testing.T) {
+		db := &fakeDB{}
+		err := New(db, "t").Remove(t.Context(), JobPK("JOB1"), "", "2026-12-04T00:00:00Z", 1700000000)
+		if !errors.Is(err, ErrNotPublished) {
+			t.Fatalf("err = %v, want ErrNotPublished", err)
+		}
+		if db.update != nil {
+			t.Fatal("expected UpdateItem not to be called")
+		}
+	})
+
+	t.Run("condition failure maps to ErrNotPublished", func(t *testing.T) {
+		db := &fakeDB{updateErr: &types.ConditionalCheckFailedException{}}
+		err := New(db, "t").Remove(t.Context(), JobPK("JOB1"), "hash123", "2026-12-04T00:00:00Z", 1700000000)
+		if !errors.Is(err, ErrNotPublished) {
+			t.Fatalf("err = %v, want ErrNotPublished", err)
+		}
+	})
+
+	t.Run("other dynamo errors propagate", func(t *testing.T) {
+		want := errors.New("dynamo down")
+		db := &fakeDB{updateErr: want}
+		err := New(db, "t").Remove(t.Context(), JobPK("JOB1"), "hash123", "2026-12-04T00:00:00Z", 1700000000)
+		if !errors.Is(err, want) || errors.Is(err, ErrNotPublished) {
+			t.Fatalf("err = %v, want %v", err, want)
+		}
+	})
+}
+
+func TestManageFieldsRoundTrip(t *testing.T) {
+	t.Run("job", func(t *testing.T) {
+		db := &fakeDB{}
+		s := New(db, "t")
+		if err := s.PutJob(t.Context(), JobItem{ID: "J1", ManageTokenHash: "h1", RemovedAt: "2026-12-04T00:00:00Z"}); err != nil {
+			t.Fatal(err)
+		}
+		if str(db.put.Item["manageTokenHash"]) != "h1" || str(db.put.Item["removedAt"]) != "2026-12-04T00:00:00Z" {
+			t.Fatalf("put job attrs = %v", db.put.Item)
+		}
+		db.item = db.put.Item
+		got, err := s.GetJob(t.Context(), "J1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ManageTokenHash != "h1" || got.RemovedAt != "2026-12-04T00:00:00Z" {
+			t.Fatalf("got job = %+v", got)
+		}
+
+		if err := s.PutJob(t.Context(), JobItem{ID: "J2"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := db.put.Item["manageTokenHash"]; ok {
+			t.Fatalf("expected empty manageTokenHash to be omitted: %v", db.put.Item)
+		}
+		if _, ok := db.put.Item["removedAt"]; ok {
+			t.Fatalf("expected empty removedAt to be omitted: %v", db.put.Item)
+		}
+	})
+
+	t.Run("market", func(t *testing.T) {
+		db := &fakeDB{}
+		s := New(db, "t")
+		if err := s.PutMarket(t.Context(), MarketItem{ID: "M1", ManageTokenHash: "h2", RemovedAt: "2026-12-04T00:00:00Z"}); err != nil {
+			t.Fatal(err)
+		}
+		db.item = db.put.Item
+		got, err := s.GetMarket(t.Context(), "M1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ManageTokenHash != "h2" || got.RemovedAt != "2026-12-04T00:00:00Z" {
+			t.Fatalf("got market = %+v", got)
+		}
+	})
+
+	t.Run("service", func(t *testing.T) {
+		db := &fakeDB{}
+		s := New(db, "t")
+		if err := s.PutService(t.Context(), ServiceItem{ID: "S1", ManageTokenHash: "h3", RemovedAt: "2026-12-04T00:00:00Z"}); err != nil {
+			t.Fatal(err)
+		}
+		db.item = db.put.Item
+		got, err := s.GetService(t.Context(), "S1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ManageTokenHash != "h3" || got.RemovedAt != "2026-12-04T00:00:00Z" {
 			t.Fatalf("got service = %+v", got)
 		}
 	})
