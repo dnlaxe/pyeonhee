@@ -3,10 +3,13 @@ package app
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -241,8 +244,9 @@ func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	manageToken := rand.Text()
 	pk, _ := listingPK(kind, listing.id)
-	err = a.Store.Publish(r.Context(), pk, listing.orderID, req.PaymentKey, publishExpiry(kind, time.Now(), true))
+	err = a.Store.Publish(r.Context(), pk, listing.orderID, req.PaymentKey, publishParams(kind, time.Now(), true, hashManageToken(manageToken)))
 	if err != nil {
 		if errors.Is(err, store.ErrNotPending) {
 			http.Error(w, err.Error(), http.StatusConflict)
@@ -252,7 +256,7 @@ func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	a.sendPublishedEmail(r.Context(), kind, listing)
+	a.sendPublishedEmail(r.Context(), kind, listing, manageToken)
 
 	writePaymentConfirmed(w)
 }
@@ -309,7 +313,8 @@ func (a *App) publishListing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := a.Store.PublishFree(r.Context(), pk, publishExpiry(req.Kind, time.Now(), false)); err != nil {
+	manageToken := rand.Text()
+	if err := a.Store.PublishFree(r.Context(), pk, publishParams(req.Kind, time.Now(), false, hashManageToken(manageToken))); err != nil {
 		if errors.Is(err, store.ErrNotPending) {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
@@ -318,11 +323,16 @@ func (a *App) publishListing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	a.sendPublishedEmail(r.Context(), req.Kind, listing)
+	a.sendPublishedEmail(r.Context(), req.Kind, listing, manageToken)
 	writePaymentConfirmed(w)
 }
 
-func publishExpiry(kind string, now time.Time, pinned bool) store.PublishExpiry {
+func hashManageToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+func publishParams(kind string, now time.Time, pinned bool, manageTokenHash string) store.PublishParams {
 	var dur time.Duration
 	switch kind {
 	case payJob:
@@ -333,14 +343,15 @@ func publishExpiry(kind string, now time.Time, pinned bool) store.PublishExpiry 
 		dur = store.ServiceListingDuration
 	}
 	expiresAt := now.Add(dur).Unix()
-	exp := store.PublishExpiry{
-		ExpiresAt: expiresAt,
-		TTL:       expiresAt,
+	p := store.PublishParams{
+		ExpiresAt:       expiresAt,
+		TTL:             expiresAt,
+		ManageTokenHash: manageTokenHash,
 	}
 	if pinned {
-		exp.PinnedUntil = expiresAt
+		p.PinnedUntil = expiresAt
 	}
-	return exp
+	return p
 }
 
 func listingPK(kind, id string) (string, bool) {
@@ -394,7 +405,7 @@ func (a *App) promoteListingPhotos(ctx context.Context, w http.ResponseWriter, o
 	return true
 }
 
-func (a *App) sendPublishedEmail(ctx context.Context, kind string, listing payListing) {
+func (a *App) sendPublishedEmail(ctx context.Context, kind string, listing payListing, manageToken string) {
 	base := strings.TrimRight(a.MediaBaseURL, "/")
 	var link string
 	switch kind {
@@ -407,7 +418,11 @@ func (a *App) sendPublishedEmail(ctx context.Context, kind string, listing payLi
 	default:
 		link = base
 	}
-	if err := a.Mail.SendPublished(ctx, listing.email, listing.title, link); err != nil {
+	var manageLink string
+	if manageToken != "" {
+		manageLink = base + "/manage/" + kind + "/" + listing.id + "?token=" + url.QueryEscape(manageToken)
+	}
+	if err := a.Mail.SendPublished(ctx, listing.email, listing.title, link, manageLink); err != nil {
 		log.Printf("mail.SendPublished failed: %v", err)
 	}
 }

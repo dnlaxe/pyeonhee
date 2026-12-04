@@ -30,6 +30,8 @@ func (a *App) NewRouter() *chi.Mux {
 		r.Post("/market", a.createMarket)
 		r.Post("/services", a.createService)
 		r.Post("/listings/publish", a.publishListing)
+		r.Post("/listings/manage", a.manageListing)
+		r.Post("/listings/takedown", a.takedownListing)
 
 		r.Post("/payments/checkout", a.checkout)
 		r.Post("/payments/confirm", a.confirmPayment)

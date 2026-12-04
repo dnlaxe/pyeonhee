@@ -36,7 +36,14 @@ type fakeStore struct {
 	publishErr      error
 	published       bool
 	publishedKey    string
-	publishedExpiry store.PublishExpiry
+	publishedExpiry store.PublishParams
+
+	removeErr   error
+	removedPK   string
+	removedHash string
+	removedAt   string
+	removedTTL  int64
+	removeCalls int
 }
 
 func (f *fakeStore) ListPublishedListings(_ context.Context) (store.PublishedListings, error) {
@@ -115,7 +122,7 @@ func (f *fakeStore) SetOrder(_ context.Context, pk, prevOrderID, orderID string,
 	return nil
 }
 
-func (f *fakeStore) Publish(_ context.Context, pk, orderID, paymentKey string, exp store.PublishExpiry) error {
+func (f *fakeStore) Publish(_ context.Context, pk, orderID, paymentKey string, exp store.PublishParams) error {
 	if f.publishErr != nil {
 		return f.publishErr
 	}
@@ -126,24 +133,27 @@ func (f *fakeStore) Publish(_ context.Context, pk, orderID, paymentKey string, e
 		}
 		f.job.Status, f.job.PaymentKey = store.StatusPublished, paymentKey
 		f.job.ExpiresAt, f.job.PinnedUntil, f.job.TTL = exp.ExpiresAt, exp.PinnedUntil, exp.TTL
+		f.job.ManageTokenHash = exp.ManageTokenHash
 	case f.market != nil && pk == store.MarketPK(f.market.ID):
 		if f.market.Status != store.StatusPending || f.market.OrderID != orderID {
 			return store.ErrNotPending
 		}
 		f.market.Status, f.market.PaymentKey = store.StatusPublished, paymentKey
 		f.market.ExpiresAt, f.market.PinnedUntil, f.market.TTL = exp.ExpiresAt, exp.PinnedUntil, exp.TTL
+		f.market.ManageTokenHash = exp.ManageTokenHash
 	case f.service != nil && pk == store.ServicePK(f.service.ID):
 		if f.service.Status != store.StatusPending || f.service.OrderID != orderID {
 			return store.ErrNotPending
 		}
 		f.service.Status, f.service.PaymentKey = store.StatusPublished, paymentKey
 		f.service.ExpiresAt, f.service.PinnedUntil, f.service.TTL = exp.ExpiresAt, exp.PinnedUntil, exp.TTL
+		f.service.ManageTokenHash = exp.ManageTokenHash
 	}
 	f.published, f.publishedKey, f.publishedExpiry = true, paymentKey, exp
 	return nil
 }
 
-func (f *fakeStore) PublishFree(_ context.Context, pk string, exp store.PublishExpiry) error {
+func (f *fakeStore) PublishFree(_ context.Context, pk string, exp store.PublishParams) error {
 	if f.publishErr != nil {
 		return f.publishErr
 	}
@@ -154,20 +164,54 @@ func (f *fakeStore) PublishFree(_ context.Context, pk string, exp store.PublishE
 		}
 		f.job.Status = store.StatusPublished
 		f.job.ExpiresAt, f.job.TTL = exp.ExpiresAt, exp.TTL
+		f.job.ManageTokenHash = exp.ManageTokenHash
 	case f.market != nil && pk == store.MarketPK(f.market.ID):
 		if f.market.Status != store.StatusPending || f.market.Pinned {
 			return store.ErrNotPending
 		}
 		f.market.Status = store.StatusPublished
 		f.market.ExpiresAt, f.market.TTL = exp.ExpiresAt, exp.TTL
+		f.market.ManageTokenHash = exp.ManageTokenHash
 	case f.service != nil && pk == store.ServicePK(f.service.ID):
 		if f.service.Status != store.StatusPending || f.service.Pinned {
 			return store.ErrNotPending
 		}
 		f.service.Status = store.StatusPublished
 		f.service.ExpiresAt, f.service.TTL = exp.ExpiresAt, exp.TTL
+		f.service.ManageTokenHash = exp.ManageTokenHash
 	}
 	f.published, f.publishedExpiry = true, exp
+	return nil
+}
+
+func (f *fakeStore) Remove(_ context.Context, pk, manageTokenHash, removedAt string, ttl int64) error {
+	f.removedPK, f.removedHash, f.removedAt, f.removedTTL = pk, manageTokenHash, removedAt, ttl
+	f.removeCalls++
+	if f.removeErr != nil {
+		return f.removeErr
+	}
+	if manageTokenHash == "" {
+		return store.ErrNotPublished
+	}
+	switch {
+	case f.job != nil && pk == store.JobPK(f.job.ID):
+		if f.job.Status != store.StatusPublished || f.job.ManageTokenHash != manageTokenHash {
+			return store.ErrNotPublished
+		}
+		f.job.Status, f.job.RemovedAt, f.job.TTL = store.StatusRemoved, removedAt, ttl
+	case f.market != nil && pk == store.MarketPK(f.market.ID):
+		if f.market.Status != store.StatusPublished || f.market.ManageTokenHash != manageTokenHash {
+			return store.ErrNotPublished
+		}
+		f.market.Status, f.market.RemovedAt, f.market.TTL = store.StatusRemoved, removedAt, ttl
+	case f.service != nil && pk == store.ServicePK(f.service.ID):
+		if f.service.Status != store.StatusPublished || f.service.ManageTokenHash != manageTokenHash {
+			return store.ErrNotPublished
+		}
+		f.service.Status, f.service.RemovedAt, f.service.TTL = store.StatusRemoved, removedAt, ttl
+	default:
+		return store.ErrNotPublished
+	}
 	return nil
 }
 

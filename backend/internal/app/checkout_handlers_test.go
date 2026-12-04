@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -378,11 +379,17 @@ func TestConfirmRejects(t *testing.T) {
 
 type fakeMail struct {
 	mail.Nop
-	publishedTo string
+	publishedTo         string
+	publishedLink       string
+	publishedManageLink string
+	publishedCalls      int
 }
 
-func (f *fakeMail) SendPublished(_ context.Context, to, _, _ string) error {
+func (f *fakeMail) SendPublished(_ context.Context, to, _, link, manageLink string) error {
 	f.publishedTo = to
+	f.publishedLink = link
+	f.publishedManageLink = manageLink
+	f.publishedCalls++
 	return nil
 }
 
@@ -691,6 +698,163 @@ func TestPaymentsDisabledWhenPinsDisabled(t *testing.T) {
 		}
 		if st.published {
 			t.Fatal("listing should not publish when pins are disabled")
+		}
+	})
+}
+
+func assertManageLinkMatchesHash(t *testing.T, manageLink, wantPath, gotHash string) {
+	t.Helper()
+	u, err := url.Parse(manageLink)
+	if err != nil {
+		t.Fatalf("parse manageLink %q: %v", manageLink, err)
+	}
+	if u.Scheme != "https" || u.Host != "pyeonhee.com" || u.Path != wantPath {
+		t.Fatalf("manageLink = %q, want https://pyeonhee.com%s?token=...", manageLink, wantPath)
+	}
+	token := u.Query().Get("token")
+	if token == "" {
+		t.Fatalf("manageLink %q missing token query param", manageLink)
+	}
+	if gotHash == "" || gotHash == token {
+		t.Fatalf("ManageTokenHash = %q, want non-empty hash distinct from raw token %q", gotHash, token)
+	}
+	if wantHash := hashManageToken(token); gotHash != wantHash {
+		t.Fatalf("ManageTokenHash = %q, want sha256(%q) = %q", gotHash, token, wantHash)
+	}
+}
+
+func TestConfirmPaymentSavesManageTokenHashAndEmailsLink(t *testing.T) {
+	tests := []struct {
+		name           string
+		st             *fakeStore
+		body           string
+		wantLink       string
+		wantManagePath string
+	}{
+		{
+			name:           "job",
+			st:             &fakeStore{job: &store.JobItem{ID: "JOB1", Title: "Dev", PosterEmail: "j@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: jobPriceKRW}},
+			body:           `{"kind":"job","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
+			wantLink:       "https://pyeonhee.com/jobs/JOB1",
+			wantManagePath: "/manage/job/JOB1",
+		},
+		{
+			name:           "market",
+			st:             &fakeStore{market: &store.MarketItem{ID: "M1", Title: "Desk", PosterEmail: "m@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: marketPriceKRW}},
+			body:           `{"kind":"market","id":"M1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
+			wantLink:       "https://pyeonhee.com/market/M1",
+			wantManagePath: "/manage/market/M1",
+		},
+		{
+			name:           "service",
+			st:             &fakeStore{service: &store.ServiceItem{ID: "S1", Company: "Clinic", PosterEmail: "s@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: servicePriceKRW}},
+			body:           `{"kind":"service","id":"S1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
+			wantLink:       "https://pyeonhee.com/services/S1",
+			wantManagePath: "/manage/service/S1",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mailer := &fakeMail{}
+			a := &App{Store: tt.st, Payments: payment.Mock{}, Mail: mailer, MediaBaseURL: "https://pyeonhee.com/", PinsEnabled: true}
+			req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(tt.body))
+			rec := httptest.NewRecorder()
+			a.confirmPayment(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+			}
+			if mailer.publishedLink != tt.wantLink {
+				t.Fatalf("publishedLink = %q, want %q", mailer.publishedLink, tt.wantLink)
+			}
+			assertManageLinkMatchesHash(t, mailer.publishedManageLink, tt.wantManagePath, tt.st.publishedExpiry.ManageTokenHash)
+		})
+	}
+}
+
+func TestPublishFreeSavesManageTokenHashAndEmailsLink(t *testing.T) {
+	tests := []struct {
+		name           string
+		st             *fakeStore
+		body           string
+		wantLink       string
+		wantManagePath string
+	}{
+		{
+			name:           "job",
+			st:             &fakeStore{job: &store.JobItem{ID: "JOB1", Title: "Dev", PosterEmail: "j@example.com", Status: store.StatusPending}},
+			body:           `{"kind":"job","id":"JOB1"}`,
+			wantLink:       "https://pyeonhee.com/jobs/JOB1",
+			wantManagePath: "/manage/job/JOB1",
+		},
+		{
+			name:           "market",
+			st:             &fakeStore{market: &store.MarketItem{ID: "M1", Title: "Desk", PosterEmail: "m@example.com", Status: store.StatusPending}},
+			body:           `{"kind":"market","id":"M1"}`,
+			wantLink:       "https://pyeonhee.com/market/M1",
+			wantManagePath: "/manage/market/M1",
+		},
+		{
+			name:           "service",
+			st:             &fakeStore{service: &store.ServiceItem{ID: "S1", Company: "Clinic", PosterEmail: "s@example.com", Status: store.StatusPending}},
+			body:           `{"kind":"service","id":"S1"}`,
+			wantLink:       "https://pyeonhee.com/services/S1",
+			wantManagePath: "/manage/service/S1",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mailer := &fakeMail{}
+			a := &App{Store: tt.st, Mail: mailer, MediaBaseURL: "https://pyeonhee.com/"}
+			req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(tt.body))
+			rec := httptest.NewRecorder()
+			a.publishListing(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+			}
+			if mailer.publishedLink != tt.wantLink {
+				t.Fatalf("publishedLink = %q, want %q", mailer.publishedLink, tt.wantLink)
+			}
+			assertManageLinkMatchesHash(t, mailer.publishedManageLink, tt.wantManagePath, tt.st.publishedExpiry.ManageTokenHash)
+		})
+	}
+}
+
+func TestPublishRetryDoesNotOverwriteTokenOrResendEmail(t *testing.T) {
+	t.Run("paid confirm retry", func(t *testing.T) {
+		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Pinned: true, Status: store.StatusPublished, OrderID: "ORDER1", ManageTokenHash: "existing-hash"}}
+		mailer := &fakeMail{}
+		a := &App{Store: st, Payments: payment.Mock{}, Mail: mailer, MediaBaseURL: "https://pyeonhee.com", PinsEnabled: true}
+
+		req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(`{"kind":"job","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`))
+		rec := httptest.NewRecorder()
+		a.confirmPayment(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+		}
+		if st.job.ManageTokenHash != "existing-hash" || st.published || mailer.publishedCalls != 0 {
+			t.Fatalf("hash=%q published=%v calls=%d, want unchanged", st.job.ManageTokenHash, st.published, mailer.publishedCalls)
+		}
+	})
+
+	t.Run("free publish retry", func(t *testing.T) {
+		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Status: store.StatusPublished, ManageTokenHash: "existing-hash"}}
+		mailer := &fakeMail{}
+		a := &App{Store: st, Mail: mailer, MediaBaseURL: "https://pyeonhee.com"}
+
+		req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(`{"kind":"job","id":"JOB1"}`))
+		rec := httptest.NewRecorder()
+		a.publishListing(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+		}
+		if st.job.ManageTokenHash != "existing-hash" || st.published || mailer.publishedCalls != 0 {
+			t.Fatalf("hash=%q published=%v calls=%d, want unchanged", st.job.ManageTokenHash, st.published, mailer.publishedCalls)
 		}
 	})
 }

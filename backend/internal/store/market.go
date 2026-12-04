@@ -9,27 +9,29 @@ import (
 )
 
 type MarketItem struct {
-	PK          string   `dynamodbav:"PK"`
-	SK          string   `dynamodbav:"SK"`
-	EntityType  string   `dynamodbav:"entityType"`
-	ID          string   `dynamodbav:"id"`
-	Title       string   `dynamodbav:"title"`
-	Location    string   `dynamodbav:"location"`
-	Price       string   `dynamodbav:"price"`
-	Description string   `dynamodbav:"description"`
-	Images      []string `dynamodbav:"images"`
-	Tags        []string `dynamodbav:"tags"`
-	PosterEmail string   `dynamodbav:"posterEmail"`
-	EmailOption string   `dynamodbav:"emailOption"`
-	Pinned      bool     `dynamodbav:"pinned"`
-	Status      string   `dynamodbav:"status"`
-	CreatedAt   string   `dynamodbav:"createdAt"`
-	OrderID     string   `dynamodbav:"orderId,omitempty"`
-	Amount      int64    `dynamodbav:"amount,omitempty"`
-	PaymentKey  string   `dynamodbav:"paymentKey,omitempty"`
-	ExpiresAt   int64    `dynamodbav:"expiresAt,omitempty"`
-	PinnedUntil int64    `dynamodbav:"pinnedUntil,omitempty"`
-	TTL         int64    `dynamodbav:"ttl,omitempty"`
+	PK              string   `dynamodbav:"PK"`
+	SK              string   `dynamodbav:"SK"`
+	EntityType      string   `dynamodbav:"entityType"`
+	ID              string   `dynamodbav:"id"`
+	Title           string   `dynamodbav:"title"`
+	Location        string   `dynamodbav:"location"`
+	Price           string   `dynamodbav:"price"`
+	Description     string   `dynamodbav:"description"`
+	Images          []string `dynamodbav:"images"`
+	Tags            []string `dynamodbav:"tags"`
+	PosterEmail     string   `dynamodbav:"posterEmail"`
+	EmailOption     string   `dynamodbav:"emailOption"`
+	Pinned          bool     `dynamodbav:"pinned"`
+	Status          string   `dynamodbav:"status"`
+	CreatedAt       string   `dynamodbav:"createdAt"`
+	OrderID         string   `dynamodbav:"orderId,omitempty"`
+	Amount          int64    `dynamodbav:"amount,omitempty"`
+	PaymentKey      string   `dynamodbav:"paymentKey,omitempty"`
+	ExpiresAt       int64    `dynamodbav:"expiresAt,omitempty"`
+	PinnedUntil     int64    `dynamodbav:"pinnedUntil,omitempty"`
+	TTL             int64    `dynamodbav:"ttl,omitempty"`
+	ManageTokenHash string   `dynamodbav:"manageTokenHash,omitempty"`
+	RemovedAt       string   `dynamodbav:"removedAt,omitempty"`
 }
 
 func (s *Store) GetMarket(ctx context.Context, id string) (MarketItem, error) {

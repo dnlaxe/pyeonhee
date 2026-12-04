@@ -1,0 +1,209 @@
+package app
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/dnlaxe/pyeonhee/backend/internal/store"
+)
+
+type manageRequest struct {
+	Kind  string `json:"kind"`
+	ID    string `json:"id"`
+	Token string `json:"token"`
+}
+
+type manageListingResponse struct {
+	Kind      string `json:"kind"`
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Status    string `json:"status"`
+	Pinned    bool   `json:"pinned"`
+	CreatedAt string `json:"createdAt"`
+	ExpiresAt int64  `json:"expiresAt,omitzero"`
+	RemovedAt string `json:"removedAt,omitempty"`
+}
+
+type manageListing struct {
+	id              string
+	title           string
+	status          string
+	pinned          bool
+	pinnedUntil     int64
+	createdAt       string
+	expiresAt       int64
+	removedAt       string
+	manageTokenHash string
+}
+
+func (a *App) manageListing(w http.ResponseWriter, r *http.Request) {
+	req, _, ok := decodeManageRequest(w, r)
+	if !ok {
+		return
+	}
+
+	listing, ok := a.loadAuthorizedManageListing(w, r, "manage", req)
+	if !ok {
+		return
+	}
+
+	now := time.Now()
+	status := listing.status
+	if status == store.StatusPublished && isListingExpired(listing.expiresAt, now) {
+		status = "expired"
+	}
+
+	writeJSON(w, http.StatusOK, manageListingResponse{
+		Kind:      req.Kind,
+		ID:        listing.id,
+		Title:     listing.title,
+		Status:    status,
+		Pinned:    status == store.StatusPublished && isListingPinned(listing.pinned, listing.pinnedUntil, now),
+		CreatedAt: listing.createdAt,
+		ExpiresAt: listing.expiresAt,
+		RemovedAt: listing.removedAt,
+	})
+}
+
+func (a *App) takedownListing(w http.ResponseWriter, r *http.Request) {
+	req, pk, ok := decodeManageRequest(w, r)
+	if !ok {
+		return
+	}
+
+	listing, ok := a.loadAuthorizedManageListing(w, r, "takedown", req)
+	if !ok {
+		return
+	}
+
+	if listing.status == store.StatusRemoved {
+		writeJSON(w, http.StatusOK, map[string]string{"status": store.StatusRemoved})
+		return
+	}
+
+	now := time.Now()
+	if listing.status != store.StatusPublished || isListingExpired(listing.expiresAt, now) {
+		http.Error(w, "listing is no longer live", http.StatusConflict)
+		return
+	}
+
+	err := a.Store.Remove(
+		r.Context(),
+		pk,
+		hashManageToken(req.Token),
+		now.UTC().Format(time.RFC3339),
+		now.Add(store.RemovedTTL).Unix(),
+	)
+	if err != nil {
+		if errors.Is(err, store.ErrNotPublished) {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		writeInternalError(w, "takedown: remove", err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"status": store.StatusRemoved})
+}
+
+func decodeManageRequest(w http.ResponseWriter, r *http.Request) (manageRequest, string, bool) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<10)
+
+	var req manageRequest
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil || req.ID == "" || req.Token == "" {
+		http.Error(w, "invalid json body", http.StatusBadRequest)
+		return manageRequest{}, "", false
+	}
+	pk, ok := listingPK(req.Kind, req.ID)
+	if !ok {
+		http.Error(w, "invalid json body", http.StatusBadRequest)
+		return manageRequest{}, "", false
+	}
+	return req, pk, true
+}
+
+func (a *App) loadAuthorizedManageListing(w http.ResponseWriter, r *http.Request, op string, req manageRequest) (manageListing, bool) {
+	listing, err := a.getManageListing(r.Context(), req.Kind, req.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return manageListing{}, false
+	}
+	if err != nil {
+		writeInternalError(w, op+": get", err)
+		return manageListing{}, false
+	}
+	if listing.status == store.StatusPending || !manageTokenMatches(listing.manageTokenHash, req.Token) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return manageListing{}, false
+	}
+	return listing, true
+}
+
+func manageTokenMatches(storedHash, rawToken string) bool {
+	if storedHash == "" || rawToken == "" {
+		return false
+	}
+	gotHash := hashManageToken(rawToken)
+	return subtle.ConstantTimeCompare([]byte(storedHash), []byte(gotHash)) == 1
+}
+
+func (a *App) getManageListing(ctx context.Context, kind, id string) (manageListing, error) {
+	switch kind {
+	case payJob:
+		item, err := a.Store.GetJob(ctx, id)
+		if err != nil {
+			return manageListing{}, err
+		}
+		return manageListing{
+			id:              item.ID,
+			title:           item.Title,
+			status:          item.Status,
+			pinned:          item.Pinned,
+			pinnedUntil:     item.PinnedUntil,
+			createdAt:       item.CreatedAt,
+			expiresAt:       item.ExpiresAt,
+			removedAt:       item.RemovedAt,
+			manageTokenHash: item.ManageTokenHash,
+		}, nil
+	case payMarket:
+		item, err := a.Store.GetMarket(ctx, id)
+		if err != nil {
+			return manageListing{}, err
+		}
+		return manageListing{
+			id:              item.ID,
+			title:           item.Title,
+			status:          item.Status,
+			pinned:          item.Pinned,
+			pinnedUntil:     item.PinnedUntil,
+			createdAt:       item.CreatedAt,
+			expiresAt:       item.ExpiresAt,
+			removedAt:       item.RemovedAt,
+			manageTokenHash: item.ManageTokenHash,
+		}, nil
+	case payService:
+		item, err := a.Store.GetService(ctx, id)
+		if err != nil {
+			return manageListing{}, err
+		}
+		return manageListing{
+			id:              item.ID,
+			title:           item.Company,
+			status:          item.Status,
+			pinned:          item.Pinned,
+			pinnedUntil:     item.PinnedUntil,
+			createdAt:       item.CreatedAt,
+			expiresAt:       item.ExpiresAt,
+			removedAt:       item.RemovedAt,
+			manageTokenHash: item.ManageTokenHash,
+		}, nil
+	default:
+		return manageListing{}, store.ErrNotFound
+	}
+}
