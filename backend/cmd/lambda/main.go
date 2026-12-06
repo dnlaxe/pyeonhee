@@ -9,7 +9,7 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/ses"
-	chiadapter "github.com/awslabs/aws-lambda-go-api-proxy/chi"
+	"github.com/awslabs/aws-lambda-go-api-proxy/httpadapter"
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/app"
 	"github.com/dnlaxe/pyeonhee/backend/internal/botcheck"
@@ -96,6 +96,6 @@ func main() {
 	}
 
 	r := a.NewRouter()
-	adapter := chiadapter.NewV2(r)
-	lambda.Start(adapter.ProxyWithContextV2)
+	adapter := httpadapter.NewV2(r)
+	lambda.Start(adapter.ProxyWithContext)
 }

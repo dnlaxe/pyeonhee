@@ -5,45 +5,42 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/cors"
 )
 
-func (a *App) NewRouter() *chi.Mux {
-	r := chi.NewRouter()
-	r.Use(a.requestLogMiddleware)
-	r.Use(a.recoverMiddleware)
+func (a *App) NewRouter() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/listings", a.listListings)
+
+	mux.HandleFunc("GET /api/jobs/{id}", a.getJob)
+	mux.HandleFunc("GET /api/services/{id}", a.getService)
+	mux.HandleFunc("GET /api/market/{id}", a.getMarket)
+
+	mux.HandleFunc("POST /api/jobs", a.createJob)
+	mux.HandleFunc("POST /api/market", a.createMarket)
+	mux.HandleFunc("POST /api/services", a.createService)
+	mux.HandleFunc("POST /api/listings/publish", a.publishListing)
+	mux.HandleFunc("POST /api/listings/manage", a.manageListing)
+	mux.HandleFunc("POST /api/listings/takedown", a.takedownListing)
+
+	mux.HandleFunc("POST /api/payments/checkout", a.checkout)
+	mux.HandleFunc("POST /api/payments/confirm", a.confirmPayment)
+
+	mux.HandleFunc("POST /api/contact", a.contact)
+	mux.HandleFunc("POST /api/report", a.report)
+
+	var h http.Handler = mux
 	if len(a.corsOrigins) > 0 {
-		r.Use(cors.Handler(cors.Options{
+		h = cors.Handler(cors.Options{
 			AllowedOrigins: a.corsOrigins,
 			AllowedMethods: []string{"GET", "POST", "OPTIONS"},
 			AllowedHeaders: []string{"Accept", "Content-Type"},
 			MaxAge:         300,
-		}))
+		})(h)
 	}
-
-	r.Route("/api", func(r chi.Router) {
-		r.Get("/listings", a.listListings)
-
-		r.Get("/jobs/{id}", a.getJob)
-		r.Get("/services/{id}", a.getService)
-		r.Get("/market/{id}", a.getMarket)
-
-		r.Post("/jobs", a.createJob)
-		r.Post("/market", a.createMarket)
-		r.Post("/services", a.createService)
-		r.Post("/listings/publish", a.publishListing)
-		r.Post("/listings/manage", a.manageListing)
-		r.Post("/listings/takedown", a.takedownListing)
-
-		r.Post("/payments/checkout", a.checkout)
-		r.Post("/payments/confirm", a.confirmPayment)
-
-		r.Post("/contact", a.contact)
-		r.Post("/report", a.report)
-	})
-
-	return r
+	h = a.recoverMiddleware(h)
+	h = a.requestLogMiddleware(h)
+	return h
 }
 
 type statusWriter struct {

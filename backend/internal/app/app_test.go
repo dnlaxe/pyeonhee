@@ -920,6 +920,36 @@ func TestRecoverMiddlewareLogsPanicAndReturns500(t *testing.T) {
 	}
 }
 
+func TestRouterCORSAndMethodNotAllowed(t *testing.T) {
+	a := mustNewApp(t, Config{
+		Store:       &fakeStore{},
+		CORSOrigins: []string{"https://pyeonhee.com"},
+	})
+	router := a.NewRouter()
+
+	t.Run("CORS preflight", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodOptions, "/api/listings", nil)
+		req.Header.Set("Origin", "https://pyeonhee.com")
+		req.Header.Set("Access-Control-Request-Method", "POST")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "https://pyeonhee.com" {
+			t.Fatalf("Access-Control-Allow-Origin = %q, want %q", got, "https://pyeonhee.com")
+		}
+	})
+
+	t.Run("unsupported method returns 405", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodDelete, "/api/listings", nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
+		}
+	})
+}
+
 func TestListListingsAgainstDynamoDB(t *testing.T) {
 	tableName := os.Getenv("TABLE_NAME")
 	if tableName == "" {
