@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/botcheck"
@@ -49,6 +50,7 @@ type Config struct {
 	BotCheck      botcheck.Checker
 	Photos        PhotoStore
 	Mail          mail.Sender
+	Logger        *slog.Logger
 	CORSOrigins   []string
 	MediaBaseURL  string
 	PinsEnabled   bool
@@ -63,6 +65,7 @@ type App struct {
 	botCheck      botcheck.Checker
 	photos        PhotoStore
 	mail          mail.Sender
+	log           *slog.Logger
 	pinsEnabled   bool
 	postingPaused bool
 }
@@ -83,6 +86,10 @@ func New(cfg Config) (*App, error) {
 	if checker == nil {
 		checker = botcheck.Mock{}
 	}
+	logger := cfg.Logger
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
 
 	return &App{
 		store:         cfg.Store,
@@ -92,6 +99,7 @@ func New(cfg Config) (*App, error) {
 		botCheck:      checker,
 		photos:        cfg.Photos,
 		mail:          mailer,
+		log:           logger,
 		pinsEnabled:   cfg.PinsEnabled,
 		postingPaused: cfg.PostingPaused,
 	}, nil

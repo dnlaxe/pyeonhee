@@ -27,13 +27,13 @@ func (a *App) getService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeInternalError(w, "getService", err)
+		a.writeInternalError(r.Context(), w, "getService", err)
 		return
 	}
 
 	service := toServiceResponse(item, now)
 	service.Logo = a.mediaURL(service.Logo)
-	writeJSON(w, http.StatusOK, service)
+	a.writeJSON(r.Context(), w, http.StatusOK, service)
 }
 
 func (a *App) createService(w http.ResponseWriter, r *http.Request) {
@@ -56,14 +56,14 @@ func (a *App) createService(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := a.botCheck.Verify(r.Context(), req.Password); err != nil {
-		writeBotCheckError(w, err)
+		a.writeBotCheckError(r.Context(), w, err)
 		return
 	}
 
 	req.normalize()
 
 	if errs := req.validate(); len(errs) > 0 {
-		writeValidationErrors(w, errs)
+		a.writeValidationErrors(r.Context(), w, errs)
 		return
 	}
 
@@ -73,7 +73,7 @@ func (a *App) createService(w http.ResponseWriter, r *http.Request) {
 	}
 	keys, uploads, err := a.presignPhotos(r.Context(), specs)
 	if err != nil {
-		writeInternalError(w, "createService", err)
+		a.writeInternalError(r.Context(), w, "createService", err)
 		return
 	}
 	var logo string
@@ -83,9 +83,9 @@ func (a *App) createService(w http.ResponseWriter, r *http.Request) {
 
 	id := rand.Text()
 	if err := a.store.PutService(r.Context(), req.toServiceItem(id, logo, time.Now())); err != nil {
-		writeInternalError(w, "createService", err)
+		a.writeInternalError(r.Context(), w, "createService", err)
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, createListingResponse{ID: id, Uploads: uploads})
+	a.writeJSON(r.Context(), w, http.StatusCreated, createListingResponse{ID: id, Uploads: uploads})
 }

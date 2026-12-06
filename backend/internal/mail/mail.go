@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	netmail "net/mail"
 	"strings"
 
@@ -74,10 +73,7 @@ func formatFrom(from string) string {
 
 type Nop struct{}
 
-func (Nop) SendPublished(_ context.Context, to, title, link, manageLink string) error {
-	if manageLink != "" {
-		log.Printf("mail.Nop SendPublished to=%s title=%q link=%s manage=%s", to, title, link, manageLink)
-	}
+func (Nop) SendPublished(_ context.Context, _, _, _, _ string) error {
 	return nil
 }
 

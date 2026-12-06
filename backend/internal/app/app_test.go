@@ -1,9 +1,11 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -860,11 +862,62 @@ func TestNew(t *testing.T) {
 		if _, ok := a.botCheck.(botcheck.Mock); !ok {
 			t.Fatalf("botCheck = %T, want botcheck.Mock", a.botCheck)
 		}
+		if a.log == nil || a.log.Handler() != slog.DiscardHandler {
+			t.Fatalf("log handler = %T, want slog.DiscardHandler", a.log.Handler())
+		}
 		origins[0] = "https://mutated.example"
 		if a.corsOrigins[0] != "https://a.example" {
 			t.Fatalf("corsOrigins mutated to %v", a.corsOrigins)
 		}
 	})
+}
+
+func TestInjectedLoggerRecordsInternalErrors(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	a := mustNewApp(t, Config{
+		Store:  &fakeStore{listingsErr: errors.New("ddb timeout")},
+		Logger: logger,
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/listings", nil)
+	rec := httptest.NewRecorder()
+	a.NewRouter().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+	logged := buf.String()
+	if !strings.Contains(logged, `"level":"ERROR"`) || !strings.Contains(logged, "listListings") || !strings.Contains(logged, "ddb timeout") {
+		t.Fatalf("expected structured error log, got: %s", logged)
+	}
+	if strings.Contains(logged, `"level":"INFO"`) {
+		t.Fatalf("unexpected INFO request log: %s", logged)
+	}
+}
+
+func TestRecoverMiddlewareLogsPanicAndReturns500(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	a := mustNewApp(t, Config{
+		Store:  &fakeStore{},
+		Logger: logger,
+	})
+
+	h := a.recoverMiddleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic("kaboom")
+	}))
+	req := httptest.NewRequest(http.MethodGet, "/api/listings", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+	logged := buf.String()
+	if !strings.Contains(logged, `"level":"ERROR"`) || !strings.Contains(logged, "kaboom") {
+		t.Fatalf("expected panic error log, got: %s", logged)
+	}
 }
 
 func TestListListingsAgainstDynamoDB(t *testing.T) {

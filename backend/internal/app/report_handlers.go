@@ -32,7 +32,7 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := a.botCheck.Verify(r.Context(), req.Password); err != nil {
-		writeBotCheckError(w, err)
+		a.writeBotCheckError(r.Context(), w, err)
 		return
 	}
 
@@ -61,7 +61,7 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if len(errs) > 0 {
-		writeValidationErrors(w, errs)
+		a.writeValidationErrors(r.Context(), w, errs)
 		return
 	}
 
@@ -95,7 +95,7 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeInternalError(w, "report: get", err)
+		a.writeInternalError(r.Context(), w, "report: get", err)
 		return
 	}
 	if status != store.StatusPublished || isListingExpired(expiresAt, time.Now()) {
@@ -120,9 +120,9 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := a.store.PutReport(r.Context(), item); err != nil {
-		writeInternalError(w, "report: put", err)
+		a.writeInternalError(r.Context(), w, "report: put", err)
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, map[string]string{"id": id, "status": "received"})
+	a.writeJSON(r.Context(), w, http.StatusCreated, map[string]string{"id": id, "status": "received"})
 }

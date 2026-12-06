@@ -2,7 +2,8 @@ package main
 
 import (
 	"context"
-	"log"
+	"log/slog"
+	"os"
 
 	"github.com/aws/aws-lambda-go/lambda"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
@@ -20,15 +21,19 @@ import (
 )
 
 func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+
 	cfg, err := config.Load("")
 	if err != nil {
-		log.Fatal(err)
+		logger.Error("load config failed", "err", err)
+		os.Exit(1)
 	}
 
 	ctx := context.Background()
 	awsCfg, err := awsconfig.LoadDefaultConfig(ctx)
 	if err != nil {
-		log.Fatalf("load aws config: %v", err)
+		logger.Error("load aws config failed", "err", err)
+		os.Exit(1)
 	}
 
 	st, err := store.New(store.Config{
@@ -36,7 +41,8 @@ func main() {
 		Table: cfg.TableName,
 	})
 	if err != nil {
-		log.Fatalf("init store: %v", err)
+		logger.Error("init store failed", "err", err)
+		os.Exit(1)
 	}
 
 	botCheck, err := botcheck.New(botcheck.Config{
@@ -44,12 +50,14 @@ func main() {
 		MockPassword: cfg.MockBotCheckPassword,
 	})
 	if err != nil {
-		log.Fatalf("init bot check: %v", err)
+		logger.Error("init bot check failed", "err", err)
+		os.Exit(1)
 	}
 
 	payments, err := payment.New(payment.Config{Provider: cfg.PaymentProvider})
 	if err != nil {
-		log.Fatalf("init payment: %v", err)
+		logger.Error("init payment failed", "err", err)
+		os.Exit(1)
 	}
 
 	mailer, err := mail.New(mail.Config{
@@ -57,14 +65,16 @@ func main() {
 		From:   cfg.SESFromEmail,
 	})
 	if err != nil {
-		log.Fatalf("init mail: %v", err)
+		logger.Error("init mail failed", "err", err)
+		os.Exit(1)
 	}
 
 	var photos app.PhotoStore
 	if cfg.UploadsBucket != "" {
 		photos, err = photo.NewFromAWSConfig(awsCfg, cfg.UploadsBucket)
 		if err != nil {
-			log.Fatalf("init photo store: %v", err)
+			logger.Error("init photo store failed", "err", err)
+			os.Exit(1)
 		}
 	}
 
@@ -74,13 +84,15 @@ func main() {
 		BotCheck:      botCheck,
 		Photos:        photos,
 		Mail:          mailer,
+		Logger:        logger,
 		CORSOrigins:   cfg.CORSOrigins,
 		MediaBaseURL:  cfg.MediaBaseURL,
 		PinsEnabled:   cfg.PinsEnabled,
 		PostingPaused: !cfg.PostingEnabled,
 	})
 	if err != nil {
-		log.Fatalf("init app: %v", err)
+		logger.Error("init app failed", "err", err)
+		os.Exit(1)
 	}
 
 	r := a.NewRouter()

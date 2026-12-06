@@ -59,7 +59,7 @@ func (a *App) manageListing(w http.ResponseWriter, r *http.Request) {
 		status = statusExpired
 	}
 
-	writeJSON(w, http.StatusOK, manageListingResponse{
+	a.writeJSON(r.Context(), w, http.StatusOK, manageListingResponse{
 		Kind:      req.Kind,
 		ID:        listing.id,
 		Title:     listing.title,
@@ -83,7 +83,7 @@ func (a *App) takedownListing(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if listing.status == store.StatusRemoved {
-		writeJSON(w, http.StatusOK, map[string]store.Status{"status": store.StatusRemoved})
+		a.writeJSON(r.Context(), w, http.StatusOK, map[string]store.Status{"status": store.StatusRemoved})
 		return
 	}
 
@@ -105,11 +105,11 @@ func (a *App) takedownListing(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
-		writeInternalError(w, "takedown: remove", err)
+		a.writeInternalError(r.Context(), w, "takedown: remove", err)
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]store.Status{"status": store.StatusRemoved})
+	a.writeJSON(r.Context(), w, http.StatusOK, map[string]store.Status{"status": store.StatusRemoved})
 }
 
 func decodeManageRequest(w http.ResponseWriter, r *http.Request) (manageRequest, string, bool) {
@@ -137,7 +137,7 @@ func (a *App) loadAuthorizedManageListing(w http.ResponseWriter, r *http.Request
 		return manageListing{}, false
 	}
 	if err != nil {
-		writeInternalError(w, op+": get", err)
+		a.writeInternalError(r.Context(), w, op+": get", err)
 		return manageListing{}, false
 	}
 	if listing.status == store.StatusPending || !manageTokenMatches(listing.manageTokenHash, req.Token) {

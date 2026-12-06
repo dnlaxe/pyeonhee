@@ -1,10 +1,12 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -386,6 +388,7 @@ type fakeMail struct {
 	publishedLink       string
 	publishedManageLink string
 	publishedCalls      int
+	publishedErr        error
 }
 
 func (f *fakeMail) SendPublished(_ context.Context, to, _, link, manageLink string) error {
@@ -393,7 +396,7 @@ func (f *fakeMail) SendPublished(_ context.Context, to, _, link, manageLink stri
 	f.publishedLink = link
 	f.publishedManageLink = manageLink
 	f.publishedCalls++
-	return nil
+	return f.publishedErr
 }
 
 func TestConfirmServiceSendsReceiptToPosterEmail(t *testing.T) {
@@ -858,4 +861,42 @@ func TestPublishRetryDoesNotOverwriteTokenOrResendEmail(t *testing.T) {
 			t.Fatalf("hash=%q published=%v calls=%d, want unchanged", st.job.ManageTokenHash, st.published, mailer.publishedCalls)
 		}
 	})
+}
+
+func TestPublishEmailFailureLogsWithoutSecretsOrPII(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	st := &fakeStore{job: &store.JobItem{
+		ID:          "JOB1",
+		Title:       "Go Engineer",
+		PosterEmail: "private-poster@example.com",
+		Status:      store.StatusPending,
+	}}
+	mailer := &fakeMail{publishedErr: errors.New("ses throttled")}
+	a := mustNewApp(t, Config{
+		Store:        st,
+		Mail:         mailer,
+		Logger:       logger,
+		MediaBaseURL: "https://pyeonhee.com",
+	})
+
+	req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(`{"kind":"job","id":"JOB1"}`))
+	rec := httptest.NewRecorder()
+	a.publishListing(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	logged := buf.String()
+	if !strings.Contains(logged, `"level":"ERROR"`) || !strings.Contains(logged, `"listing_id":"JOB1"`) || !strings.Contains(logged, "ses throttled") {
+		t.Fatalf("expected structured email error log, got: %s", logged)
+	}
+	u, err := url.Parse(mailer.publishedManageLink)
+	if err != nil {
+		t.Fatalf("parse manageLink: %v", err)
+	}
+	token := u.Query().Get("token")
+	if strings.Contains(logged, "private-poster@example.com") || (token != "" && strings.Contains(logged, token)) {
+		t.Fatalf("log leaked email or manage token: %s", logged)
+	}
 }

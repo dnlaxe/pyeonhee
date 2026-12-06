@@ -31,7 +31,7 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := a.botCheck.Verify(r.Context(), req.Password); err != nil {
-		writeBotCheckError(w, err)
+		a.writeBotCheckError(r.Context(), w, err)
 		return
 	}
 
@@ -60,7 +60,7 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if len(errs) > 0 {
-		writeValidationErrors(w, errs)
+		a.writeValidationErrors(r.Context(), w, errs)
 		return
 	}
 
@@ -95,7 +95,7 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeInternalError(w, "contact: get", err)
+		a.writeInternalError(r.Context(), w, "contact: get", err)
 		return
 	}
 	if status != store.StatusPublished || isListingExpired(expiresAt, time.Now()) {
@@ -111,9 +111,9 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 	link := base + linkPath
 
 	if err := a.mail.SendContact(r.Context(), posterEmail, req.Email, title, link, req.Message); err != nil {
-		writeInternalError(w, "contact: send", err)
+		a.writeInternalError(r.Context(), w, "contact: send", err)
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]string{"status": "sent"})
+	a.writeJSON(r.Context(), w, http.StatusOK, map[string]string{"status": "sent"})
 }

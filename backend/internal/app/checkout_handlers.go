@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -101,7 +100,7 @@ func (a *App) checkout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeInternalError(w, "checkout: get", err)
+		a.writeInternalError(r.Context(), w, "checkout: get", err)
 		return
 	}
 	if listing.status != store.StatusPending {
@@ -127,11 +126,11 @@ func (a *App) checkout(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
-		writeInternalError(w, "checkout", err)
+		a.writeInternalError(r.Context(), w, "checkout", err)
 		return
 	}
 
-	writeJSON(w, http.StatusOK, checkoutResponse{
+	a.writeJSON(r.Context(), w, http.StatusOK, checkoutResponse{
 		OrderID:   orderID,
 		Amount:    amount,
 		OrderName: orderName,
@@ -201,12 +200,12 @@ func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeInternalError(w, "confirm: get", err)
+		a.writeInternalError(r.Context(), w, "confirm: get", err)
 		return
 	}
 
 	if listing.status == store.StatusPublished && listing.orderID == req.OrderID {
-		writePaymentConfirmed(w)
+		a.writePaymentConfirmed(r.Context(), w)
 		return
 	}
 	if listing.status != store.StatusPending {
@@ -229,7 +228,7 @@ func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil && !errors.Is(err, payment.ErrAlreadyConfirmed) {
-		writeInternalError(w, "confirm: provider", err)
+		a.writeInternalError(r.Context(), w, "confirm: provider", err)
 		return
 	}
 
@@ -245,13 +244,13 @@ func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
-		writeInternalError(w, "confirm: publish", err)
+		a.writeInternalError(r.Context(), w, "confirm: publish", err)
 		return
 	}
 
 	a.sendPublishedEmail(r.Context(), kind, listing, manageToken)
 
-	writePaymentConfirmed(w)
+	a.writePaymentConfirmed(r.Context(), w)
 }
 
 func (a *App) publishListing(w http.ResponseWriter, r *http.Request) {
@@ -280,7 +279,7 @@ func (a *App) publishListing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeInternalError(w, "publish: get", err)
+		a.writeInternalError(r.Context(), w, "publish: get", err)
 		return
 	}
 	if listing.pinned {
@@ -288,7 +287,7 @@ func (a *App) publishListing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if listing.status == store.StatusPublished {
-		writePaymentConfirmed(w)
+		a.writePaymentConfirmed(r.Context(), w)
 		return
 	}
 	if listing.status != store.StatusPending {
@@ -312,12 +311,12 @@ func (a *App) publishListing(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
-		writeInternalError(w, "publish: free", err)
+		a.writeInternalError(r.Context(), w, "publish: free", err)
 		return
 	}
 
 	a.sendPublishedEmail(r.Context(), req.Kind, listing, manageToken)
-	writePaymentConfirmed(w)
+	a.writePaymentConfirmed(r.Context(), w)
 }
 
 func hashManageToken(token string) string {
@@ -365,7 +364,7 @@ func (a *App) checkListingPhotos(ctx context.Context, w http.ResponseWriter, op 
 		return true
 	}
 	if a.photos == nil {
-		writeInternalError(w, op, errors.New("UPLOADS_BUCKET not set"))
+		a.writeInternalError(ctx, w, op, errors.New("UPLOADS_BUCKET not set"))
 		return false
 	}
 	for _, key := range photos {
@@ -374,7 +373,7 @@ func (a *App) checkListingPhotos(ctx context.Context, w http.ResponseWriter, op 
 				http.Error(w, "photo upload missing", http.StatusUnprocessableEntity)
 				return false
 			}
-			writeInternalError(w, op+": photo", err)
+			a.writeInternalError(ctx, w, op+": photo", err)
 			return false
 		}
 	}
@@ -386,12 +385,12 @@ func (a *App) promoteListingPhotos(ctx context.Context, w http.ResponseWriter, o
 		return true
 	}
 	if a.photos == nil {
-		writeInternalError(w, op, errors.New("UPLOADS_BUCKET not set"))
+		a.writeInternalError(ctx, w, op, errors.New("UPLOADS_BUCKET not set"))
 		return false
 	}
 	for _, key := range photos {
 		if err := a.photos.Promote(ctx, key); err != nil {
-			writeInternalError(w, op+": promote photo", err)
+			a.writeInternalError(ctx, w, op+": promote photo", err)
 			return false
 		}
 	}
@@ -416,10 +415,10 @@ func (a *App) sendPublishedEmail(ctx context.Context, kind store.EntityType, lis
 		manageLink = base + "/manage/" + string(kind) + "/" + listing.id + "?token=" + url.QueryEscape(manageToken)
 	}
 	if err := a.mail.SendPublished(ctx, listing.email, listing.title, link, manageLink); err != nil {
-		log.Printf("mail.SendPublished failed: %v", err)
+		a.log.ErrorContext(ctx, "send published email failed", "kind", kind, "listing_id", listing.id, "err", err)
 	}
 }
 
-func writePaymentConfirmed(w http.ResponseWriter) {
-	writeJSON(w, http.StatusOK, map[string]store.Status{"status": store.StatusPublished})
+func (a *App) writePaymentConfirmed(ctx context.Context, w http.ResponseWriter) {
+	a.writeJSON(ctx, w, http.StatusOK, map[string]store.Status{"status": store.StatusPublished})
 }

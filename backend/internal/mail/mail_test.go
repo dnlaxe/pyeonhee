@@ -1,8 +1,10 @@
 package mail
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log"
 	"strings"
 	"testing"
 
@@ -86,9 +88,17 @@ func TestNewEmptyFromReturnsNop(t *testing.T) {
 }
 
 func TestNop(t *testing.T) {
+	var buf bytes.Buffer
+	prev := log.Writer()
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(prev) })
+
 	var n Nop
 	if err := n.SendPublished(t.Context(), "a@example.com", "Title", "https://example.com", "https://example.com/manage/job/1?token=secret"); err != nil {
 		t.Fatalf("SendPublished err = %v, want nil", err)
+	}
+	if buf.Len() != 0 {
+		t.Fatalf("Nop.SendPublished logged %q, want no log output", buf.String())
 	}
 	if err := n.SendContact(t.Context(), "a@example.com", "b@example.com", "Title", "https://example.com", "hi"); !errors.Is(err, ErrNotConfigured) {
 		t.Fatalf("SendContact err = %v, want %v", err, ErrNotConfigured)

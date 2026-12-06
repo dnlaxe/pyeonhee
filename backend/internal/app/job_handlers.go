@@ -27,13 +27,13 @@ func (a *App) getJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeInternalError(w, "getJob", err)
+		a.writeInternalError(r.Context(), w, "getJob", err)
 		return
 	}
 
 	job := toJobResponse(item, now)
 	job.Logo = a.mediaURL(job.Logo)
-	writeJSON(w, http.StatusOK, job)
+	a.writeJSON(r.Context(), w, http.StatusOK, job)
 }
 
 func (a *App) createJob(w http.ResponseWriter, r *http.Request) {
@@ -56,13 +56,13 @@ func (a *App) createJob(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := a.botCheck.Verify(r.Context(), req.Password); err != nil {
-		writeBotCheckError(w, err)
+		a.writeBotCheckError(r.Context(), w, err)
 		return
 	}
 
 	req.normalize()
 	if errs := req.validate(); len(errs) > 0 {
-		writeValidationErrors(w, errs)
+		a.writeValidationErrors(r.Context(), w, errs)
 		return
 	}
 
@@ -72,7 +72,7 @@ func (a *App) createJob(w http.ResponseWriter, r *http.Request) {
 	}
 	keys, uploads, err := a.presignPhotos(r.Context(), specs)
 	if err != nil {
-		writeInternalError(w, "createJob", err)
+		a.writeInternalError(r.Context(), w, "createJob", err)
 		return
 	}
 	var logo string
@@ -82,9 +82,9 @@ func (a *App) createJob(w http.ResponseWriter, r *http.Request) {
 
 	id := rand.Text()
 	if err := a.store.PutJob(r.Context(), req.toJobItem(id, logo, time.Now())); err != nil {
-		writeInternalError(w, "createJob", err)
+		a.writeInternalError(r.Context(), w, "createJob", err)
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, createListingResponse{ID: id, Uploads: uploads})
+	a.writeJSON(r.Context(), w, http.StatusCreated, createListingResponse{ID: id, Uploads: uploads})
 }

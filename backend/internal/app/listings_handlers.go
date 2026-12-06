@@ -40,7 +40,7 @@ func comparePinnedCreatedDesc(pinnedA bool, createdAtA string, pinnedB bool, cre
 func (a *App) listListings(w http.ResponseWriter, r *http.Request) {
 	published, err := a.store.ListPublishedListings(r.Context())
 	if err != nil {
-		writeInternalError(w, "listListings", err)
+		a.writeInternalError(r.Context(), w, "listListings", err)
 		return
 	}
 	now := time.Now()
@@ -84,7 +84,7 @@ func (a *App) listListings(w http.ResponseWriter, r *http.Request) {
 		return comparePinnedCreatedDesc(a.Pinned, a.CreatedAt, b.Pinned, b.CreatedAt)
 	})
 
-	writeJSON(w, http.StatusOK, ListingsResponse{
+	a.writeJSON(r.Context(), w, http.StatusOK, ListingsResponse{
 		Jobs:     jobs,
 		Market:   market,
 		Services: services,

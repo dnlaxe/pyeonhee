@@ -26,13 +26,13 @@ func (a *App) getMarket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeInternalError(w, "getMarket", err)
+		a.writeInternalError(r.Context(), w, "getMarket", err)
 		return
 	}
 
 	market := toMarketResponse(item, now)
 	market.Images = a.mediaURLs(market.Images)
-	writeJSON(w, http.StatusOK, market)
+	a.writeJSON(r.Context(), w, http.StatusOK, market)
 }
 
 func (a *App) createMarket(w http.ResponseWriter, r *http.Request) {
@@ -55,27 +55,27 @@ func (a *App) createMarket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := a.botCheck.Verify(r.Context(), req.Password); err != nil {
-		writeBotCheckError(w, err)
+		a.writeBotCheckError(r.Context(), w, err)
 		return
 	}
 
 	req.normalize()
 	if errs := req.validate(); len(errs) > 0 {
-		writeValidationErrors(w, errs)
+		a.writeValidationErrors(r.Context(), w, errs)
 		return
 	}
 
 	keys, uploads, err := a.presignPhotos(r.Context(), req.Images)
 	if err != nil {
-		writeInternalError(w, "createMarket", err)
+		a.writeInternalError(r.Context(), w, "createMarket", err)
 		return
 	}
 
 	id := rand.Text()
 	if err := a.store.PutMarket(r.Context(), req.toMarketItem(id, keys, time.Now())); err != nil {
-		writeInternalError(w, "createMarket", err)
+		a.writeInternalError(r.Context(), w, "createMarket", err)
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, createListingResponse{ID: id, Uploads: uploads})
+	a.writeJSON(r.Context(), w, http.StatusCreated, createListingResponse{ID: id, Uploads: uploads})
 }
