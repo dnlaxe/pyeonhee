@@ -821,7 +821,7 @@ func TestPostingDisabledReturnsServiceUnavailable(t *testing.T) {
 
 func TestNewRequiresTableName(t *testing.T) {
 
-	_, err := New(context.Background(), config.Config{})
+	_, err := New(t.Context(), config.Config{})
 	if err == nil {
 		t.Fatal("expected error when TABLE_NAME is empty")
 	}
@@ -833,7 +833,7 @@ func TestListListingsAgainstDynamoDB(t *testing.T) {
 	}
 	cfg := config.Defaults()
 	cfg.TableName = os.Getenv("TABLE_NAME")
-	a, err := New(context.Background(), cfg)
+	a, err := New(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

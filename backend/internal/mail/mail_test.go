@@ -42,7 +42,7 @@ func TestNop(t *testing.T) {
 	if err := n.SendPublished(t.Context(), "a@example.com", "Title", "https://example.com", "https://example.com/manage/job/1?token=secret"); err != nil {
 		t.Fatalf("SendPublished err = %v, want nil", err)
 	}
-	if err := n.SendContact(context.Background(), "a@example.com", "b@example.com", "Title", "https://example.com", "hi"); err == nil {
+	if err := n.SendContact(t.Context(), "a@example.com", "b@example.com", "Title", "https://example.com", "hi"); err == nil {
 		t.Fatal("SendContact err = nil, want error")
 	}
 }
@@ -122,7 +122,7 @@ func TestSESSendContact(t *testing.T) {
 		fake := &fakeSES{}
 		s := NewSES(fake, "noreply@example.com")
 
-		err := s.SendContact(context.Background(), "poster@example.com", "buyer@example.com", "IKEA Desk", "https://example.com/market/1", "Still available?")
+		err := s.SendContact(t.Context(), "poster@example.com", "buyer@example.com", "IKEA Desk", "https://example.com/market/1", "Still available?")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -163,7 +163,7 @@ func TestSESSendContact(t *testing.T) {
 			fake := &fakeSES{}
 			s := NewSES(fake, "noreply@example.com")
 
-			if err := s.SendContact(context.Background(), tt.to, tt.replyTo, "IKEA Desk", "https://example.com/market/1", "Still available?"); err == nil {
+			if err := s.SendContact(t.Context(), tt.to, tt.replyTo, "IKEA Desk", "https://example.com/market/1", "Still available?"); err == nil {
 				t.Fatal("expected error, got nil")
 			}
 			if fake.in != nil {
@@ -177,7 +177,7 @@ func TestSESSendContact(t *testing.T) {
 		fake := &fakeSES{err: boom}
 		s := NewSES(fake, "noreply@example.com")
 
-		err := s.SendContact(context.Background(), "poster@example.com", "buyer@example.com", "IKEA Desk", "https://example.com/market/1", "Still available?")
+		err := s.SendContact(t.Context(), "poster@example.com", "buyer@example.com", "IKEA Desk", "https://example.com/market/1", "Still available?")
 		if !errors.Is(err, boom) {
 			t.Fatalf("err = %v, want %v", err, boom)
 		}

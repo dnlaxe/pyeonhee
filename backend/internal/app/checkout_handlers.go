@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -169,10 +170,7 @@ func (a *App) getPayListing(ctx context.Context, kind, id string) (payListing, e
 		if item.Logo != "" {
 			photos = []string{item.Logo}
 		}
-		email := item.PosterEmail
-		if email == "" {
-			email = item.Contact
-		}
+		email := cmp.Or(item.PosterEmail, item.Contact)
 		return payListing{id: item.ID, status: item.Status, pinned: item.Pinned, orderID: item.OrderID, amount: item.Amount, email: email, title: item.Company, photos: photos, ttl: item.TTL}, nil
 	default:
 		return payListing{}, store.ErrNotFound

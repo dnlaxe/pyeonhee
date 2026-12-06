@@ -1,8 +1,9 @@
 package app
 
 import (
+	"cmp"
 	"net/http"
-	"sort"
+	"slices"
 	"time"
 )
 
@@ -26,6 +27,16 @@ func isListingPinned(pinned bool, pinnedUntil int64, now time.Time) bool {
 	return true
 }
 
+func comparePinnedCreatedDesc(pinnedA bool, createdAtA string, pinnedB bool, createdAtB string) int {
+	if pinnedA != pinnedB {
+		if pinnedA {
+			return -1
+		}
+		return 1
+	}
+	return cmp.Compare(createdAtB, createdAtA)
+}
+
 func (a *App) listListings(w http.ResponseWriter, r *http.Request) {
 	published, err := a.Store.ListPublishedListings(r.Context())
 	if err != nil {
@@ -43,11 +54,8 @@ func (a *App) listListings(w http.ResponseWriter, r *http.Request) {
 		job.Logo = a.mediaURL(job.Logo)
 		jobs = append(jobs, job)
 	}
-	sort.SliceStable(jobs, func(i, j int) bool {
-		if jobs[i].Pinned != jobs[j].Pinned {
-			return jobs[i].Pinned
-		}
-		return jobs[i].CreatedAt > jobs[j].CreatedAt
+	slices.SortStableFunc(jobs, func(a, b JobResponse) int {
+		return comparePinnedCreatedDesc(a.Pinned, a.CreatedAt, b.Pinned, b.CreatedAt)
 	})
 
 	market := make([]MarketResponse, 0, len(published.Market))
@@ -59,11 +67,8 @@ func (a *App) listListings(w http.ResponseWriter, r *http.Request) {
 		m.Images = a.mediaURLs(m.Images)
 		market = append(market, m)
 	}
-	sort.SliceStable(market, func(i, j int) bool {
-		if market[i].Pinned != market[j].Pinned {
-			return market[i].Pinned
-		}
-		return market[i].CreatedAt > market[j].CreatedAt
+	slices.SortStableFunc(market, func(a, b MarketResponse) int {
+		return comparePinnedCreatedDesc(a.Pinned, a.CreatedAt, b.Pinned, b.CreatedAt)
 	})
 
 	services := make([]ServiceResponse, 0, len(published.Services))
@@ -75,11 +80,8 @@ func (a *App) listListings(w http.ResponseWriter, r *http.Request) {
 		svc.Logo = a.mediaURL(svc.Logo)
 		services = append(services, svc)
 	}
-	sort.SliceStable(services, func(i, j int) bool {
-		if services[i].Pinned != services[j].Pinned {
-			return services[i].Pinned
-		}
-		return services[i].CreatedAt > services[j].CreatedAt
+	slices.SortStableFunc(services, func(a, b ServiceResponse) int {
+		return comparePinnedCreatedDesc(a.Pinned, a.CreatedAt, b.Pinned, b.CreatedAt)
 	})
 
 	writeJSON(w, http.StatusOK, ListingsResponse{

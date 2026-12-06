@@ -7,7 +7,6 @@ import (
 	netmail "net/mail"
 	"strings"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/ses"
 	"github.com/aws/aws-sdk-go-v2/service/ses/types"
@@ -84,14 +83,14 @@ func (s SES) SendPublished(ctx context.Context, to, title, link, manageLink stri
 	}
 
 	_, err := s.client.SendEmail(ctx, &ses.SendEmailInput{
-		Source: aws.String(s.from),
+		Source: new(s.from),
 		Destination: &types.Destination{
 			ToAddresses: []string{to},
 		},
 		Message: &types.Message{
-			Subject: &types.Content{Data: aws.String(subject)},
+			Subject: &types.Content{Data: new(subject)},
 			Body: &types.Body{
-				Text: &types.Content{Data: aws.String(body)},
+				Text: &types.Content{Data: new(body)},
 			},
 		},
 	})
@@ -106,15 +105,15 @@ func (s SES) SendContact(ctx context.Context, to, replyTo, title, link, message 
 	body := fmt.Sprintf("Someone messaged you on Pyeonhee about: \n%s\n\nFrom: %s\n\n%s\n", link, replyTo, message)
 
 	_, err := s.client.SendEmail(ctx, &ses.SendEmailInput{
-		Source: aws.String(s.from),
+		Source: new(s.from),
 		Destination: &types.Destination{
 			ToAddresses: []string{to},
 		},
 		ReplyToAddresses: []string{replyTo},
 		Message: &types.Message{
-			Subject: &types.Content{Data: aws.String(subject)},
+			Subject: &types.Content{Data: new(subject)},
 			Body: &types.Body{
-				Text: &types.Content{Data: aws.String(body)},
+				Text: &types.Content{Data: new(body)},
 			},
 		},
 	})

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"os"
 	"strconv"
 	"strings"
@@ -74,11 +75,11 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 		Environment: &map[string]*string{
 			"TABLE_NAME":              table.TableName(),
 			"MOCK_BOT_CHECK_PASSWORD": jsii.String(os.Getenv("MOCK_BOT_CHECK_PASSWORD")),
-			"BOT_CHECK_PROVIDER":      jsii.String(envOr("BOT_CHECK_PROVIDER", "mock")),
-			"PAYMENT_PROVIDER":        jsii.String(envOr("PAYMENT_PROVIDER", "mock")),
+			"BOT_CHECK_PROVIDER":      jsii.String(cmp.Or(os.Getenv("BOT_CHECK_PROVIDER"), "mock")),
+			"PAYMENT_PROVIDER":        jsii.String(cmp.Or(os.Getenv("PAYMENT_PROVIDER"), "mock")),
 			"SES_FROM_EMAIL":          jsii.String(os.Getenv("SES_FROM_EMAIL")),
-			"PINS_ENABLED":            jsii.String(envOr("PINS_ENABLED", "false")),
-			"POSTING_ENABLED":         jsii.String(envOr("POSTING_ENABLED", "true")),
+			"PINS_ENABLED":            jsii.String(cmp.Or(os.Getenv("PINS_ENABLED"), "false")),
+			"POSTING_ENABLED":         jsii.String(cmp.Or(os.Getenv("POSTING_ENABLED"), "true")),
 		},
 	})
 
@@ -106,8 +107,8 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 			Effect:    awsiam.Effect_ALLOW,
 			Actions:   jsii.Strings("ses:SendEmail", "ses:SendRawEmail"),
 			Resources: &sesResources,
-			Conditions: &map[string]interface{}{
-				"StringEquals": map[string]interface{}{
+			Conditions: &map[string]any{
+				"StringEquals": map[string]any{
 					"ses:FromAddress": sesFrom,
 				},
 			},
@@ -177,11 +178,11 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 			ThrottlingRateLimit:  jsii.Number(20),
 			ThrottlingBurstLimit: jsii.Number(40),
 		})
-		writeThrottle := map[string]interface{}{
+		writeThrottle := map[string]any{
 			"ThrottlingRateLimit":  5,
 			"ThrottlingBurstLimit": 10,
 		}
-		routeSettings := make(map[string]interface{}, len(writePaths))
+		routeSettings := make(map[string]any, len(writePaths))
 		for _, path := range writePaths {
 			routeSettings["POST "+path] = writeThrottle
 		}
@@ -392,11 +393,11 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 		Principals: &[]awsiam.IPrincipal{awsiam.NewServicePrincipal(jsii.String("budgets.amazonaws.com"), nil)},
 		Actions:    jsii.Strings("sns:Publish"),
 		Resources:  &[]*string{alertsTopic.TopicArn()},
-		Conditions: &map[string]interface{}{
-			"StringEquals": map[string]interface{}{
+		Conditions: &map[string]any{
+			"StringEquals": map[string]any{
 				"aws:SourceAccount": stack.Account(),
 			},
-			"ArnLike": map[string]interface{}{
+			"ArnLike": map[string]any{
 				"aws:SourceArn": stack.FormatArn(&awscdk.ArnComponents{
 					Service:  jsii.String("budgets"),
 					Region:   jsii.String(""),
@@ -407,7 +408,7 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 	}))
 
 	monthlyBudgetUSD := parseBudgetUSD(os.Getenv("MONTHLY_BUDGET_USD"), 5)
-	budgetSubscribers := []interface{}{
+	budgetSubscribers := []any{
 		&awsbudgets.CfnBudget_SubscriberProperty{
 			SubscriptionType: jsii.String("SNS"),
 			Address:          alertsTopic.TopicArn(),
@@ -424,7 +425,7 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 				Unit:   jsii.String("USD"),
 			},
 		},
-		NotificationsWithSubscribers: []interface{}{
+		NotificationsWithSubscribers: []any{
 			&awsbudgets.CfnBudget_NotificationWithSubscribersProperty{
 				Notification: &awsbudgets.CfnBudget_NotificationProperty{
 					NotificationType:   jsii.String("ACTUAL"),
@@ -532,16 +533,9 @@ func env() *awscdk.Environment {
 	// }
 }
 
-func envOr(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
-}
-
 func parseOrigins(raw string) []*string {
 	var origins []*string
-	for _, part := range strings.Split(raw, ",") {
+	for part := range strings.SplitSeq(raw, ",") {
 		o := strings.TrimRight(strings.TrimSpace(part), "/")
 		if o != "" {
 			origins = append(origins, jsii.String(o))

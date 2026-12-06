@@ -103,7 +103,7 @@ func TestS3PhotoStorePresignUpload(t *testing.T) {
 		fake := &fakeS3{presignURL: "https://s3.example/signed-put"}
 		st := newS3PhotoStore(fake, fake, "test-bucket")
 
-		mediaKey, upload, err := st.PresignUpload(context.Background(), PhotoSpec{
+		mediaKey, upload, err := st.PresignUpload(t.Context(), PhotoSpec{
 			ContentType:   "image/jpeg",
 			ContentLength: 1024,
 		})
@@ -135,7 +135,7 @@ func TestS3PhotoStorePresignUpload(t *testing.T) {
 		fake := &fakeS3{}
 		st := newS3PhotoStore(fake, fake, "test-bucket")
 
-		_, _, err := st.PresignUpload(context.Background(), PhotoSpec{
+		_, _, err := st.PresignUpload(t.Context(), PhotoSpec{
 			ContentType:   "image/gif",
 			ContentLength: 100,
 		})
@@ -152,7 +152,7 @@ func TestS3PhotoStorePresignUpload(t *testing.T) {
 		fake := &fakeS3{presignErr: boom}
 		st := newS3PhotoStore(fake, fake, "test-bucket")
 
-		_, _, err := st.PresignUpload(context.Background(), PhotoSpec{
+		_, _, err := st.PresignUpload(t.Context(), PhotoSpec{
 			ContentType:   "image/png",
 			ContentLength: 512,
 		})
@@ -166,13 +166,13 @@ func TestS3PhotoStoreCheckUpload(t *testing.T) {
 	t.Run("valid upload", func(t *testing.T) {
 		fake := &fakeS3{
 			headOut: &s3.HeadObjectOutput{
-				ContentType:   aws.String("image/jpeg"),
-				ContentLength: aws.Int64(2048),
+				ContentType:   new("image/jpeg"),
+				ContentLength: new(int64(2048)),
 			},
 		}
 		st := newS3PhotoStore(fake, fake, "test-bucket")
 
-		if err := st.CheckUpload(context.Background(), "media/abc.jpg"); err != nil {
+		if err := st.CheckUpload(t.Context(), "media/abc.jpg"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if fake.headIn == nil ||
@@ -186,7 +186,7 @@ func TestS3PhotoStoreCheckUpload(t *testing.T) {
 		fake := &fakeS3{}
 		st := newS3PhotoStore(fake, fake, "test-bucket")
 
-		if err := st.CheckUpload(context.Background(), "../evil.jpg"); !errors.Is(err, errBadPhoto) {
+		if err := st.CheckUpload(t.Context(), "../evil.jpg"); !errors.Is(err, errBadPhoto) {
 			t.Fatalf("err = %v, want errBadPhoto", err)
 		}
 		if fake.headIn != nil {
@@ -198,7 +198,7 @@ func TestS3PhotoStoreCheckUpload(t *testing.T) {
 		fake := &fakeS3{headErr: &types.NotFound{}}
 		st := newS3PhotoStore(fake, fake, "test-bucket")
 
-		if err := st.CheckUpload(context.Background(), "media/abc.jpg"); !errors.Is(err, errBadPhoto) {
+		if err := st.CheckUpload(t.Context(), "media/abc.jpg"); !errors.Is(err, errBadPhoto) {
 			t.Fatalf("err = %v, want errBadPhoto", err)
 		}
 	})
@@ -208,7 +208,7 @@ func TestS3PhotoStoreCheckUpload(t *testing.T) {
 		fake := &fakeS3{headErr: boom}
 		st := newS3PhotoStore(fake, fake, "test-bucket")
 
-		err := st.CheckUpload(context.Background(), "media/abc.jpg")
+		err := st.CheckUpload(t.Context(), "media/abc.jpg")
 		if !errors.Is(err, boom) || errors.Is(err, errBadPhoto) {
 			t.Fatalf("err = %v, want %v", err, boom)
 		}
@@ -229,13 +229,13 @@ func TestS3PhotoStoreCheckUpload(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			fake := &fakeS3{
 				headOut: &s3.HeadObjectOutput{
-					ContentType:   aws.String(tt.ctype),
-					ContentLength: aws.Int64(tt.length),
+					ContentType:   new(tt.ctype),
+					ContentLength: new(tt.length),
 				},
 			}
 			st := newS3PhotoStore(fake, fake, "test-bucket")
 
-			if err := st.CheckUpload(context.Background(), tt.key); !errors.Is(err, errBadPhoto) {
+			if err := st.CheckUpload(t.Context(), tt.key); !errors.Is(err, errBadPhoto) {
 				t.Fatalf("err = %v, want errBadPhoto", err)
 			}
 		})
@@ -247,7 +247,7 @@ func TestS3PhotoStorePromote(t *testing.T) {
 		fake := &fakeS3{}
 		st := newS3PhotoStore(fake, fake, "test-bucket")
 
-		if err := st.Promote(context.Background(), "media/abc.jpg"); err != nil {
+		if err := st.Promote(t.Context(), "media/abc.jpg"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if fake.copyIn == nil ||
@@ -262,7 +262,7 @@ func TestS3PhotoStorePromote(t *testing.T) {
 		fake := &fakeS3{}
 		st := newS3PhotoStore(fake, fake, "test-bucket")
 
-		if err := st.Promote(context.Background(), "other/abc.jpg"); !errors.Is(err, errBadPhoto) {
+		if err := st.Promote(t.Context(), "other/abc.jpg"); !errors.Is(err, errBadPhoto) {
 			t.Fatalf("err = %v, want errBadPhoto", err)
 		}
 		if fake.copyIn != nil {
@@ -275,7 +275,7 @@ func TestS3PhotoStorePromote(t *testing.T) {
 		fake := &fakeS3{copyErr: boom}
 		st := newS3PhotoStore(fake, fake, "test-bucket")
 
-		if err := st.Promote(context.Background(), "media/abc.jpg"); !errors.Is(err, boom) {
+		if err := st.Promote(t.Context(), "media/abc.jpg"); !errors.Is(err, boom) {
 			t.Fatalf("err = %v, want %v", err, boom)
 		}
 	})

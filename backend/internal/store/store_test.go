@@ -67,7 +67,7 @@ func TestGetJob(t *testing.T) {
 	}
 	db := &fakeDB{item: av}
 
-	job, err := New(db, "t").GetJob(context.Background(), "JOB1")
+	job, err := New(db, "t").GetJob(t.Context(), "JOB1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestGetJob(t *testing.T) {
 }
 
 func TestGetJobNotFound(t *testing.T) {
-	_, err := New(&fakeDB{}, "t").GetJob(context.Background(), "JOB1")
+	_, err := New(&fakeDB{}, "t").GetJob(t.Context(), "JOB1")
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
@@ -131,7 +131,7 @@ func TestListPublishedListings(t *testing.T) {
 	}
 
 	db := &fakeDB{items: []map[string]types.AttributeValue{jobAV, marketAV, serviceAV, unknownAV}}
-	got, err := New(db, "t").ListPublishedListings(context.Background())
+	got, err := New(db, "t").ListPublishedListings(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestListPublishedListings(t *testing.T) {
 
 func TestSetOrder(t *testing.T) {
 	db := &fakeDB{}
-	if err := New(db, "t").SetOrder(context.Background(), JobPK("JOB1"), "", "ORDER1", 5000); err != nil {
+	if err := New(db, "t").SetOrder(t.Context(), JobPK("JOB1"), "", "ORDER1", 5000); err != nil {
 		t.Fatal(err)
 	}
 	if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "JOB#JOB1" || sk != SortKeyMeta {
@@ -187,7 +187,7 @@ func TestSetOrder(t *testing.T) {
 
 func TestSetOrderRetry(t *testing.T) {
 	db := &fakeDB{}
-	if err := New(db, "t").SetOrder(context.Background(), JobPK("JOB1"), "ORDER1", "ORDER2", 5000); err != nil {
+	if err := New(db, "t").SetOrder(t.Context(), JobPK("JOB1"), "ORDER1", "ORDER2", 5000); err != nil {
 		t.Fatal(err)
 	}
 	if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "JOB#JOB1" || sk != SortKeyMeta {
@@ -278,16 +278,16 @@ func TestUpdatesMapConditionFailureToNotPending(t *testing.T) {
 	db := &fakeDB{updateErr: &types.ConditionalCheckFailedException{}}
 	s := New(db, "t")
 
-	if err := s.SetOrder(context.Background(), JobPK("JOB1"), "", "ORDER1", 5000); !errors.Is(err, ErrNotPending) {
+	if err := s.SetOrder(t.Context(), JobPK("JOB1"), "", "ORDER1", 5000); !errors.Is(err, ErrNotPending) {
 		t.Fatalf("SetOrder err = %v", err)
 	}
-	if err := s.SetOrder(context.Background(), JobPK("JOB1"), "ORDER1", "ORDER2", 5000); !errors.Is(err, ErrNotPending) {
+	if err := s.SetOrder(t.Context(), JobPK("JOB1"), "ORDER1", "ORDER2", 5000); !errors.Is(err, ErrNotPending) {
 		t.Fatalf("SetOrder retry err = %v", err)
 	}
-	if err := s.Publish(context.Background(), JobPK("JOB1"), "ORDER1", "k", PublishParams{}); !errors.Is(err, ErrNotPending) {
+	if err := s.Publish(t.Context(), JobPK("JOB1"), "ORDER1", "k", PublishParams{}); !errors.Is(err, ErrNotPending) {
 		t.Fatalf("Publish err = %v", err)
 	}
-	if err := s.PublishFree(context.Background(), JobPK("JOB1"), PublishParams{}); !errors.Is(err, ErrNotPending) {
+	if err := s.PublishFree(t.Context(), JobPK("JOB1"), PublishParams{}); !errors.Is(err, ErrNotPending) {
 		t.Fatalf("PublishFree err = %v", err)
 	}
 }
@@ -296,10 +296,10 @@ func TestSetOrderPropagatesOtherErrors(t *testing.T) {
 	want := errors.New("dynamo down")
 	s := New(&fakeDB{updateErr: want}, "t")
 
-	if err := s.SetOrder(context.Background(), JobPK("JOB1"), "ORDER1", "ORDER2", 5000); !errors.Is(err, want) || errors.Is(err, ErrNotPending) {
+	if err := s.SetOrder(t.Context(), JobPK("JOB1"), "ORDER1", "ORDER2", 5000); !errors.Is(err, want) || errors.Is(err, ErrNotPending) {
 		t.Fatalf("SetOrder err = %v, want %v", err, want)
 	}
-	if err := s.PublishFree(context.Background(), JobPK("JOB1"), PublishParams{}); !errors.Is(err, want) || errors.Is(err, ErrNotPending) {
+	if err := s.PublishFree(t.Context(), JobPK("JOB1"), PublishParams{}); !errors.Is(err, want) || errors.Is(err, ErrNotPending) {
 		t.Fatalf("PublishFree err = %v, want %v", err, want)
 	}
 }
@@ -320,7 +320,7 @@ func TestPutReport(t *testing.T) {
 		CreatedAt:     "2026-01-01T00:00:00Z",
 	}
 
-	if err := New(db, "t").PutReport(context.Background(), item); err != nil {
+	if err := New(db, "t").PutReport(t.Context(), item); err != nil {
 		t.Fatal(err)
 	}
 	if db.put == nil {
@@ -356,7 +356,7 @@ func TestPutAndGetServiceContacts(t *testing.T) {
 	}
 
 	s := New(db, "t")
-	if err := s.PutService(context.Background(), item); err != nil {
+	if err := s.PutService(t.Context(), item); err != nil {
 		t.Fatal(err)
 	}
 	if _, hasContact := db.put.Item["contact"]; hasContact {
@@ -370,7 +370,7 @@ func TestPutAndGetServiceContacts(t *testing.T) {
 	}
 
 	db.item = db.put.Item
-	got, err := s.GetService(context.Background(), "S1")
+	got, err := s.GetService(t.Context(), "S1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -384,14 +384,14 @@ func TestListingExpiryFieldsRoundTrip(t *testing.T) {
 	t.Run("job", func(t *testing.T) {
 		db := &fakeDB{}
 		s := New(db, "t")
-		if err := s.PutJob(context.Background(), JobItem{ID: "J1", ExpiresAt: 100, PinnedUntil: 200}); err != nil {
+		if err := s.PutJob(t.Context(), JobItem{ID: "J1", ExpiresAt: 100, PinnedUntil: 200}); err != nil {
 			t.Fatal(err)
 		}
 		if str(db.put.Item["expiresAt"]) != "100" || str(db.put.Item["pinnedUntil"]) != "200" {
 			t.Fatalf("put job attrs = %v", db.put.Item)
 		}
 		db.item = db.put.Item
-		got, err := s.GetJob(context.Background(), "J1")
+		got, err := s.GetJob(t.Context(), "J1")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -399,7 +399,7 @@ func TestListingExpiryFieldsRoundTrip(t *testing.T) {
 			t.Fatalf("got job = %+v", got)
 		}
 
-		if err := s.PutJob(context.Background(), JobItem{ID: "J2"}); err != nil {
+		if err := s.PutJob(t.Context(), JobItem{ID: "J2"}); err != nil {
 			t.Fatal(err)
 		}
 		if _, ok := db.put.Item["expiresAt"]; ok {
@@ -413,11 +413,11 @@ func TestListingExpiryFieldsRoundTrip(t *testing.T) {
 	t.Run("market", func(t *testing.T) {
 		db := &fakeDB{}
 		s := New(db, "t")
-		if err := s.PutMarket(context.Background(), MarketItem{ID: "M1", ExpiresAt: 300, PinnedUntil: 400}); err != nil {
+		if err := s.PutMarket(t.Context(), MarketItem{ID: "M1", ExpiresAt: 300, PinnedUntil: 400}); err != nil {
 			t.Fatal(err)
 		}
 		db.item = db.put.Item
-		got, err := s.GetMarket(context.Background(), "M1")
+		got, err := s.GetMarket(t.Context(), "M1")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -429,11 +429,11 @@ func TestListingExpiryFieldsRoundTrip(t *testing.T) {
 	t.Run("service", func(t *testing.T) {
 		db := &fakeDB{}
 		s := New(db, "t")
-		if err := s.PutService(context.Background(), ServiceItem{ID: "S1", ExpiresAt: 500, PinnedUntil: 600}); err != nil {
+		if err := s.PutService(t.Context(), ServiceItem{ID: "S1", ExpiresAt: 500, PinnedUntil: 600}); err != nil {
 			t.Fatal(err)
 		}
 		db.item = db.put.Item
-		got, err := s.GetService(context.Background(), "S1")
+		got, err := s.GetService(t.Context(), "S1")
 		if err != nil {
 			t.Fatal(err)
 		}

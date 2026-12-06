@@ -1,7 +1,6 @@
 package botcheck
 
 import (
-	"context"
 	"errors"
 	"testing"
 )
@@ -36,7 +35,7 @@ func TestMockVerify(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var c Checker = Mock{Password: tt.password}
-			err := c.Verify(context.Background(), tt.token)
+			err := c.Verify(t.Context(), tt.token)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}

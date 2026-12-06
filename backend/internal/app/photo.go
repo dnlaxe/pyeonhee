@@ -108,10 +108,10 @@ func (s *s3PhotoStore) PresignUpload(ctx context.Context, spec PhotoSpec) (strin
 	mediaKey := photoPrefix + name
 
 	out, err := s.presigner.PresignPutObject(ctx, &s3.PutObjectInput{
-		Bucket:        aws.String(s.bucket),
-		Key:           aws.String(tmpKey),
-		ContentType:   aws.String(spec.ContentType),
-		ContentLength: aws.Int64(spec.ContentLength),
+		Bucket:        new(s.bucket),
+		Key:           new(tmpKey),
+		ContentType:   new(spec.ContentType),
+		ContentLength: new(spec.ContentLength),
 	}, s3.WithPresignExpires(5*time.Minute))
 	if err != nil {
 		return "", PhotoUpload{}, err
@@ -125,12 +125,11 @@ func (s *s3PhotoStore) CheckUpload(ctx context.Context, mediaKey string) error {
 		return err
 	}
 	out, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{
-		Bucket: aws.String(s.bucket),
-		Key:    aws.String(tmpKey),
+		Bucket: new(s.bucket),
+		Key:    new(tmpKey),
 	})
 	if err != nil {
-		var nf *types.NotFound
-		if errors.As(err, &nf) {
+		if _, ok := errors.AsType[*types.NotFound](err); ok {
 			return errBadPhoto
 		}
 		return err
@@ -152,9 +151,9 @@ func (s *s3PhotoStore) Promote(ctx context.Context, mediaKey string) error {
 		return err
 	}
 	_, err = s.client.CopyObject(ctx, &s3.CopyObjectInput{
-		Bucket:     aws.String(s.bucket),
-		CopySource: aws.String(s.bucket + "/" + tmpKey),
-		Key:        aws.String(mediaKey),
+		Bucket:     new(s.bucket),
+		CopySource: new(s.bucket + "/" + tmpKey),
+		Key:        new(mediaKey),
 	})
 	return err
 }
