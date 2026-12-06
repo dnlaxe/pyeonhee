@@ -73,6 +73,7 @@ export function MarketDetail() {
           <TagList tags={market.tags} extraClass="mb-7" />
           <Prose paragraphs={paragraphs} />
           <ContactForm
+            key={market.id}
             actionLabel="Contact"
             extraClass="mt-8"
             email={market.email}
