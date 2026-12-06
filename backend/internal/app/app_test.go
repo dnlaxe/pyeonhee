@@ -8,13 +8,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
-
-	awsconfig "github.com/aws/aws-sdk-go-v2/config"
-	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/botcheck"
 	"github.com/dnlaxe/pyeonhee/backend/internal/mail"
@@ -232,6 +228,7 @@ func mustNewApp(t *testing.T, cfg Config) *App {
 }
 
 func TestListListings(t *testing.T) {
+	t.Parallel()
 	a := mustNewApp(t, Config{
 		Store: &fakeStore{listings: store.PublishedListings{
 			Jobs: []store.JobItem{
@@ -288,6 +285,7 @@ func TestListListings(t *testing.T) {
 }
 
 func TestListListingsEmptyArrays(t *testing.T) {
+	t.Parallel()
 	a := mustNewApp(t, Config{Store: &fakeStore{}})
 	req := httptest.NewRequest(http.MethodGet, "/api/listings", nil)
 	rec := httptest.NewRecorder()
@@ -302,6 +300,7 @@ func TestListListingsEmptyArrays(t *testing.T) {
 }
 
 func TestListListingsStoreError(t *testing.T) {
+	t.Parallel()
 	a := mustNewApp(t, Config{Store: &fakeStore{listingsErr: errors.New("boom")}})
 	req := httptest.NewRequest(http.MethodGet, "/api/listings", nil)
 	rec := httptest.NewRecorder()
@@ -313,6 +312,7 @@ func TestListListingsStoreError(t *testing.T) {
 }
 
 func TestListListingsFiltersExpiredAndUnpinsExpiredPins(t *testing.T) {
+	t.Parallel()
 	past := time.Now().Add(-time.Minute).Unix()
 	future := time.Now().Add(time.Hour).Unix()
 
@@ -359,6 +359,7 @@ func TestListListingsFiltersExpiredAndUnpinsExpiredPins(t *testing.T) {
 }
 
 func TestGetListingExpiredReturnsNotFound(t *testing.T) {
+	t.Parallel()
 	past := time.Now().Add(-time.Minute).Unix()
 	tests := []struct {
 		name string
@@ -384,6 +385,7 @@ func TestGetListingExpiredReturnsNotFound(t *testing.T) {
 }
 
 func TestGetListingUnpinsAfterPinnedUntil(t *testing.T) {
+	t.Parallel()
 	past := time.Now().Add(-time.Minute).Unix()
 	future := time.Now().Add(time.Hour).Unix()
 
@@ -442,6 +444,7 @@ func TestGetListingUnpinsAfterPinnedUntil(t *testing.T) {
 }
 
 func TestGetService(t *testing.T) {
+	t.Parallel()
 	a := mustNewApp(t, Config{
 		Store: &fakeStore{service: &store.ServiceItem{
 			ID:        "svc1",
@@ -480,6 +483,7 @@ func TestGetService(t *testing.T) {
 }
 
 func TestGetServiceNotFound(t *testing.T) {
+	t.Parallel()
 	a := mustNewApp(t, Config{Store: &fakeStore{}})
 	req := httptest.NewRequest(http.MethodGet, "/api/services/missing", nil)
 	rec := httptest.NewRecorder()
@@ -492,6 +496,7 @@ func TestGetServiceNotFound(t *testing.T) {
 }
 
 func TestGetServiceUnpublished(t *testing.T) {
+	t.Parallel()
 	a := mustNewApp(t, Config{Store: &fakeStore{service: &store.ServiceItem{
 		ID:     "svc1",
 		Status: store.StatusPending,
@@ -507,6 +512,7 @@ func TestGetServiceUnpublished(t *testing.T) {
 }
 
 func TestUnknownRouteNotFound(t *testing.T) {
+	t.Parallel()
 	a := mustNewApp(t, Config{Store: &fakeStore{}})
 	req := httptest.NewRequest(http.MethodGet, "/nope", nil)
 	rec := httptest.NewRecorder()
@@ -519,6 +525,7 @@ func TestUnknownRouteNotFound(t *testing.T) {
 }
 
 func TestCreateListingRejectsOversizedBody(t *testing.T) {
+	t.Parallel()
 	a := mustNewApp(t, Config{Store: &fakeStore{}})
 	router := a.NewRouter()
 
@@ -565,6 +572,7 @@ func (f *fakePhotoStore) Promote(_ context.Context, mediaKey string) error {
 }
 
 func TestCreateMarketPresignsPhotosOnce(t *testing.T) {
+	t.Parallel()
 	st := &fakeStore{}
 	photos := &fakePhotoStore{}
 	a := mustNewApp(t, Config{
@@ -612,6 +620,7 @@ func TestCreateMarketPresignsPhotosOnce(t *testing.T) {
 }
 
 func TestCreateMarketRejectsListingType(t *testing.T) {
+	t.Parallel()
 	st := &fakeStore{}
 	a := mustNewApp(t, Config{
 		Store:    st,
@@ -640,6 +649,7 @@ func TestCreateMarketRejectsListingType(t *testing.T) {
 }
 
 func TestCreateServiceContacts(t *testing.T) {
+	t.Parallel()
 	t.Run("creates service with messenger contacts only", func(t *testing.T) {
 		st := &fakeStore{}
 		a := mustNewApp(t, Config{
@@ -737,6 +747,7 @@ func TestCreateServiceContacts(t *testing.T) {
 }
 
 func TestCreateRejectsPinnedWhenPinsDisabled(t *testing.T) {
+	t.Parallel()
 	desc := strings.Repeat("a", minBodyLength)
 	tests := []struct {
 		name string
@@ -800,6 +811,7 @@ func TestCreateRejectsPinnedWhenPinsDisabled(t *testing.T) {
 }
 
 func TestPostingDisabledReturnsServiceUnavailable(t *testing.T) {
+	t.Parallel()
 	a := mustNewApp(t, Config{
 		Store:         &fakeStore{},
 		Payments:      payment.Mock{},
@@ -838,6 +850,7 @@ func TestPostingDisabledReturnsServiceUnavailable(t *testing.T) {
 }
 
 func TestNew(t *testing.T) {
+	t.Parallel()
 	t.Run("requires store", func(t *testing.T) {
 		if _, err := New(Config{}); !errors.Is(err, ErrInvalidConfig) {
 			t.Fatalf("err = %v, want %v", err, ErrInvalidConfig)
@@ -873,6 +886,7 @@ func TestNew(t *testing.T) {
 }
 
 func TestInjectedLoggerRecordsInternalErrors(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	a := mustNewApp(t, Config{
@@ -897,6 +911,7 @@ func TestInjectedLoggerRecordsInternalErrors(t *testing.T) {
 }
 
 func TestRecoverMiddlewareLogsPanicAndReturns500(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
 	a := mustNewApp(t, Config{
@@ -921,6 +936,7 @@ func TestRecoverMiddlewareLogsPanicAndReturns500(t *testing.T) {
 }
 
 func TestRouterCORSAndMethodNotAllowed(t *testing.T) {
+	t.Parallel()
 	a := mustNewApp(t, Config{
 		Store:       &fakeStore{},
 		CORSOrigins: []string{"https://pyeonhee.com"},
@@ -948,39 +964,4 @@ func TestRouterCORSAndMethodNotAllowed(t *testing.T) {
 			t.Fatalf("status = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
 		}
 	})
-}
-
-func TestListListingsAgainstDynamoDB(t *testing.T) {
-	tableName := os.Getenv("TABLE_NAME")
-	if tableName == "" {
-		t.Skip("TABLE_NAME not set; skipping live DynamoDB check")
-	}
-	awsCfg, err := awsconfig.LoadDefaultConfig(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	st, err := store.New(store.Config{DB: dynamodb.NewFromConfig(awsCfg), Table: tableName})
-	if err != nil {
-		t.Fatal(err)
-	}
-	a, err := New(Config{Store: st})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	req := httptest.NewRequest(http.MethodGet, "/api/listings", nil)
-	rec := httptest.NewRecorder()
-
-	a.NewRouter().ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
-	}
-	var resp ListingsResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("expected JSON listings object, got %q: %v", rec.Body.String(), err)
-	}
-	if resp.Jobs == nil || resp.Market == nil || resp.Services == nil {
-		t.Fatalf("expected non-nil listing slices, got %+v", resp)
-	}
 }

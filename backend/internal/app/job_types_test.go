@@ -11,6 +11,7 @@ import (
 )
 
 func TestJobJSONOmitsPosterEmail(t *testing.T) {
+	t.Parallel()
 	item := store.JobItem{
 		ID:          "job_1",
 		Title:       "Teacher",
@@ -34,6 +35,7 @@ func TestJobJSONOmitsPosterEmail(t *testing.T) {
 }
 
 func TestJobJSONIncludesEmailWhenShown(t *testing.T) {
+	t.Parallel()
 	item := store.JobItem{
 		ID:          "job_1",
 		Title:       "Teacher",
@@ -56,6 +58,7 @@ func TestJobJSONIncludesEmailWhenShown(t *testing.T) {
 }
 
 func TestCreateJobRequestToItem(t *testing.T) {
+	t.Parallel()
 	req := validCreateJobRequest()
 	now := time.Date(2026, 10, 13, 12, 0, 0, 0, time.FixedZone("KST", 9*60*60))
 

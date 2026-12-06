@@ -70,6 +70,7 @@ func mustNewStore(t *testing.T, db DynamoDB) *Store {
 }
 
 func TestNew(t *testing.T) {
+	t.Parallel()
 	db := &fakeDB{}
 	tests := []struct {
 		name    string
@@ -84,6 +85,7 @@ func TestNew(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			st, err := New(tt.cfg)
 			if tt.wantErr != nil {
 				if !errors.Is(err, tt.wantErr) {
@@ -102,6 +104,7 @@ func TestNew(t *testing.T) {
 }
 
 func TestGetJob(t *testing.T) {
+	t.Parallel()
 	av, err := attributevalue.MarshalMap(JobItem{ID: "JOB1", Status: StatusPending})
 	if err != nil {
 		t.Fatal(err)
@@ -124,6 +127,7 @@ func TestGetJob(t *testing.T) {
 }
 
 func TestGetJobNotFound(t *testing.T) {
+	t.Parallel()
 	_, err := mustNewStore(t, &fakeDB{}).GetJob(t.Context(), "JOB1")
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
@@ -131,6 +135,7 @@ func TestGetJobNotFound(t *testing.T) {
 }
 
 func TestListPublishedListings(t *testing.T) {
+	t.Parallel()
 	jobAV, err := attributevalue.MarshalMap(JobItem{
 		PK:         JobPK("J1"),
 		SK:         SortKeyMeta,
@@ -196,6 +201,7 @@ func TestListPublishedListings(t *testing.T) {
 }
 
 func TestSetOrder(t *testing.T) {
+	t.Parallel()
 	db := &fakeDB{}
 	if err := mustNewStore(t, db).SetOrder(t.Context(), JobPK("JOB1"), "", "ORDER1", 5000); err != nil {
 		t.Fatal(err)
@@ -227,6 +233,7 @@ func TestSetOrder(t *testing.T) {
 }
 
 func TestSetOrderRetry(t *testing.T) {
+	t.Parallel()
 	db := &fakeDB{}
 	if err := mustNewStore(t, db).SetOrder(t.Context(), JobPK("JOB1"), "ORDER1", "ORDER2", 5000); err != nil {
 		t.Fatal(err)
@@ -255,6 +262,7 @@ func TestSetOrderRetry(t *testing.T) {
 }
 
 func TestPublish(t *testing.T) {
+	t.Parallel()
 	db := &fakeDB{}
 	p := PublishParams{ExpiresAt: 1700000000, PinnedUntil: 1700000000, TTL: 1700000000, ManageTokenHash: "hash123"}
 	if err := mustNewStore(t, db).Publish(t.Context(), JobPK("JOB1"), "ORDER1", "mock_abc", p); err != nil {
@@ -279,6 +287,7 @@ func TestPublish(t *testing.T) {
 }
 
 func TestPublishFree(t *testing.T) {
+	t.Parallel()
 	db := &fakeDB{}
 	// Pass a non-zero PinnedUntil to prove PublishFree never writes pinnedUntil.
 	p := PublishParams{ExpiresAt: 1700000000, PinnedUntil: 1700000000, TTL: 1700000000, ManageTokenHash: "hash123"}
@@ -316,6 +325,7 @@ func TestPublishFree(t *testing.T) {
 }
 
 func TestUpdatesMapConditionFailureToNotPending(t *testing.T) {
+	t.Parallel()
 	db := &fakeDB{updateErr: &types.ConditionalCheckFailedException{}}
 	s := mustNewStore(t, db)
 
@@ -334,6 +344,7 @@ func TestUpdatesMapConditionFailureToNotPending(t *testing.T) {
 }
 
 func TestSetOrderPropagatesOtherErrors(t *testing.T) {
+	t.Parallel()
 	want := errors.New("dynamo down")
 	s := mustNewStore(t, &fakeDB{updateErr: want})
 
@@ -349,6 +360,7 @@ func TestSetOrderPropagatesOtherErrors(t *testing.T) {
 }
 
 func TestPutReport(t *testing.T) {
+	t.Parallel()
 	db := &fakeDB{}
 	item := ReportItem{
 		PK:            ReportPartitionKey,
@@ -385,6 +397,7 @@ func TestPutReport(t *testing.T) {
 }
 
 func TestPutAndGetServiceContacts(t *testing.T) {
+	t.Parallel()
 	db := &fakeDB{}
 	item := ServiceItem{
 		PK:          ServicePK("S1"),
@@ -425,7 +438,9 @@ func TestPutAndGetServiceContacts(t *testing.T) {
 }
 
 func TestListingExpiryFieldsRoundTrip(t *testing.T) {
+	t.Parallel()
 	t.Run("job", func(t *testing.T) {
+		t.Parallel()
 		db := &fakeDB{}
 		s := mustNewStore(t, db)
 		if err := s.PutJob(t.Context(), JobItem{ID: "J1", ExpiresAt: 100, PinnedUntil: 200}); err != nil {
@@ -455,6 +470,7 @@ func TestListingExpiryFieldsRoundTrip(t *testing.T) {
 	})
 
 	t.Run("market", func(t *testing.T) {
+		t.Parallel()
 		db := &fakeDB{}
 		s := mustNewStore(t, db)
 		if err := s.PutMarket(t.Context(), MarketItem{ID: "M1", ExpiresAt: 300, PinnedUntil: 400}); err != nil {
@@ -471,6 +487,7 @@ func TestListingExpiryFieldsRoundTrip(t *testing.T) {
 	})
 
 	t.Run("service", func(t *testing.T) {
+		t.Parallel()
 		db := &fakeDB{}
 		s := mustNewStore(t, db)
 		if err := s.PutService(t.Context(), ServiceItem{ID: "S1", ExpiresAt: 500, PinnedUntil: 600}); err != nil {
@@ -488,7 +505,9 @@ func TestListingExpiryFieldsRoundTrip(t *testing.T) {
 }
 
 func TestRemove(t *testing.T) {
+	t.Parallel()
 	t.Run("removes published listing when token hash matches", func(t *testing.T) {
+		t.Parallel()
 		db := &fakeDB{}
 		err := mustNewStore(t, db).Remove(t.Context(), JobPK("JOB1"), "hash123", "2026-12-04T00:00:00Z", 1700000000)
 		if err != nil {
@@ -522,6 +541,7 @@ func TestRemove(t *testing.T) {
 	})
 
 	t.Run("empty manageTokenHash rejected before calling db", func(t *testing.T) {
+		t.Parallel()
 		db := &fakeDB{}
 		err := mustNewStore(t, db).Remove(t.Context(), JobPK("JOB1"), "", "2026-12-04T00:00:00Z", 1700000000)
 		if !errors.Is(err, ErrNotPublished) {
@@ -533,6 +553,7 @@ func TestRemove(t *testing.T) {
 	})
 
 	t.Run("condition failure maps to ErrNotPublished", func(t *testing.T) {
+		t.Parallel()
 		db := &fakeDB{updateErr: &types.ConditionalCheckFailedException{}}
 		err := mustNewStore(t, db).Remove(t.Context(), JobPK("JOB1"), "hash123", "2026-12-04T00:00:00Z", 1700000000)
 		if !errors.Is(err, ErrNotPublished) {
@@ -541,6 +562,7 @@ func TestRemove(t *testing.T) {
 	})
 
 	t.Run("other dynamo errors propagate", func(t *testing.T) {
+		t.Parallel()
 		want := errors.New("dynamo down")
 		db := &fakeDB{updateErr: want}
 		err := mustNewStore(t, db).Remove(t.Context(), JobPK("JOB1"), "hash123", "2026-12-04T00:00:00Z", 1700000000)
@@ -551,7 +573,9 @@ func TestRemove(t *testing.T) {
 }
 
 func TestManageFieldsRoundTrip(t *testing.T) {
+	t.Parallel()
 	t.Run("job", func(t *testing.T) {
+		t.Parallel()
 		db := &fakeDB{}
 		s := mustNewStore(t, db)
 		if err := s.PutJob(t.Context(), JobItem{ID: "J1", ManageTokenHash: "h1", RemovedAt: "2026-12-04T00:00:00Z"}); err != nil {
@@ -581,6 +605,7 @@ func TestManageFieldsRoundTrip(t *testing.T) {
 	})
 
 	t.Run("market", func(t *testing.T) {
+		t.Parallel()
 		db := &fakeDB{}
 		s := mustNewStore(t, db)
 		if err := s.PutMarket(t.Context(), MarketItem{ID: "M1", ManageTokenHash: "h2", RemovedAt: "2026-12-04T00:00:00Z"}); err != nil {
@@ -597,6 +622,7 @@ func TestManageFieldsRoundTrip(t *testing.T) {
 	})
 
 	t.Run("service", func(t *testing.T) {
+		t.Parallel()
 		db := &fakeDB{}
 		s := mustNewStore(t, db)
 		if err := s.PutService(t.Context(), ServiceItem{ID: "S1", ManageTokenHash: "h3", RemovedAt: "2026-12-04T00:00:00Z"}); err != nil {

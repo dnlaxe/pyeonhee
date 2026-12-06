@@ -27,6 +27,7 @@ func postContact(t *testing.T, st *fakeStore, body string) *httptest.ResponseRec
 }
 
 func TestContactValidation(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		body     string
@@ -95,6 +96,7 @@ func TestContactValidation(t *testing.T) {
 }
 
 func TestContactRejectsExpiredListings(t *testing.T) {
+	t.Parallel()
 	past := time.Now().Add(-time.Minute).Unix()
 	tests := []struct {
 		name string

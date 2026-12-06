@@ -20,6 +20,7 @@ func postManageRoute(a *App, path, body string) *httptest.ResponseRecorder {
 }
 
 func TestManageListingReturnsStatusByKind(t *testing.T) {
+	t.Parallel()
 	const token = "secret-manage-token"
 	hash := hashManageToken(token)
 	future := time.Now().Add(24 * time.Hour).Unix()
@@ -82,6 +83,7 @@ func TestManageListingReturnsStatusByKind(t *testing.T) {
 }
 
 func TestManageListingLifecycleStates(t *testing.T) {
+	t.Parallel()
 	const token = "secret-manage-token"
 	hash := hashManageToken(token)
 	past := time.Now().Add(-time.Hour).Unix()
@@ -127,6 +129,7 @@ func TestManageListingLifecycleStates(t *testing.T) {
 }
 
 func TestManageListingRejectsInvalidRequests(t *testing.T) {
+	t.Parallel()
 	hash := hashManageToken("good-token")
 
 	tests := []struct {
@@ -157,6 +160,7 @@ func TestManageListingRejectsInvalidRequests(t *testing.T) {
 }
 
 func TestTakedownListingRemovesByKind(t *testing.T) {
+	t.Parallel()
 	const token = "secret-manage-token"
 	hash := hashManageToken(token)
 	future := time.Now().Add(24 * time.Hour).Unix()
@@ -227,6 +231,7 @@ func TestTakedownListingRemovesByKind(t *testing.T) {
 }
 
 func TestTakedownListingEdgeCases(t *testing.T) {
+	t.Parallel()
 	hash := hashManageToken("good-token")
 	future := time.Now().Add(time.Hour).Unix()
 	past := time.Now().Add(-time.Hour).Unix()

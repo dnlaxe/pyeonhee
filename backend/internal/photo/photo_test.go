@@ -27,6 +27,7 @@ func mustNewStore(t *testing.T, fake *fakeS3) *Store {
 }
 
 func TestNew(t *testing.T) {
+	t.Parallel()
 	fake := &fakeS3{}
 	tests := []struct {
 		name       string
@@ -44,6 +45,7 @@ func TestNew(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			st, err := New(tt.cfg)
 			if tt.wantErr != nil {
 				if !errors.Is(err, tt.wantErr) {
@@ -62,6 +64,7 @@ func TestNew(t *testing.T) {
 }
 
 func TestSpecValidate(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		spec    Spec
@@ -78,6 +81,7 @@ func TestSpecValidate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			ext, msg := tt.spec.Validate()
 			if tt.wantErr && msg == "" {
 				t.Fatalf("expected error for %+v", tt.spec)
@@ -90,6 +94,7 @@ func TestSpecValidate(t *testing.T) {
 }
 
 func TestTmpKeyFor(t *testing.T) {
+	t.Parallel()
 	got, err := tmpKeyFor("media/abc123.jpg")
 	if err != nil || got != "tmp/abc123.jpg" {
 		t.Fatalf("tmpKeyFor valid = (%q, %v), want (\"tmp/abc123.jpg\", nil)", got, err)
@@ -147,7 +152,9 @@ func (f *fakeS3) PresignPutObject(_ context.Context, in *s3.PutObjectInput, optF
 }
 
 func TestStorePresignUpload(t *testing.T) {
+	t.Parallel()
 	t.Run("valid spec", func(t *testing.T) {
+		t.Parallel()
 		fake := &fakeS3{presignURL: "https://s3.example/signed-put"}
 		st := mustNewStore(t, fake)
 
@@ -180,6 +187,7 @@ func TestStorePresignUpload(t *testing.T) {
 	})
 
 	t.Run("invalid spec skips presign", func(t *testing.T) {
+		t.Parallel()
 		fake := &fakeS3{}
 		st := mustNewStore(t, fake)
 
@@ -196,6 +204,7 @@ func TestStorePresignUpload(t *testing.T) {
 	})
 
 	t.Run("presigner error", func(t *testing.T) {
+		t.Parallel()
 		boom := errors.New("sign failed")
 		fake := &fakeS3{presignErr: boom}
 		st := mustNewStore(t, fake)
@@ -211,7 +220,9 @@ func TestStorePresignUpload(t *testing.T) {
 }
 
 func TestStoreCheckUpload(t *testing.T) {
+	t.Parallel()
 	t.Run("valid upload", func(t *testing.T) {
+		t.Parallel()
 		fake := &fakeS3{
 			headOut: &s3.HeadObjectOutput{
 				ContentType:   new("image/jpeg"),
@@ -231,6 +242,7 @@ func TestStoreCheckUpload(t *testing.T) {
 	})
 
 	t.Run("invalid media key skips head", func(t *testing.T) {
+		t.Parallel()
 		fake := &fakeS3{}
 		st := mustNewStore(t, fake)
 
@@ -243,6 +255,7 @@ func TestStoreCheckUpload(t *testing.T) {
 	})
 
 	t.Run("not found maps to ErrBadPhoto", func(t *testing.T) {
+		t.Parallel()
 		fake := &fakeS3{headErr: &types.NotFound{}}
 		st := mustNewStore(t, fake)
 
@@ -252,6 +265,7 @@ func TestStoreCheckUpload(t *testing.T) {
 	})
 
 	t.Run("unexpected s3 error propagates", func(t *testing.T) {
+		t.Parallel()
 		boom := errors.New("access denied")
 		fake := &fakeS3{headErr: boom}
 		st := mustNewStore(t, fake)
@@ -275,6 +289,7 @@ func TestStoreCheckUpload(t *testing.T) {
 	}
 	for _, tt := range badMeta {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			fake := &fakeS3{
 				headOut: &s3.HeadObjectOutput{
 					ContentType:   new(tt.ctype),
@@ -291,7 +306,9 @@ func TestStoreCheckUpload(t *testing.T) {
 }
 
 func TestStorePromote(t *testing.T) {
+	t.Parallel()
 	t.Run("valid promote", func(t *testing.T) {
+		t.Parallel()
 		fake := &fakeS3{}
 		st := mustNewStore(t, fake)
 
@@ -307,6 +324,7 @@ func TestStorePromote(t *testing.T) {
 	})
 
 	t.Run("invalid media key skips copy", func(t *testing.T) {
+		t.Parallel()
 		fake := &fakeS3{}
 		st := mustNewStore(t, fake)
 
@@ -319,12 +337,28 @@ func TestStorePromote(t *testing.T) {
 	})
 
 	t.Run("copy error propagates", func(t *testing.T) {
+		t.Parallel()
 		boom := errors.New("copy failed")
 		fake := &fakeS3{copyErr: boom}
 		st := mustNewStore(t, fake)
 
 		if err := st.Promote(t.Context(), "media/abc.jpg"); !errors.Is(err, boom) || err.Error() == boom.Error() {
 			t.Fatalf("err = %v, want wrapped %v", err, boom)
+		}
+	})
+}
+
+func FuzzTmpKeyFor(f *testing.F) {
+	for _, seed := range []string{"media/abc.jpg", "", "media/", "media/../x.jpg", "media/a/b.jpg", "tmp/abc.jpg"} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, key string) {
+		got, err := tmpKeyFor(key)
+		if err != nil {
+			return
+		}
+		if !strings.HasPrefix(got, TmpPrefix) || strings.Contains(got, "..") || strings.Count(got, "/") != 1 {
+			t.Fatalf("tmpKeyFor(%q) returned unsafe key %q", key, got)
 		}
 	})
 }

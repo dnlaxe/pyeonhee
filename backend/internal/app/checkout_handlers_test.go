@@ -31,6 +31,7 @@ func postCheckout(t *testing.T, st *fakeStore, photos PhotoStore, body string) *
 }
 
 func TestCheckoutSavesOrder(t *testing.T) {
+	t.Parallel()
 	st := &fakeStore{job: storedJob(store.StatusPending, "")}
 	rec := postCheckout(t, st, nil, `{"kind":"job","id":"JOB1"}`)
 
@@ -54,6 +55,7 @@ func TestCheckoutSavesOrder(t *testing.T) {
 }
 
 func TestCheckoutRetryReplacesPendingOrder(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		st     *fakeStore
@@ -102,6 +104,7 @@ func TestCheckoutRetryReplacesPendingOrder(t *testing.T) {
 }
 
 func TestCheckoutMultipleRetriesAndConfirmFlow(t *testing.T) {
+	t.Parallel()
 	st := &fakeStore{job: storedJob(store.StatusPending, "")}
 
 	decodeOrder := func(rec *httptest.ResponseRecorder) checkoutResponse {
@@ -163,6 +166,7 @@ func TestCheckoutMultipleRetriesAndConfirmFlow(t *testing.T) {
 }
 
 func TestCheckoutRetryStillChecksTTLAndPhotos(t *testing.T) {
+	t.Parallel()
 	t.Run("expired ttl", func(t *testing.T) {
 		expired := storedJob(store.StatusPending, "ORDER1")
 		expired.TTL = time.Now().Add(-time.Minute).Unix()
@@ -193,6 +197,7 @@ func TestCheckoutRetryStillChecksTTLAndPhotos(t *testing.T) {
 }
 
 func TestCheckoutRetryConflicts(t *testing.T) {
+	t.Parallel()
 	t.Run("concurrent retry on checkout", func(t *testing.T) {
 		st := &fakeStore{
 			job:      storedJob(store.StatusPending, "ORDER1"),
@@ -226,6 +231,7 @@ func TestCheckoutRetryConflicts(t *testing.T) {
 }
 
 func TestCheckoutVerifiesPhotos(t *testing.T) {
+	t.Parallel()
 	jobWithLogo := storedJob(store.StatusPending, "")
 	jobWithLogo.Logo = "media/logo.png"
 
@@ -251,6 +257,7 @@ func TestCheckoutVerifiesPhotos(t *testing.T) {
 }
 
 func TestCheckoutRejectsExpiredTTL(t *testing.T) {
+	t.Parallel()
 	expired := storedJob(store.StatusPending, "")
 	expired.TTL = time.Now().Add(-time.Minute).Unix()
 	st := &fakeStore{job: expired}
@@ -265,6 +272,7 @@ func TestCheckoutRejectsExpiredTTL(t *testing.T) {
 }
 
 func TestCheckoutRejects(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		job      *store.JobItem
@@ -307,6 +315,7 @@ func postConfirm(t *testing.T, st *fakeStore, photos PhotoStore, body string) *h
 const goodConfirm = `{"kind":"job","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`
 
 func TestConfirmPublishesJob(t *testing.T) {
+	t.Parallel()
 	st := &fakeStore{job: storedJob(store.StatusPending, "ORDER1")}
 	rec := postConfirm(t, st, nil, goodConfirm)
 
@@ -322,6 +331,7 @@ func TestConfirmPublishesJob(t *testing.T) {
 }
 
 func TestConfirmPromotesPhotos(t *testing.T) {
+	t.Parallel()
 	job := storedJob(store.StatusPending, "ORDER1")
 	job.Logo = "media/logo.png"
 	st := &fakeStore{job: job}
@@ -340,6 +350,7 @@ func TestConfirmPromotesPhotos(t *testing.T) {
 }
 
 func TestConfirmIsSafeToRepeat(t *testing.T) {
+	t.Parallel()
 	st := &fakeStore{job: storedJob(store.StatusPublished, "ORDER1")}
 	rec := postConfirm(t, st, nil, goodConfirm)
 
@@ -352,6 +363,7 @@ func TestConfirmIsSafeToRepeat(t *testing.T) {
 }
 
 func TestConfirmRejects(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		job    *store.JobItem
@@ -400,6 +412,7 @@ func (f *fakeMail) SendPublished(_ context.Context, to, _, link, manageLink stri
 }
 
 func TestConfirmServiceSendsReceiptToPosterEmail(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		posterEmail string
@@ -450,6 +463,7 @@ func postPublish(t *testing.T, st *fakeStore, photos PhotoStore, mailer mail.Sen
 }
 
 func TestPublishFreeListing(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		st     *fakeStore
@@ -497,6 +511,7 @@ func TestPublishFreeListing(t *testing.T) {
 }
 
 func TestPublishFreeChecksAndPromotesPhotos(t *testing.T) {
+	t.Parallel()
 	t.Run("valid photo is checked and promoted", func(t *testing.T) {
 		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Logo: "media/logo.png", Status: store.StatusPending}}
 		photos := &fakePhotoStore{}
@@ -531,6 +546,7 @@ func TestPublishFreeChecksAndPromotesPhotos(t *testing.T) {
 }
 
 func TestPublishFreeIsIdempotent(t *testing.T) {
+	t.Parallel()
 	st := &fakeStore{job: &store.JobItem{ID: "JOB1", PosterEmail: "job@example.com", Status: store.StatusPublished}}
 	mailer := &fakeMail{}
 
@@ -544,6 +560,7 @@ func TestPublishFreeIsIdempotent(t *testing.T) {
 }
 
 func TestPublishFreeRejects(t *testing.T) {
+	t.Parallel()
 	expired := &store.JobItem{ID: "JOB1", Status: store.StatusPending, TTL: time.Now().Add(-time.Minute).Unix()}
 	tests := []struct {
 		name       string
@@ -577,6 +594,7 @@ func TestPublishFreeRejects(t *testing.T) {
 }
 
 func TestConfirmSetsExpiryAndPinDurationByKind(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		st      *fakeStore
@@ -626,6 +644,7 @@ func TestConfirmSetsExpiryAndPinDurationByKind(t *testing.T) {
 }
 
 func TestPublishFreeSetsExpiryByKindWithoutPinUntil(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		st      *fakeStore
@@ -675,6 +694,7 @@ func TestPublishFreeSetsExpiryByKindWithoutPinUntil(t *testing.T) {
 }
 
 func TestPaymentsDisabledWhenPinsDisabled(t *testing.T) {
+	t.Parallel()
 	t.Run("checkout returns 403", func(t *testing.T) {
 		st := &fakeStore{job: storedJob(store.StatusPending, "")}
 		a := mustNewApp(t, Config{Store: st, Payments: payment.Mock{}, Mail: mail.Nop{}, PinsEnabled: false})
@@ -728,6 +748,7 @@ func assertManageLinkMatchesHash(t *testing.T, manageLink, wantPath, gotHash str
 }
 
 func TestConfirmPaymentSavesManageTokenHashAndEmailsLink(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name           string
 		st             *fakeStore
@@ -778,6 +799,7 @@ func TestConfirmPaymentSavesManageTokenHashAndEmailsLink(t *testing.T) {
 }
 
 func TestPublishFreeSavesManageTokenHashAndEmailsLink(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name           string
 		st             *fakeStore
@@ -828,6 +850,7 @@ func TestPublishFreeSavesManageTokenHashAndEmailsLink(t *testing.T) {
 }
 
 func TestPublishRetryDoesNotOverwriteTokenOrResendEmail(t *testing.T) {
+	t.Parallel()
 	t.Run("paid confirm retry", func(t *testing.T) {
 		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Pinned: true, Status: store.StatusPublished, OrderID: "ORDER1", ManageTokenHash: "existing-hash"}}
 		mailer := &fakeMail{}
@@ -864,6 +887,7 @@ func TestPublishRetryDoesNotOverwriteTokenOrResendEmail(t *testing.T) {
 }
 
 func TestPublishEmailFailureLogsWithoutSecretsOrPII(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
 	st := &fakeStore{job: &store.JobItem{

@@ -22,6 +22,7 @@ func validCreateJobRequest() CreateJobRequest {
 }
 
 func TestCreateJobRequestValidate(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		modify    func(r *CreateJobRequest)
@@ -68,6 +69,7 @@ func TestCreateJobRequestValidate(t *testing.T) {
 }
 
 func TestCreateJobRequestNormalizeTrimsBeforeValidate(t *testing.T) {
+	t.Parallel()
 	req := validCreateJobRequest()
 	req.Title = "   "
 	req.Email = "  poster@example.com  "
@@ -84,6 +86,7 @@ func TestCreateJobRequestNormalizeTrimsBeforeValidate(t *testing.T) {
 }
 
 func TestCreateJobRequestValidateOptions(t *testing.T) {
+	t.Parallel()
 	validEmploymentTypes := []string{
 		"Full-Time",
 		"Part-Time",

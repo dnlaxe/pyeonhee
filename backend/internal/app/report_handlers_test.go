@@ -26,6 +26,7 @@ func postReport(t *testing.T, st *fakeStore, body string) *httptest.ResponseReco
 }
 
 func TestReportValidation(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		body     string
@@ -94,6 +95,7 @@ func TestReportValidation(t *testing.T) {
 }
 
 func TestReportBotCheckFailed(t *testing.T) {
+	t.Parallel()
 	rec := postReport(t, &fakeStore{}, `{"kind":"job","id":"JOB1","email":"alice@example.com","message":"This listing looks like a scam.","password":"wrong"}`)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusUnauthorized)
@@ -101,6 +103,7 @@ func TestReportBotCheckFailed(t *testing.T) {
 }
 
 func TestReportSuccessForAllKinds(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		kind      store.EntityType
@@ -183,6 +186,7 @@ func TestReportSuccessForAllKinds(t *testing.T) {
 }
 
 func TestReportErrors(t *testing.T) {
+	t.Parallel()
 	t.Run("missing listing", func(t *testing.T) {
 		rec := postReport(t, &fakeStore{}, `{"kind":"job","id":"MISSING","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`)
 		if rec.Code != http.StatusNotFound {

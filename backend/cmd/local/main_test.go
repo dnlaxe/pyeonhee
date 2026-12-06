@@ -9,6 +9,7 @@ import (
 )
 
 func TestNewServerTimeouts(t *testing.T) {
+	t.Parallel()
 	srv := newServer(":3000", http.NotFoundHandler())
 	if srv.Addr != ":3000" {
 		t.Fatalf("Addr = %q, want :3000", srv.Addr)
@@ -20,6 +21,7 @@ func TestNewServerTimeouts(t *testing.T) {
 }
 
 func TestRunServerGracefulShutdown(t *testing.T) {
+	t.Parallel()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)

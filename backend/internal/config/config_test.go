@@ -50,3 +50,17 @@ func TestLoadRejectsInvalidBoolEnv(t *testing.T) {
 		t.Fatal("expected error for invalid POSTING_ENABLED bool, got nil")
 	}
 }
+
+func FuzzLoadYAML(f *testing.F) {
+	f.Add([]byte("port: \"8080\"\npins_enabled: true\n"))
+	f.Add([]byte(""))
+	f.Add([]byte(":::not valid yaml:::"))
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = Load(path)
+	})
+}

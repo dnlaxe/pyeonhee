@@ -17,6 +17,7 @@ func validCreateServiceRequest() CreateServiceRequest {
 }
 
 func TestCreateServiceRequestValidateCategories(t *testing.T) {
+	t.Parallel()
 	validCategories := []string{
 		"Visa & Legal",
 		"Tax & Accounting",
@@ -67,6 +68,7 @@ func TestCreateServiceRequestValidateCategories(t *testing.T) {
 }
 
 func TestCreateServiceRequestValidateContacts(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		modify    func(r *CreateServiceRequest)
@@ -200,6 +202,7 @@ func TestCreateServiceRequestValidateContacts(t *testing.T) {
 }
 
 func TestCreateServiceRequestNormalizeTrimsBeforeValidate(t *testing.T) {
+	t.Parallel()
 	t.Run("trims messenger fields", func(t *testing.T) {
 		req := validCreateServiceRequest()
 		req.Email = "  owner@example.com  "

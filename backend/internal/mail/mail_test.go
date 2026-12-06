@@ -35,6 +35,7 @@ func mustNewSES(t *testing.T, client SESClient, from string) *SES {
 }
 
 func TestNewSES(t *testing.T) {
+	t.Parallel()
 	fake := &fakeSES{}
 	tests := []struct {
 		name    string
@@ -49,6 +50,7 @@ func TestNewSES(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			_, err := NewSES(tt.cfg)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("NewSES() err = %v, want %v", err, tt.wantErr)
@@ -58,8 +60,10 @@ func TestNewSES(t *testing.T) {
 }
 
 func TestNewEmptyFromReturnsNop(t *testing.T) {
+	t.Parallel()
 	for _, from := range []string{"", "   "} {
 		t.Run(from, func(t *testing.T) {
+			t.Parallel()
 			sender, err := New(Config{From: from})
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
@@ -71,6 +75,7 @@ func TestNewEmptyFromReturnsNop(t *testing.T) {
 	}
 
 	t.Run("non-empty from with client returns SES", func(t *testing.T) {
+		t.Parallel()
 		sender, err := New(Config{Client: &fakeSES{}, From: "noreply@example.com"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -81,6 +86,7 @@ func TestNewEmptyFromReturnsNop(t *testing.T) {
 	})
 
 	t.Run("non-empty from without client returns ErrInvalidConfig", func(t *testing.T) {
+		t.Parallel()
 		if _, err := New(Config{From: "noreply@example.com"}); !errors.Is(err, ErrInvalidConfig) {
 			t.Fatalf("err = %v, want %v", err, ErrInvalidConfig)
 		}
@@ -106,7 +112,9 @@ func TestNop(t *testing.T) {
 }
 
 func TestSESSendPublished(t *testing.T) {
+	t.Parallel()
 	t.Run("sends published email", func(t *testing.T) {
+		t.Parallel()
 		fake := &fakeSES{}
 		s := mustNewSES(t, fake, "noreply@example.com")
 
@@ -140,6 +148,7 @@ func TestSESSendPublished(t *testing.T) {
 	})
 
 	t.Run("empty manageLink omits takedown section", func(t *testing.T) {
+		t.Parallel()
 		fake := &fakeSES{}
 		s := mustNewSES(t, fake, "noreply@example.com")
 
@@ -153,6 +162,7 @@ func TestSESSendPublished(t *testing.T) {
 	})
 
 	t.Run("empty recipient skips send", func(t *testing.T) {
+		t.Parallel()
 		fake := &fakeSES{}
 		s := mustNewSES(t, fake, "noreply@example.com")
 
@@ -165,6 +175,7 @@ func TestSESSendPublished(t *testing.T) {
 	})
 
 	t.Run("ses error propagates", func(t *testing.T) {
+		t.Parallel()
 		boom := errors.New("ses down")
 		fake := &fakeSES{err: boom}
 		s := mustNewSES(t, fake, "noreply@example.com")
@@ -177,7 +188,9 @@ func TestSESSendPublished(t *testing.T) {
 }
 
 func TestSESSendContact(t *testing.T) {
+	t.Parallel()
 	t.Run("sends contact email", func(t *testing.T) {
+		t.Parallel()
 		fake := &fakeSES{}
 		s := mustNewSES(t, fake, "noreply@example.com")
 
@@ -219,6 +232,7 @@ func TestSESSendContact(t *testing.T) {
 	}
 	for _, tt := range missing {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			fake := &fakeSES{}
 			s := mustNewSES(t, fake, "noreply@example.com")
 
@@ -232,6 +246,7 @@ func TestSESSendContact(t *testing.T) {
 	}
 
 	t.Run("ses error propagates", func(t *testing.T) {
+		t.Parallel()
 		boom := errors.New("ses down")
 		fake := &fakeSES{err: boom}
 		s := mustNewSES(t, fake, "noreply@example.com")
@@ -244,6 +259,7 @@ func TestSESSendContact(t *testing.T) {
 }
 
 func TestSESSourceFormatting(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		from string
@@ -263,6 +279,7 @@ func TestSESSourceFormatting(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			fake := &fakeSES{}
 			s := mustNewSES(t, fake, tt.from)
 
