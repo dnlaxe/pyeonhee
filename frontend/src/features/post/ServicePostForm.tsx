@@ -351,7 +351,7 @@ export function ServicePostForm() {
                 autoCorrect="off"
                 autoCapitalize="none"
                 spellCheck={false}
-                placeholder="ID (e.g. immikorea) or https://pf.kakao.com/..."
+                placeholder="ID or https://pf.kakao.com/..."
                 aria-describedby={
                   errors.contact ? "service-contact-error" : undefined
                 }
