@@ -27,13 +27,31 @@ const (
 )
 
 var (
-	emailPattern           = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
-	webpagePattern         = regexp.MustCompile(`(?i)^https?://\S+$`)
-	kakaoIDPattern         = regexp.MustCompile(`^@?[\p{L}\p{N}._-]{2,64}$`)
-	whatsAppURLPattern     = regexp.MustCompile(`(?i)^https?://(?:www\.)?wa\.me/\+?\d{7,15}(?:/|\?\S*)?$`)
-	whatsAppPhonePattern   = regexp.MustCompile(`^\+?[\d\s().-]+$`)
-	instagramHandlePattern = regexp.MustCompile(`^@?[A-Za-z0-9_](?:[A-Za-z0-9._]{0,28}[A-Za-z0-9_])?$`)
-	instagramURLPattern    = regexp.MustCompile(`(?i)^https?://(?:www\.|m\.)?instagram\.com/([A-Za-z0-9_](?:[A-Za-z0-9._]{0,28}[A-Za-z0-9_])?)/?(?:\?\S*)?$`)
+	emailPattern              = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
+	webpagePattern            = regexp.MustCompile(`(?i)^https?://\S+$`)
+	kakaoIDPattern            = regexp.MustCompile(`^@?[\p{L}\p{N}._-]{2,64}$`)
+	kakaoSchemelessURLPattern = regexp.MustCompile(`(?i)^(?:(?:pf|open|qr|plus|kko)\.kakao\.com|kko\.to)/\S+$`)
+	whatsAppPhonePattern      = regexp.MustCompile(`^\+?[\d\s\p{Zs}().\-\x{2013}\x{2014}\x{2212}]+$`)
+	whatsAppCodePattern       = regexp.MustCompile(`^[A-Za-z0-9_-]{6,64}$`)
+	instagramHandlePattern    = regexp.MustCompile(`^[A-Za-z0-9_](?:[A-Za-z0-9._]{0,28}[A-Za-z0-9_])?$`)
+
+	whatsAppHosts = []string{
+		"wa.me",
+		"www.wa.me",
+		"api.whatsapp.com",
+		"web.whatsapp.com",
+		"whatsapp.com",
+		"www.whatsapp.com",
+		"chat.whatsapp.com",
+	}
+
+	instagramHosts = []string{
+		"instagram.com",
+		"www.instagram.com",
+		"m.instagram.com",
+		"instagr.am",
+		"www.instagr.am",
+	}
 
 	emailOptions        = []store.EmailOption{store.EmailOptionHide, store.EmailOptionShow}
 	jobEmploymentTypes  = []string{"Full-Time", "Part-Time", "Contract / Camp", "Freelance / Gig", "Internship"}
