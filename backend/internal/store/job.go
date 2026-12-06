@@ -8,7 +8,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 )
 
-// JobItem is the DynamoDB representation of a job listing.
 type JobItem struct {
 	PK              string      `dynamodbav:"PK"`
 	SK              string      `dynamodbav:"SK"`
@@ -38,14 +37,12 @@ type JobItem struct {
 	RemovedAt       string      `dynamodbav:"removedAt,omitempty"`
 }
 
-// GetJob retrieves a job listing by id. Returns [ErrNotFound] if absent.
 func (s *Store) GetJob(ctx context.Context, id string) (JobItem, error) {
 	var item JobItem
 	err := s.getMeta(ctx, JobPK(id), &item)
 	return item, err
 }
 
-// PutJob inserts a new job listing, failing if its partition key already exists.
 func (s *Store) PutJob(ctx context.Context, item JobItem) error {
 	av, err := attributevalue.MarshalMap(item)
 	if err != nil {

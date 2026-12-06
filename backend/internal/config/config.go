@@ -1,10 +1,3 @@
-/*
-Package config loads backend runtime configuration from YAML files and
-environment variables.
-
-Call [Load] to start from [Defaults], overlay an optional YAML file when
-present, and apply environment variable overrides.
-*/
 package config
 
 import (
@@ -17,8 +10,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Config holds application startup settings loaded from defaults, YAML, and
-// environment variables.
 type Config struct {
 	Port                 string   `yaml:"port"`
 	TableName            string   `yaml:"table_name"`
@@ -33,7 +24,6 @@ type Config struct {
 	PostingEnabled       bool     `yaml:"posting_enabled"`
 }
 
-// Defaults returns a [Config] populated with safe local-development defaults.
 func Defaults() Config {
 	return Config{
 		Port:             "3000",
@@ -45,9 +35,6 @@ func Defaults() Config {
 	}
 }
 
-// Load builds a [Config] from [Defaults], overlays the YAML file at path if it
-// exists, and applies environment variable overrides. Missing config files are
-// ignored; invalid YAML or boolean environment values return an error.
 func Load(path string) (Config, error) {
 	cfg := Defaults()
 

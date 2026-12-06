@@ -7,7 +7,6 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
-// MarketResponse is the public JSON representation of a market listing.
 type MarketResponse struct {
 	ID          string       `json:"id"`
 	Title       string       `json:"title"`
@@ -22,7 +21,6 @@ type MarketResponse struct {
 	CreatedAt   string       `json:"createdAt"`
 }
 
-// CreateMarketRequest is the JSON request payload for POST /api/market.
 type CreateMarketRequest struct {
 	Email       string            `json:"email"`
 	EmailOption store.EmailOption `json:"emailOption"`

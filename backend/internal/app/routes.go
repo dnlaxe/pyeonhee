@@ -8,8 +8,6 @@ import (
 	"github.com/go-chi/cors"
 )
 
-// NewRouter builds the HTTP API handler with method-aware routes, optional CORS
-// middleware, panic recovery, and debug-level request logging.
 func (a *App) NewRouter() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/listings", a.listListings)

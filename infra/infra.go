@@ -8,22 +8,11 @@ import (
 	"github.com/aws/jsii-runtime-go"
 )
 
-// InfraStackProps configures [NewInfraStack].
 type InfraStackProps struct {
 	awscdk.StackProps
-
-	// Optional: path to the built frontend dist directory. Defaults to
-	// "../frontend/dist".
 	FrontendDistPath string
 }
 
-// NewInfraStack defines the Pyeonhee AWS CDK stack (DynamoDB, S3, Go Lambda,
-// HTTP API Gateway, CloudFront, SNS alerts, CloudWatch alarms, and AWS Budget).
-//
-// All resources attach directly to the returned stack scope so CloudFormation
-// logical IDs remain stable across file refactors. Runtime configuration is
-// read from environment variables (UPLOAD_CORS_ORIGINS is required;
-// SITE_DOMAIN and SITE_CERTIFICATE_ARN must be set or omitted together).
 func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps) awscdk.Stack {
 	var sprops awscdk.StackProps
 	frontendDistPath := "../frontend/dist"

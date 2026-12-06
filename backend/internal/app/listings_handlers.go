@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-// ListingsResponse is the JSON payload returned by GET /api/listings.
 type ListingsResponse struct {
 	Jobs     []JobResponse     `json:"jobs"`
 	Market   []MarketResponse  `json:"market"`
