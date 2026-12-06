@@ -1,4 +1,9 @@
 import { formRules } from "../../config";
+import {
+  formatInstagram,
+  formatKakaoTalk,
+  formatWhatsApp,
+} from "../listings/serviceContacts";
 
 export type JobErrors = {
   email?: string;
@@ -167,30 +172,6 @@ export type ServiceErrors = {
   logo?: string;
 };
 
-function isValidKakaoTalk(value: string): boolean {
-  const { urlPattern, idPattern } = formRules.service.kakaoTalk;
-  return urlPattern.test(value) || idPattern.test(value);
-}
-
-function isValidWhatsApp(value: string): boolean {
-  const { urlPattern, phonePattern, minDigits, maxDigits } =
-    formRules.service.whatsApp;
-  if (urlPattern.test(value)) return true;
-  if (!phonePattern.test(value)) return false;
-  const digits = value.replace(/\D/g, "").length;
-  return digits >= minDigits && digits <= maxDigits;
-}
-
-function isValidInstagram(value: string): boolean {
-  const { urlPattern, handlePattern } = formRules.service.instagram;
-  const urlMatch = urlPattern.exec(value);
-  if (urlMatch) {
-    const handle = urlMatch[1];
-    return Boolean(handle) && !handle.includes("..");
-  }
-  return handlePattern.test(value) && !value.includes("..");
-}
-
 export function validateService(data: FormData): ServiceErrors {
   const errors: ServiceErrors = {};
   const rules = formRules.service;
@@ -253,25 +234,25 @@ export function validateService(data: FormData): ServiceErrors {
   if (kakaoTalk !== "") {
     if (kakaoTalk.length > rules.kakaoTalk.maxLength) {
       errors.kakaoTalk = "Shorten the KakaoTalk ID or link.";
-    } else if (!isValidKakaoTalk(kakaoTalk)) {
+    } else if (formatKakaoTalk(kakaoTalk) === null) {
       errors.kakaoTalk =
-        "Enter a KakaoTalk ID (like immikorea) or a full https:// link.";
+        "Enter a KakaoTalk ID (like immikorea) or a KakaoTalk link.";
     }
   }
 
   if (whatsApp !== "") {
     if (whatsApp.length > rules.whatsApp.maxLength) {
       errors.whatsApp = "Shorten the WhatsApp number or link.";
-    } else if (!isValidWhatsApp(whatsApp)) {
+    } else if (formatWhatsApp(whatsApp) === null) {
       errors.whatsApp =
-        "Enter a phone number (like +82-10-1234-5678) or a wa.me link.";
+        "Enter a phone number (like +82-10-1234-5678) or a WhatsApp link.";
     }
   }
 
   if (instagram !== "") {
     if (instagram.length > rules.instagram.maxLength) {
       errors.instagram = "Shorten the Instagram handle or link.";
-    } else if (!isValidInstagram(instagram)) {
+    } else if (formatInstagram(instagram) === null) {
       errors.instagram =
         "Enter an Instagram handle (like @clinic) or profile link.";
     }

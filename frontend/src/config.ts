@@ -12,15 +12,11 @@ const WEBPAGE_PATTERN = /^https?:\/\/\S+$/i;
 const KAKAO_ID_PATTERN = /^@?[\p{L}\p{N}._-]{2,64}$/u;
 const KAKAO_SCHEMELESS_URL_PATTERN =
   /^(?:(?:pf|open|qr|plus|kko)\.kakao\.com|kko\.to)\/\S+$/i;
-const WHATSAPP_URL_PATTERN =
-  /^https?:\/\/(?:www\.)?wa\.me\/\+?\d{7,15}(?:\/|\?\S*)?$/i;
 const WHATSAPP_PHONE_PATTERN =
   /^\+?[\d\s\p{Zs}().\-\u2013\u2014\u2212]+$/u;
 const WHATSAPP_CODE_PATTERN = /^[A-Za-z0-9_-]{6,64}$/;
 const INSTAGRAM_HANDLE_PATTERN =
-  /^@?[A-Za-z0-9_](?:[A-Za-z0-9._]{0,28}[A-Za-z0-9_])?$/;
-const INSTAGRAM_URL_PATTERN =
-  /^https?:\/\/(?:www\.|m\.)?instagram\.com\/([A-Za-z0-9_](?:[A-Za-z0-9._]{0,28}[A-Za-z0-9_])?)\/?(?:\?\S*)?$/i;
+  /^[A-Za-z0-9_](?:[A-Za-z0-9._]{0,28}[A-Za-z0-9_])?$/;
 const WHATSAPP_HOSTS: ReadonlySet<string> = new Set([
   "wa.me",
   "www.wa.me",
@@ -196,13 +192,11 @@ export const formRules = {
     },
     kakaoTalk: {
       maxLength: 300,
-      urlPattern: WEBPAGE_PATTERN,
       schemelessUrlPattern: KAKAO_SCHEMELESS_URL_PATTERN,
       idPattern: KAKAO_ID_PATTERN,
     },
     whatsApp: {
       maxLength: 200,
-      urlPattern: WHATSAPP_URL_PATTERN,
       phonePattern: WHATSAPP_PHONE_PATTERN,
       codePattern: WHATSAPP_CODE_PATTERN,
       hosts: WHATSAPP_HOSTS,
@@ -212,7 +206,6 @@ export const formRules = {
     instagram: {
       maxLength: 200,
       handlePattern: INSTAGRAM_HANDLE_PATTERN,
-      urlPattern: INSTAGRAM_URL_PATTERN,
       hosts: INSTAGRAM_HOSTS,
     },
     message: BODY_RULE,

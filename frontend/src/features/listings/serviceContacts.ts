@@ -10,7 +10,6 @@ export type ExternalContact = {
 };
 
 const HTTP_PREFIX = /^https?:\/\//i;
-const INSTAGRAM_HANDLE = /^[A-Za-z0-9_](?:[A-Za-z0-9._]{0,28}[A-Za-z0-9_])?$/;
 
 function pathSegments(pathname: string): string[] {
   const trimmed = pathname.replace(/^\/+|\/+$/g, "");
@@ -153,6 +152,11 @@ export function formatInstagram(raw?: string): ExternalContact | null {
     handle = trimmed.replace(/^@/, "");
   }
 
-  if (!INSTAGRAM_HANDLE.test(handle) || handle.includes("..")) return null;
+  if (
+    !formRules.service.instagram.handlePattern.test(handle) ||
+    handle.includes("..")
+  ) {
+    return null;
+  }
   return { href: `https://instagram.com/${handle}`, label: `@${handle}` };
 }
