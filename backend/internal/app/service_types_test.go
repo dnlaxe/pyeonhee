@@ -11,6 +11,7 @@ import (
 )
 
 func TestCreateServiceRequestToItem(t *testing.T) {
+	t.Parallel()
 	req := validCreateServiceRequest()
 	req.Webpage = "https://example.com"
 	req.KakaoTalk = "https://pf.kakao.com/_abc"
@@ -47,6 +48,7 @@ func TestCreateServiceRequestToItem(t *testing.T) {
 }
 
 func TestServiceResponseJSON(t *testing.T) {
+	t.Parallel()
 	t.Run("includes populated messenger contacts", func(t *testing.T) {
 		resp := toServiceResponse(store.ServiceItem{
 			ID:          "svc1",

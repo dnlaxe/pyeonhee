@@ -2,18 +2,22 @@ package mail
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log"
 	netmail "net/mail"
 	"strings"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
-	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/ses"
 	"github.com/aws/aws-sdk-go-v2/service/ses/types"
 )
 
 const senderName = "Pyeonhee"
+
+var (
+	ErrInvalidConfig  = errors.New("invalid config")
+	ErrNotConfigured  = errors.New("mail not configured")
+	ErrMissingAddress = errors.New("missing contact address")
+)
 
 type Sender interface {
 	SendPublished(ctx context.Context, to, title, link, manageLink string) error
@@ -24,13 +28,32 @@ type SESClient interface {
 	SendEmail(ctx context.Context, params *ses.SendEmailInput, optFns ...func(*ses.Options)) (*ses.SendEmailOutput, error)
 }
 
+type Config struct {
+	Client SESClient
+	From   string
+}
+
 type SES struct {
 	client SESClient
 	from   string
 }
 
-func NewSES(client SESClient, from string) SES {
-	return SES{client: client, from: formatFrom(from)}
+func NewSES(cfg Config) (*SES, error) {
+	if cfg.Client == nil {
+		return nil, fmt.Errorf("%w: client is required", ErrInvalidConfig)
+	}
+	from := formatFrom(cfg.From)
+	if from == "" {
+		return nil, fmt.Errorf("%w: from address is required", ErrInvalidConfig)
+	}
+	return &SES{client: cfg.Client, from: from}, nil
+}
+
+func New(cfg Config) (Sender, error) {
+	if strings.TrimSpace(cfg.From) == "" {
+		return Nop{}, nil
+	}
+	return NewSES(cfg)
 }
 
 func formatFrom(from string) string {
@@ -48,29 +71,14 @@ func formatFrom(from string) string {
 	return addr.String()
 }
 
-func New(ctx context.Context, from string) (Sender, error) {
-	from = strings.TrimSpace(from)
-	if from == "" {
-		return Nop{}, nil
-	}
-	cfg, err := awsconfig.LoadDefaultConfig(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return NewSES(ses.NewFromConfig(cfg), from), nil
-}
-
 type Nop struct{}
 
-func (Nop) SendPublished(_ context.Context, to, title, link, manageLink string) error {
-	if manageLink != "" {
-		log.Printf("mail.Nop SendPublished to=%s title=%q link=%s manage=%s", to, title, link, manageLink)
-	}
+func (Nop) SendPublished(_ context.Context, _, _, _, _ string) error {
 	return nil
 }
 
 func (Nop) SendContact(ctx context.Context, to, reply, title, link, message string) error {
-	return fmt.Errorf("mail not configured")
+	return ErrNotConfigured
 }
 
 func (s SES) SendPublished(ctx context.Context, to, title, link, manageLink string) error {
@@ -84,39 +92,45 @@ func (s SES) SendPublished(ctx context.Context, to, title, link, manageLink stri
 	}
 
 	_, err := s.client.SendEmail(ctx, &ses.SendEmailInput{
-		Source: aws.String(s.from),
+		Source: new(s.from),
 		Destination: &types.Destination{
 			ToAddresses: []string{to},
 		},
 		Message: &types.Message{
-			Subject: &types.Content{Data: aws.String(subject)},
+			Subject: &types.Content{Data: new(subject)},
 			Body: &types.Body{
-				Text: &types.Content{Data: aws.String(body)},
+				Text: &types.Content{Data: new(body)},
 			},
 		},
 	})
-	return err
+	if err != nil {
+		return fmt.Errorf("send published email: %w", err)
+	}
+	return nil
 }
 
 func (s SES) SendContact(ctx context.Context, to, replyTo, title, link, message string) error {
 	if to == "" || replyTo == "" {
-		return fmt.Errorf("missing contact address")
+		return ErrMissingAddress
 	}
 	subject := fmt.Sprintf("Message about: %s", title)
 	body := fmt.Sprintf("Someone messaged you on Pyeonhee about: \n%s\n\nFrom: %s\n\n%s\n", link, replyTo, message)
 
 	_, err := s.client.SendEmail(ctx, &ses.SendEmailInput{
-		Source: aws.String(s.from),
+		Source: new(s.from),
 		Destination: &types.Destination{
 			ToAddresses: []string{to},
 		},
 		ReplyToAddresses: []string{replyTo},
 		Message: &types.Message{
-			Subject: &types.Content{Data: aws.String(subject)},
+			Subject: &types.Content{Data: new(subject)},
 			Body: &types.Body{
-				Text: &types.Content{Data: aws.String(body)},
+				Text: &types.Content{Data: new(body)},
 			},
 		},
 	})
-	return err
+	if err != nil {
+		return fmt.Errorf("send contact email: %w", err)
+	}
+	return nil
 }

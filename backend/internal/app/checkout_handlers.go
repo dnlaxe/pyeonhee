@@ -1,19 +1,20 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"log"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/payment"
+	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
@@ -27,8 +28,8 @@ const (
 )
 
 type checkoutRequest struct {
-	Kind string `json:"kind"`
-	ID   string `json:"id"`
+	Kind store.EntityType `json:"kind"`
+	ID   string           `json:"id"`
 }
 
 type checkoutResponse struct {
@@ -37,18 +38,32 @@ type checkoutResponse struct {
 	OrderName string `json:"orderName"`
 }
 
-const (
-	payJob     = "job"
-	payMarket  = "market"
-	payService = "service"
-)
+type confirmRequest struct {
+	Kind       store.EntityType `json:"kind"`
+	ID         string           `json:"id"`
+	OrderID    string           `json:"orderId"`
+	PaymentKey string           `json:"paymentKey"`
+	Amount     int64            `json:"amount"`
+}
+
+type payListing struct {
+	id      string
+	status  store.Status
+	pinned  bool
+	orderID string
+	amount  int64
+	email   string
+	title   string
+	photos  []string
+	ttl     int64
+}
 
 func (a *App) checkout(w http.ResponseWriter, r *http.Request) {
-	if a.PostingDisabled {
+	if a.postingPaused {
 		http.Error(w, "posting is temporarily paused", http.StatusServiceUnavailable)
 		return
 	}
-	if !a.PinsEnabled {
+	if !a.pinsEnabled {
 		http.Error(w, "payments are currently disabled", http.StatusForbidden)
 		return
 	}
@@ -68,11 +83,11 @@ func (a *App) checkout(w http.ResponseWriter, r *http.Request) {
 	var orderName string
 	var pk string
 	switch kind {
-	case payJob:
+	case store.EntityJob:
 		amount, orderName, pk = jobPriceKRW, jobOrderName, store.JobPK(id)
-	case payMarket:
+	case store.EntityMarket:
 		amount, orderName, pk = marketPriceKRW, marketOrderName, store.MarketPK(id)
-	case payService:
+	case store.EntityService:
 		amount, orderName, pk = servicePriceKRW, serviceOrderName, store.ServicePK(id)
 	default:
 		http.Error(w, "invalid json body", http.StatusBadRequest)
@@ -85,7 +100,7 @@ func (a *App) checkout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeInternalError(w, "checkout: get", err)
+		a.writeInternalError(r.Context(), w, "checkout: get", err)
 		return
 	}
 	if listing.status != store.StatusPending {
@@ -105,47 +120,27 @@ func (a *App) checkout(w http.ResponseWriter, r *http.Request) {
 	}
 
 	orderID := rand.Text()
-	err = a.Store.SetOrder(r.Context(), pk, listing.orderID, orderID, amount)
+	err = a.store.SetOrder(r.Context(), pk, listing.orderID, orderID, amount)
 	if err != nil {
 		if errors.Is(err, store.ErrNotPending) {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
-		writeInternalError(w, "checkout", err)
+		a.writeInternalError(r.Context(), w, "checkout", err)
 		return
 	}
 
-	writeJSON(w, http.StatusOK, checkoutResponse{
+	a.writeJSON(r.Context(), w, http.StatusOK, checkoutResponse{
 		OrderID:   orderID,
 		Amount:    amount,
 		OrderName: orderName,
 	})
 }
 
-type confirmRequest struct {
-	Kind       string `json:"kind"`
-	ID         string `json:"id"`
-	OrderID    string `json:"orderId"`
-	PaymentKey string `json:"paymentKey"`
-	Amount     int64  `json:"amount"`
-}
-
-type payListing struct {
-	id      string
-	status  string
-	pinned  bool
-	orderID string
-	amount  int64
-	email   string
-	title   string
-	photos  []string
-	ttl     int64
-}
-
-func (a *App) getPayListing(ctx context.Context, kind, id string) (payListing, error) {
+func (a *App) getPayListing(ctx context.Context, kind store.EntityType, id string) (payListing, error) {
 	switch kind {
-	case payJob:
-		item, err := a.Store.GetJob(ctx, id)
+	case store.EntityJob:
+		item, err := a.store.GetJob(ctx, id)
 		if err != nil {
 			return payListing{}, err
 		}
@@ -154,14 +149,14 @@ func (a *App) getPayListing(ctx context.Context, kind, id string) (payListing, e
 			photos = []string{item.Logo}
 		}
 		return payListing{id: item.ID, status: item.Status, pinned: item.Pinned, orderID: item.OrderID, amount: item.Amount, email: item.PosterEmail, title: item.Title, photos: photos, ttl: item.TTL}, nil
-	case payMarket:
-		item, err := a.Store.GetMarket(ctx, id)
+	case store.EntityMarket:
+		item, err := a.store.GetMarket(ctx, id)
 		if err != nil {
 			return payListing{}, err
 		}
 		return payListing{id: item.ID, status: item.Status, pinned: item.Pinned, orderID: item.OrderID, amount: item.Amount, email: item.PosterEmail, title: item.Title, photos: item.Images, ttl: item.TTL}, nil
-	case payService:
-		item, err := a.Store.GetService(ctx, id)
+	case store.EntityService:
+		item, err := a.store.GetService(ctx, id)
 		if err != nil {
 			return payListing{}, err
 		}
@@ -169,10 +164,7 @@ func (a *App) getPayListing(ctx context.Context, kind, id string) (payListing, e
 		if item.Logo != "" {
 			photos = []string{item.Logo}
 		}
-		email := item.PosterEmail
-		if email == "" {
-			email = item.Contact
-		}
+		email := cmp.Or(item.PosterEmail, item.Contact)
 		return payListing{id: item.ID, status: item.Status, pinned: item.Pinned, orderID: item.OrderID, amount: item.Amount, email: email, title: item.Company, photos: photos, ttl: item.TTL}, nil
 	default:
 		return payListing{}, store.ErrNotFound
@@ -180,7 +172,7 @@ func (a *App) getPayListing(ctx context.Context, kind, id string) (payListing, e
 }
 
 func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
-	if !a.PinsEnabled {
+	if !a.pinsEnabled {
 		http.Error(w, "payments are currently disabled", http.StatusForbidden)
 		return
 	}
@@ -195,7 +187,7 @@ func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
 	}
 	kind := req.Kind
 	switch kind {
-	case payJob, payMarket, payService:
+	case store.EntityJob, store.EntityMarket, store.EntityService:
 	default:
 		http.Error(w, "invalid json body", http.StatusBadRequest)
 		return
@@ -208,12 +200,12 @@ func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeInternalError(w, "confirm: get", err)
+		a.writeInternalError(r.Context(), w, "confirm: get", err)
 		return
 	}
 
 	if listing.status == store.StatusPublished && listing.orderID == req.OrderID {
-		writePaymentConfirmed(w)
+		a.writePaymentConfirmed(r.Context(), w)
 		return
 	}
 	if listing.status != store.StatusPending {
@@ -225,7 +217,7 @@ func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = a.Payments.Confirm(r.Context(), payment.ConfirmRequest{
+	err = a.payments.Confirm(r.Context(), payment.ConfirmRequest{
 		PaymentKey: req.PaymentKey,
 		OrderID:    listing.orderID,
 		Amount:     listing.amount,
@@ -236,7 +228,7 @@ func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil && !errors.Is(err, payment.ErrAlreadyConfirmed) {
-		writeInternalError(w, "confirm: provider", err)
+		a.writeInternalError(r.Context(), w, "confirm: provider", err)
 		return
 	}
 
@@ -246,23 +238,23 @@ func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
 
 	manageToken := rand.Text()
 	pk, _ := listingPK(kind, listing.id)
-	err = a.Store.Publish(r.Context(), pk, listing.orderID, req.PaymentKey, publishParams(kind, time.Now(), true, hashManageToken(manageToken)))
+	err = a.store.Publish(r.Context(), pk, listing.orderID, req.PaymentKey, publishParams(kind, time.Now(), true, hashManageToken(manageToken)))
 	if err != nil {
 		if errors.Is(err, store.ErrNotPending) {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
-		writeInternalError(w, "confirm: publish", err)
+		a.writeInternalError(r.Context(), w, "confirm: publish", err)
 		return
 	}
 
 	a.sendPublishedEmail(r.Context(), kind, listing, manageToken)
 
-	writePaymentConfirmed(w)
+	a.writePaymentConfirmed(r.Context(), w)
 }
 
 func (a *App) publishListing(w http.ResponseWriter, r *http.Request) {
-	if a.PostingDisabled {
+	if a.postingPaused {
 		http.Error(w, "posting is temporarily paused", http.StatusServiceUnavailable)
 		return
 	}
@@ -287,7 +279,7 @@ func (a *App) publishListing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeInternalError(w, "publish: get", err)
+		a.writeInternalError(r.Context(), w, "publish: get", err)
 		return
 	}
 	if listing.pinned {
@@ -295,7 +287,7 @@ func (a *App) publishListing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if listing.status == store.StatusPublished {
-		writePaymentConfirmed(w)
+		a.writePaymentConfirmed(r.Context(), w)
 		return
 	}
 	if listing.status != store.StatusPending {
@@ -314,17 +306,17 @@ func (a *App) publishListing(w http.ResponseWriter, r *http.Request) {
 	}
 
 	manageToken := rand.Text()
-	if err := a.Store.PublishFree(r.Context(), pk, publishParams(req.Kind, time.Now(), false, hashManageToken(manageToken))); err != nil {
+	if err := a.store.PublishFree(r.Context(), pk, publishParams(req.Kind, time.Now(), false, hashManageToken(manageToken))); err != nil {
 		if errors.Is(err, store.ErrNotPending) {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
-		writeInternalError(w, "publish: free", err)
+		a.writeInternalError(r.Context(), w, "publish: free", err)
 		return
 	}
 
 	a.sendPublishedEmail(r.Context(), req.Kind, listing, manageToken)
-	writePaymentConfirmed(w)
+	a.writePaymentConfirmed(r.Context(), w)
 }
 
 func hashManageToken(token string) string {
@@ -332,14 +324,14 @@ func hashManageToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func publishParams(kind string, now time.Time, pinned bool, manageTokenHash string) store.PublishParams {
+func publishParams(kind store.EntityType, now time.Time, pinned bool, manageTokenHash string) store.PublishParams {
 	var dur time.Duration
 	switch kind {
-	case payJob:
+	case store.EntityJob:
 		dur = store.JobListingDuration
-	case payMarket:
+	case store.EntityMarket:
 		dur = store.MarketListingDuration
-	case payService:
+	case store.EntityService:
 		dur = store.ServiceListingDuration
 	}
 	expiresAt := now.Add(dur).Unix()
@@ -354,13 +346,13 @@ func publishParams(kind string, now time.Time, pinned bool, manageTokenHash stri
 	return p
 }
 
-func listingPK(kind, id string) (string, bool) {
+func listingPK(kind store.EntityType, id string) (string, bool) {
 	switch kind {
-	case payJob:
+	case store.EntityJob:
 		return store.JobPK(id), true
-	case payMarket:
+	case store.EntityMarket:
 		return store.MarketPK(id), true
-	case payService:
+	case store.EntityService:
 		return store.ServicePK(id), true
 	default:
 		return "", false
@@ -371,17 +363,17 @@ func (a *App) checkListingPhotos(ctx context.Context, w http.ResponseWriter, op 
 	if len(photos) == 0 {
 		return true
 	}
-	if a.Photos == nil {
-		writeInternalError(w, op, errors.New("UPLOADS_BUCKET not set"))
+	if a.photos == nil {
+		a.writeInternalError(ctx, w, op, errors.New("UPLOADS_BUCKET not set"))
 		return false
 	}
 	for _, key := range photos {
-		if err := a.Photos.CheckUpload(ctx, key); err != nil {
-			if errors.Is(err, errBadPhoto) {
+		if err := a.photos.CheckUpload(ctx, key); err != nil {
+			if errors.Is(err, photo.ErrBadPhoto) {
 				http.Error(w, "photo upload missing", http.StatusUnprocessableEntity)
 				return false
 			}
-			writeInternalError(w, op+": photo", err)
+			a.writeInternalError(ctx, w, op+": photo", err)
 			return false
 		}
 	}
@@ -392,41 +384,41 @@ func (a *App) promoteListingPhotos(ctx context.Context, w http.ResponseWriter, o
 	if len(photos) == 0 {
 		return true
 	}
-	if a.Photos == nil {
-		writeInternalError(w, op, errors.New("UPLOADS_BUCKET not set"))
+	if a.photos == nil {
+		a.writeInternalError(ctx, w, op, errors.New("UPLOADS_BUCKET not set"))
 		return false
 	}
 	for _, key := range photos {
-		if err := a.Photos.Promote(ctx, key); err != nil {
-			writeInternalError(w, op+": promote photo", err)
+		if err := a.photos.Promote(ctx, key); err != nil {
+			a.writeInternalError(ctx, w, op+": promote photo", err)
 			return false
 		}
 	}
 	return true
 }
 
-func (a *App) sendPublishedEmail(ctx context.Context, kind string, listing payListing, manageToken string) {
-	base := strings.TrimRight(a.MediaBaseURL, "/")
+func (a *App) sendPublishedEmail(ctx context.Context, kind store.EntityType, listing payListing, manageToken string) {
+	base := strings.TrimRight(a.mediaBaseURL, "/")
 	var link string
 	switch kind {
-	case payJob:
+	case store.EntityJob:
 		link = base + "/jobs/" + listing.id
-	case payMarket:
+	case store.EntityMarket:
 		link = base + "/market/" + listing.id
-	case payService:
+	case store.EntityService:
 		link = base + "/services/" + listing.id
 	default:
 		link = base
 	}
 	var manageLink string
 	if manageToken != "" {
-		manageLink = base + "/manage/" + kind + "/" + listing.id + "?token=" + url.QueryEscape(manageToken)
+		manageLink = base + "/manage/" + string(kind) + "/" + listing.id + "?token=" + url.QueryEscape(manageToken)
 	}
-	if err := a.Mail.SendPublished(ctx, listing.email, listing.title, link, manageLink); err != nil {
-		log.Printf("mail.SendPublished failed: %v", err)
+	if err := a.mail.SendPublished(ctx, listing.email, listing.title, link, manageLink); err != nil {
+		a.log.ErrorContext(ctx, "send published email failed", "kind", kind, "listing_id", listing.id, "err", err)
 	}
 }
 
-func writePaymentConfirmed(w http.ResponseWriter) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": store.StatusPublished})
+func (a *App) writePaymentConfirmed(ctx context.Context, w http.ResponseWriter) {
+	a.writeJSON(ctx, w, http.StatusOK, map[string]store.Status{"status": store.StatusPublished})
 }

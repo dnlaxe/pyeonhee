@@ -1,18 +1,21 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/botcheck"
-	"github.com/dnlaxe/pyeonhee/backend/internal/config"
+	"github.com/dnlaxe/pyeonhee/backend/internal/mail"
+	"github.com/dnlaxe/pyeonhee/backend/internal/payment"
+	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
@@ -215,8 +218,18 @@ func (f *fakeStore) Remove(_ context.Context, pk, manageTokenHash, removedAt str
 	return nil
 }
 
+func mustNewApp(t *testing.T, cfg Config) *App {
+	t.Helper()
+	a, err := New(cfg)
+	if err != nil {
+		t.Fatalf("New() unexpected error: %v", err)
+	}
+	return a
+}
+
 func TestListListings(t *testing.T) {
-	a := &App{
+	t.Parallel()
+	a := mustNewApp(t, Config{
 		Store: &fakeStore{listings: store.PublishedListings{
 			Jobs: []store.JobItem{
 				{ID: "j-old", Title: "Old", CreatedAt: "2026-01-01T00:00:00Z", Status: store.StatusPublished},
@@ -234,7 +247,7 @@ func TestListListings(t *testing.T) {
 			},
 		}},
 		MediaBaseURL: "https://cdn.example",
-	}
+	})
 
 	req := httptest.NewRequest(http.MethodGet, "/api/listings", nil)
 	rec := httptest.NewRecorder()
@@ -272,7 +285,8 @@ func TestListListings(t *testing.T) {
 }
 
 func TestListListingsEmptyArrays(t *testing.T) {
-	a := &App{Store: &fakeStore{}}
+	t.Parallel()
+	a := mustNewApp(t, Config{Store: &fakeStore{}})
 	req := httptest.NewRequest(http.MethodGet, "/api/listings", nil)
 	rec := httptest.NewRecorder()
 	a.NewRouter().ServeHTTP(rec, req)
@@ -286,7 +300,8 @@ func TestListListingsEmptyArrays(t *testing.T) {
 }
 
 func TestListListingsStoreError(t *testing.T) {
-	a := &App{Store: &fakeStore{listingsErr: errors.New("boom")}}
+	t.Parallel()
+	a := mustNewApp(t, Config{Store: &fakeStore{listingsErr: errors.New("boom")}})
 	req := httptest.NewRequest(http.MethodGet, "/api/listings", nil)
 	rec := httptest.NewRecorder()
 	a.NewRouter().ServeHTTP(rec, req)
@@ -297,10 +312,11 @@ func TestListListingsStoreError(t *testing.T) {
 }
 
 func TestListListingsFiltersExpiredAndUnpinsExpiredPins(t *testing.T) {
+	t.Parallel()
 	past := time.Now().Add(-time.Minute).Unix()
 	future := time.Now().Add(time.Hour).Unix()
 
-	a := &App{
+	a := mustNewApp(t, Config{
 		Store: &fakeStore{listings: store.PublishedListings{
 			Jobs: []store.JobItem{
 				{ID: "j-expired", Title: "Expired", CreatedAt: "2026-01-03T00:00:00Z", Status: store.StatusPublished, ExpiresAt: past},
@@ -317,7 +333,7 @@ func TestListListingsFiltersExpiredAndUnpinsExpiredPins(t *testing.T) {
 				{ID: "s-live", Company: "New Co", CreatedAt: "2026-01-02T00:00:00Z", Status: store.StatusPublished, ExpiresAt: future},
 			},
 		}},
-	}
+	})
 
 	req := httptest.NewRequest(http.MethodGet, "/api/listings", nil)
 	rec := httptest.NewRecorder()
@@ -343,6 +359,7 @@ func TestListListingsFiltersExpiredAndUnpinsExpiredPins(t *testing.T) {
 }
 
 func TestGetListingExpiredReturnsNotFound(t *testing.T) {
+	t.Parallel()
 	past := time.Now().Add(-time.Minute).Unix()
 	tests := []struct {
 		name string
@@ -356,7 +373,7 @@ func TestGetListingExpiredReturnsNotFound(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			a := &App{Store: tt.st}
+			a := mustNewApp(t, Config{Store: tt.st})
 			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
 			rec := httptest.NewRecorder()
 			a.NewRouter().ServeHTTP(rec, req)
@@ -368,6 +385,7 @@ func TestGetListingExpiredReturnsNotFound(t *testing.T) {
 }
 
 func TestGetListingUnpinsAfterPinnedUntil(t *testing.T) {
+	t.Parallel()
 	past := time.Now().Add(-time.Minute).Unix()
 	future := time.Now().Add(time.Hour).Unix()
 
@@ -405,7 +423,7 @@ func TestGetListingUnpinsAfterPinnedUntil(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			a := &App{Store: tt.st}
+			a := mustNewApp(t, Config{Store: tt.st})
 			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
 			rec := httptest.NewRecorder()
 			a.NewRouter().ServeHTTP(rec, req)
@@ -426,7 +444,8 @@ func TestGetListingUnpinsAfterPinnedUntil(t *testing.T) {
 }
 
 func TestGetService(t *testing.T) {
-	a := &App{
+	t.Parallel()
+	a := mustNewApp(t, Config{
 		Store: &fakeStore{service: &store.ServiceItem{
 			ID:        "svc1",
 			Company:   "Visa Help",
@@ -442,7 +461,7 @@ func TestGetService(t *testing.T) {
 			CreatedAt: "2026-01-02T00:00:00Z",
 		}},
 		MediaBaseURL: "https://cdn.example",
-	}
+	})
 	req := httptest.NewRequest(http.MethodGet, "/api/services/svc1", nil)
 	rec := httptest.NewRecorder()
 
@@ -464,7 +483,8 @@ func TestGetService(t *testing.T) {
 }
 
 func TestGetServiceNotFound(t *testing.T) {
-	a := &App{Store: &fakeStore{}}
+	t.Parallel()
+	a := mustNewApp(t, Config{Store: &fakeStore{}})
 	req := httptest.NewRequest(http.MethodGet, "/api/services/missing", nil)
 	rec := httptest.NewRecorder()
 
@@ -476,10 +496,11 @@ func TestGetServiceNotFound(t *testing.T) {
 }
 
 func TestGetServiceUnpublished(t *testing.T) {
-	a := &App{Store: &fakeStore{service: &store.ServiceItem{
+	t.Parallel()
+	a := mustNewApp(t, Config{Store: &fakeStore{service: &store.ServiceItem{
 		ID:     "svc1",
 		Status: store.StatusPending,
-	}}}
+	}}})
 	req := httptest.NewRequest(http.MethodGet, "/api/services/svc1", nil)
 	rec := httptest.NewRecorder()
 
@@ -491,7 +512,8 @@ func TestGetServiceUnpublished(t *testing.T) {
 }
 
 func TestUnknownRouteNotFound(t *testing.T) {
-	a := &App{}
+	t.Parallel()
+	a := mustNewApp(t, Config{Store: &fakeStore{}})
 	req := httptest.NewRequest(http.MethodGet, "/nope", nil)
 	rec := httptest.NewRecorder()
 
@@ -503,7 +525,8 @@ func TestUnknownRouteNotFound(t *testing.T) {
 }
 
 func TestCreateListingRejectsOversizedBody(t *testing.T) {
-	a := &App{}
+	t.Parallel()
+	a := mustNewApp(t, Config{Store: &fakeStore{}})
 	router := a.NewRouter()
 
 	for _, path := range []string{"/api/jobs", "/api/market", "/api/services"} {
@@ -523,19 +546,19 @@ func TestCreateListingRejectsOversizedBody(t *testing.T) {
 
 type fakePhotoStore struct {
 	next       int
-	presigned  []PhotoSpec
+	presigned  []photo.Spec
 	checkErr   error
 	checked    []string
 	promoteErr error
 	promoted   []string
 }
 
-func (f *fakePhotoStore) PresignUpload(_ context.Context, spec PhotoSpec) (string, PhotoUpload, error) {
+func (f *fakePhotoStore) PresignUpload(_ context.Context, spec photo.Spec) (string, photo.Upload, error) {
 	f.next++
 	f.presigned = append(f.presigned, spec)
-	ext := photoExt[spec.ContentType]
-	key := photoPrefix + "p" + string(rune('0'+f.next)) + "." + ext
-	return key, PhotoUpload{Key: key, UploadURL: "https://s3.example/tmp/" + key}, nil
+	ext, _ := spec.Validate()
+	key := photo.MediaPrefix + "p" + string(rune('0'+f.next)) + "." + ext
+	return key, photo.Upload{Key: key, UploadURL: "https://s3.example/tmp/" + key}, nil
 }
 
 func (f *fakePhotoStore) CheckUpload(_ context.Context, mediaKey string) error {
@@ -549,13 +572,14 @@ func (f *fakePhotoStore) Promote(_ context.Context, mediaKey string) error {
 }
 
 func TestCreateMarketPresignsPhotosOnce(t *testing.T) {
+	t.Parallel()
 	st := &fakeStore{}
 	photos := &fakePhotoStore{}
-	a := &App{
+	a := mustNewApp(t, Config{
 		Store:    st,
 		BotCheck: botcheck.Mock{Password: "secret"},
 		Photos:   photos,
-	}
+	})
 
 	body := `{
 		"email":"seller@example.com",
@@ -596,11 +620,12 @@ func TestCreateMarketPresignsPhotosOnce(t *testing.T) {
 }
 
 func TestCreateMarketRejectsListingType(t *testing.T) {
+	t.Parallel()
 	st := &fakeStore{}
-	a := &App{
+	a := mustNewApp(t, Config{
 		Store:    st,
 		BotCheck: botcheck.Mock{Password: "secret"},
-	}
+	})
 
 	body := `{
 		"email":"seller@example.com",
@@ -624,12 +649,13 @@ func TestCreateMarketRejectsListingType(t *testing.T) {
 }
 
 func TestCreateServiceContacts(t *testing.T) {
+	t.Parallel()
 	t.Run("creates service with messenger contacts only", func(t *testing.T) {
 		st := &fakeStore{}
-		a := &App{
+		a := mustNewApp(t, Config{
 			Store:    st,
 			BotCheck: botcheck.Mock{Password: "secret"},
-		}
+		})
 
 		body := `{
 			"email":"  owner@example.com  ",
@@ -662,11 +688,12 @@ func TestCreateServiceContacts(t *testing.T) {
 
 	t.Run("creates pinned service", func(t *testing.T) {
 		st := &fakeStore{}
-		a := &App{
+		a := mustNewApp(t, Config{
 			Store:       st,
+			Payments:    payment.Mock{},
 			BotCheck:    botcheck.Mock{Password: "secret"},
 			PinsEnabled: true,
-		}
+		})
 
 		body := `{
 			"email":"owner@example.com",
@@ -692,10 +719,10 @@ func TestCreateServiceContacts(t *testing.T) {
 	})
 
 	t.Run("rejects service with no contact methods", func(t *testing.T) {
-		a := &App{
+		a := mustNewApp(t, Config{
 			Store:    &fakeStore{},
 			BotCheck: botcheck.Mock{Password: "secret"},
-		}
+		})
 
 		body := `{
 			"email":"owner@example.com",
@@ -720,6 +747,7 @@ func TestCreateServiceContacts(t *testing.T) {
 }
 
 func TestCreateRejectsPinnedWhenPinsDisabled(t *testing.T) {
+	t.Parallel()
 	desc := strings.Repeat("a", minBodyLength)
 	tests := []struct {
 		name string
@@ -746,11 +774,11 @@ func TestCreateRejectsPinnedWhenPinsDisabled(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			st := &fakeStore{}
-			a := &App{
+			a := mustNewApp(t, Config{
 				Store:       st,
 				BotCheck:    botcheck.Mock{Password: "secret"},
 				PinsEnabled: false,
-			}
+			})
 			req := httptest.NewRequest(http.MethodPost, tt.path, strings.NewReader(tt.body))
 			rec := httptest.NewRecorder()
 			a.NewRouter().ServeHTTP(rec, req)
@@ -766,11 +794,11 @@ func TestCreateRejectsPinnedWhenPinsDisabled(t *testing.T) {
 
 	t.Run("unpinned post still allowed", func(t *testing.T) {
 		st := &fakeStore{}
-		a := &App{
+		a := mustNewApp(t, Config{
 			Store:       st,
 			BotCheck:    botcheck.Mock{Password: "secret"},
 			PinsEnabled: false,
-		}
+		})
 		body := `{"email":"a@b.co","emailOption":"hide","title":"Desk","location":"Seoul","category":"Furniture","price":"50000","description":"` + desc + `","pinned":false,"password":"secret"}`
 		req := httptest.NewRequest(http.MethodPost, "/api/market", strings.NewReader(body))
 		rec := httptest.NewRecorder()
@@ -783,11 +811,13 @@ func TestCreateRejectsPinnedWhenPinsDisabled(t *testing.T) {
 }
 
 func TestPostingDisabledReturnsServiceUnavailable(t *testing.T) {
-	a := &App{
-		Store:           &fakeStore{},
-		PinsEnabled:     true,
-		PostingDisabled: true,
-	}
+	t.Parallel()
+	a := mustNewApp(t, Config{
+		Store:         &fakeStore{},
+		Payments:      payment.Mock{},
+		PinsEnabled:   true,
+		PostingPaused: true,
+	})
 	router := a.NewRouter()
 
 	for _, path := range []string{
@@ -819,38 +849,119 @@ func TestPostingDisabledReturnsServiceUnavailable(t *testing.T) {
 	})
 }
 
-func TestNewRequiresTableName(t *testing.T) {
+func TestNew(t *testing.T) {
+	t.Parallel()
+	t.Run("requires store", func(t *testing.T) {
+		if _, err := New(Config{}); !errors.Is(err, ErrInvalidConfig) {
+			t.Fatalf("err = %v, want %v", err, ErrInvalidConfig)
+		}
+	})
 
-	_, err := New(context.Background(), config.Config{})
-	if err == nil {
-		t.Fatal("expected error when TABLE_NAME is empty")
-	}
+	t.Run("requires payments when pins enabled", func(t *testing.T) {
+		if _, err := New(Config{Store: &fakeStore{}, PinsEnabled: true}); !errors.Is(err, ErrInvalidConfig) {
+			t.Fatalf("err = %v, want %v", err, ErrInvalidConfig)
+		}
+	})
+
+	t.Run("applies defaults and clones CORS origins", func(t *testing.T) {
+		origins := []string{"https://a.example"}
+		a, err := New(Config{Store: &fakeStore{}, CORSOrigins: origins})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if _, ok := a.mail.(mail.Nop); !ok {
+			t.Fatalf("mail = %T, want mail.Nop", a.mail)
+		}
+		if _, ok := a.botCheck.(botcheck.Mock); !ok {
+			t.Fatalf("botCheck = %T, want botcheck.Mock", a.botCheck)
+		}
+		if a.log == nil || a.log.Handler() != slog.DiscardHandler {
+			t.Fatalf("log handler = %T, want slog.DiscardHandler", a.log.Handler())
+		}
+		origins[0] = "https://mutated.example"
+		if a.corsOrigins[0] != "https://a.example" {
+			t.Fatalf("corsOrigins mutated to %v", a.corsOrigins)
+		}
+	})
 }
 
-func TestListListingsAgainstDynamoDB(t *testing.T) {
-	if os.Getenv("TABLE_NAME") == "" {
-		t.Skip("TABLE_NAME not set; skipping live DynamoDB check")
-	}
-	cfg := config.Defaults()
-	cfg.TableName = os.Getenv("TABLE_NAME")
-	a, err := New(context.Background(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestInjectedLoggerRecordsInternalErrors(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	a := mustNewApp(t, Config{
+		Store:  &fakeStore{listingsErr: errors.New("ddb timeout")},
+		Logger: logger,
+	})
 
 	req := httptest.NewRequest(http.MethodGet, "/api/listings", nil)
 	rec := httptest.NewRecorder()
-
 	a.NewRouter().ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
 	}
-	var resp ListingsResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("expected JSON listings object, got %q: %v", rec.Body.String(), err)
+	logged := buf.String()
+	if !strings.Contains(logged, `"level":"ERROR"`) || !strings.Contains(logged, "listListings") || !strings.Contains(logged, "ddb timeout") {
+		t.Fatalf("expected structured error log, got: %s", logged)
 	}
-	if resp.Jobs == nil || resp.Market == nil || resp.Services == nil {
-		t.Fatalf("expected non-nil listing slices, got %+v", resp)
+	if strings.Contains(logged, `"level":"INFO"`) {
+		t.Fatalf("unexpected INFO request log: %s", logged)
 	}
+}
+
+func TestRecoverMiddlewareLogsPanicAndReturns500(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	a := mustNewApp(t, Config{
+		Store:  &fakeStore{},
+		Logger: logger,
+	})
+
+	h := a.recoverMiddleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic("kaboom")
+	}))
+	req := httptest.NewRequest(http.MethodGet, "/api/listings", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+	logged := buf.String()
+	if !strings.Contains(logged, `"level":"ERROR"`) || !strings.Contains(logged, "kaboom") {
+		t.Fatalf("expected panic error log, got: %s", logged)
+	}
+}
+
+func TestRouterCORSAndMethodNotAllowed(t *testing.T) {
+	t.Parallel()
+	a := mustNewApp(t, Config{
+		Store:       &fakeStore{},
+		CORSOrigins: []string{"https://pyeonhee.com"},
+	})
+	router := a.NewRouter()
+
+	t.Run("CORS preflight", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodOptions, "/api/listings", nil)
+		req.Header.Set("Origin", "https://pyeonhee.com")
+		req.Header.Set("Access-Control-Request-Method", "POST")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "https://pyeonhee.com" {
+			t.Fatalf("Access-Control-Allow-Origin = %q, want %q", got, "https://pyeonhee.com")
+		}
+	})
+
+	t.Run("unsupported method returns 405", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodDelete, "/api/listings", nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
+		}
+	})
 }

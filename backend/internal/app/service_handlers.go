@@ -7,36 +7,35 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-
+	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
 func (a *App) getService(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
+	id := r.PathValue("id")
 	if id == "" {
 		http.Error(w, "missing id", http.StatusBadRequest)
 		return
 	}
 
-	item, err := a.Store.GetService(r.Context(), id)
+	item, err := a.store.GetService(r.Context(), id)
 	now := time.Now()
 	if errors.Is(err, store.ErrNotFound) || (err == nil && (item.Status != store.StatusPublished || isListingExpired(item.ExpiresAt, now))) {
 		http.Error(w, "service not found", http.StatusNotFound)
 		return
 	}
 	if err != nil {
-		writeInternalError(w, "getService", err)
+		a.writeInternalError(r.Context(), w, "getService", err)
 		return
 	}
 
 	service := toServiceResponse(item, now)
 	service.Logo = a.mediaURL(service.Logo)
-	writeJSON(w, http.StatusOK, service)
+	a.writeJSON(r.Context(), w, http.StatusOK, service)
 }
 
 func (a *App) createService(w http.ResponseWriter, r *http.Request) {
-	if a.PostingDisabled {
+	if a.postingPaused {
 		http.Error(w, "posting is temporarily paused", http.StatusServiceUnavailable)
 		return
 	}
@@ -49,30 +48,30 @@ func (a *App) createService(w http.ResponseWriter, r *http.Request) {
 		writeDecodeError(w, err)
 		return
 	}
-	if req.Pinned && !a.PinsEnabled {
+	if req.Pinned && !a.pinsEnabled {
 		http.Error(w, "pinning is currently disabled", http.StatusForbidden)
 		return
 	}
 
-	if err := a.BotCheck.Verify(r.Context(), req.Password); err != nil {
-		writeBotCheckError(w, err)
+	if err := a.botCheck.Verify(r.Context(), req.Password); err != nil {
+		a.writeBotCheckError(r.Context(), w, err)
 		return
 	}
 
 	req.normalize()
 
 	if errs := req.validate(); len(errs) > 0 {
-		writeValidationErrors(w, errs)
+		a.writeValidationErrors(r.Context(), w, errs)
 		return
 	}
 
-	var specs []PhotoSpec
+	var specs []photo.Spec
 	if req.Logo != nil {
-		specs = []PhotoSpec{*req.Logo}
+		specs = []photo.Spec{*req.Logo}
 	}
 	keys, uploads, err := a.presignPhotos(r.Context(), specs)
 	if err != nil {
-		writeInternalError(w, "createService", err)
+		a.writeInternalError(r.Context(), w, "createService", err)
 		return
 	}
 	var logo string
@@ -81,10 +80,10 @@ func (a *App) createService(w http.ResponseWriter, r *http.Request) {
 	}
 
 	id := rand.Text()
-	if err := a.Store.PutService(r.Context(), req.toServiceItem(id, logo, time.Now())); err != nil {
-		writeInternalError(w, "createService", err)
+	if err := a.store.PutService(r.Context(), req.toServiceItem(id, logo, time.Now())); err != nil {
+		a.writeInternalError(r.Context(), w, "createService", err)
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, createListingResponse{ID: id, Uploads: uploads})
+	a.writeJSON(r.Context(), w, http.StatusCreated, createListingResponse{ID: id, Uploads: uploads})
 }

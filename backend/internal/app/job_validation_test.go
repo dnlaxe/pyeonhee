@@ -3,6 +3,8 @@ package app
 import (
 	"strings"
 	"testing"
+
+	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
 )
 
 func validCreateJobRequest() CreateJobRequest {
@@ -20,6 +22,7 @@ func validCreateJobRequest() CreateJobRequest {
 }
 
 func TestCreateJobRequestValidate(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		modify    func(r *CreateJobRequest)
@@ -40,8 +43,10 @@ func TestCreateJobRequestValidate(t *testing.T) {
 		{"unknown korean level", func(r *CreateJobRequest) { r.Korean = "no korean lol" }, "korean"},
 		{"short description", func(r *CreateJobRequest) { r.Description = "too short" }, "description"},
 		{"korean description counts characters", func(r *CreateJobRequest) { r.Description = strings.Repeat("가", 20) }, "description"},
-		{"bad logo type", func(r *CreateJobRequest) { r.Logo = &PhotoSpec{ContentType: "image/gif", ContentLength: 100} }, "logo"},
-		{"oversized logo", func(r *CreateJobRequest) { r.Logo = &PhotoSpec{ContentType: "image/png", ContentLength: maxPhotoBytes + 1} }, "logo"},
+		{"bad logo type", func(r *CreateJobRequest) { r.Logo = &photo.Spec{ContentType: "image/gif", ContentLength: 100} }, "logo"},
+		{"oversized logo", func(r *CreateJobRequest) {
+			r.Logo = &photo.Spec{ContentType: "image/png", ContentLength: photo.MaxBytes + 1}
+		}, "logo"},
 	}
 
 	for _, tt := range tests {
@@ -64,6 +69,7 @@ func TestCreateJobRequestValidate(t *testing.T) {
 }
 
 func TestCreateJobRequestNormalizeTrimsBeforeValidate(t *testing.T) {
+	t.Parallel()
 	req := validCreateJobRequest()
 	req.Title = "   "
 	req.Email = "  poster@example.com  "
@@ -80,6 +86,7 @@ func TestCreateJobRequestNormalizeTrimsBeforeValidate(t *testing.T) {
 }
 
 func TestCreateJobRequestValidateOptions(t *testing.T) {
+	t.Parallel()
 	validEmploymentTypes := []string{
 		"Full-Time",
 		"Part-Time",

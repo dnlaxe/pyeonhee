@@ -11,6 +11,7 @@ import (
 )
 
 func TestMarketJSONOmitsPosterEmail(t *testing.T) {
+	t.Parallel()
 	item := store.MarketItem{
 		ID:          "market_1",
 		Title:       "Sofa",
@@ -34,6 +35,7 @@ func TestMarketJSONOmitsPosterEmail(t *testing.T) {
 }
 
 func TestMarketJSONIncludesEmailWhenShown(t *testing.T) {
+	t.Parallel()
 	item := store.MarketItem{
 		ID:          "market_1",
 		Title:       "Sofa",
@@ -68,6 +70,7 @@ func validCreateMarketRequest() CreateMarketRequest {
 }
 
 func TestCreateMarketRequestToItem(t *testing.T) {
+	t.Parallel()
 	req := validCreateMarketRequest()
 	now := time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC)
 
@@ -80,6 +83,7 @@ func TestCreateMarketRequestToItem(t *testing.T) {
 }
 
 func TestCreateMarketRequestValidateCategories(t *testing.T) {
+	t.Parallel()
 	validCategories := []string{
 		"Furniture",
 		"Appliances",

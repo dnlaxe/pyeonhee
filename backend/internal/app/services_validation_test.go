@@ -17,6 +17,7 @@ func validCreateServiceRequest() CreateServiceRequest {
 }
 
 func TestCreateServiceRequestValidateCategories(t *testing.T) {
+	t.Parallel()
 	validCategories := []string{
 		"Visa & Legal",
 		"Tax & Accounting",
@@ -67,6 +68,7 @@ func TestCreateServiceRequestValidateCategories(t *testing.T) {
 }
 
 func TestCreateServiceRequestValidateContacts(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		modify    func(r *CreateServiceRequest)
@@ -143,7 +145,9 @@ func TestCreateServiceRequestValidateContacts(t *testing.T) {
 		{"webpage javascript scheme", func(r *CreateServiceRequest) { r.Webpage = "javascript:alert(1)" }, "webpage"},
 		{"webpage missing scheme", func(r *CreateServiceRequest) { r.Webpage = "example.com" }, "webpage"},
 		{"webpage with spaces", func(r *CreateServiceRequest) { r.Webpage = "https://example.com foo" }, "webpage"},
-		{"webpage too long", func(r *CreateServiceRequest) { r.Webpage = "https://example.com/" + strings.Repeat("a", maxWebpageLength) }, "webpage"},
+		{"webpage too long", func(r *CreateServiceRequest) {
+			r.Webpage = "https://example.com/" + strings.Repeat("a", maxWebpageLength)
+		}, "webpage"},
 
 		// Invalid KakaoTalk
 		{"kakaoTalk javascript scheme", func(r *CreateServiceRequest) { r.KakaoTalk = "javascript:alert(1)" }, "kakaoTalk"},
@@ -151,7 +155,9 @@ func TestCreateServiceRequestValidateContacts(t *testing.T) {
 		{"kakaoTalk bare domain", func(r *CreateServiceRequest) { r.KakaoTalk = "pf.kakao.com/_abc" }, "kakaoTalk"},
 		{"kakaoTalk spaces", func(r *CreateServiceRequest) { r.KakaoTalk = "my id" }, "kakaoTalk"},
 		{"kakaoTalk too short", func(r *CreateServiceRequest) { r.KakaoTalk = "a" }, "kakaoTalk"},
-		{"kakaoTalk too long", func(r *CreateServiceRequest) { r.KakaoTalk = "https://pf.kakao.com/" + strings.Repeat("a", maxKakaoTalkLength) }, "kakaoTalk"},
+		{"kakaoTalk too long", func(r *CreateServiceRequest) {
+			r.KakaoTalk = "https://pf.kakao.com/" + strings.Repeat("a", maxKakaoTalkLength)
+		}, "kakaoTalk"},
 
 		// Invalid WhatsApp
 		{"whatsApp too few digits", func(r *CreateServiceRequest) { r.WhatsApp = "12345" }, "whatsApp"},
@@ -159,7 +165,9 @@ func TestCreateServiceRequestValidateContacts(t *testing.T) {
 		{"whatsApp letters", func(r *CreateServiceRequest) { r.WhatsApp = "call-1234567" }, "whatsApp"},
 		{"whatsApp wrong host", func(r *CreateServiceRequest) { r.WhatsApp = "https://evil.com/821012345678" }, "whatsApp"},
 		{"whatsApp javascript scheme", func(r *CreateServiceRequest) { r.WhatsApp = "javascript:1234567" }, "whatsApp"},
-		{"whatsApp too long", func(r *CreateServiceRequest) { r.WhatsApp = "https://wa.me/821012345678?" + strings.Repeat("a", maxWhatsAppLength) }, "whatsApp"},
+		{"whatsApp too long", func(r *CreateServiceRequest) {
+			r.WhatsApp = "https://wa.me/821012345678?" + strings.Repeat("a", maxWhatsAppLength)
+		}, "whatsApp"},
 
 		// Invalid Instagram
 		{"instagram leading dot", func(r *CreateServiceRequest) { r.Instagram = ".clinic" }, "instagram"},
@@ -169,7 +177,9 @@ func TestCreateServiceRequestValidateContacts(t *testing.T) {
 		{"instagram post URL", func(r *CreateServiceRequest) { r.Instagram = "https://instagram.com/p/abc123" }, "instagram"},
 		{"instagram wrong host", func(r *CreateServiceRequest) { r.Instagram = "https://evil.com/seoul" }, "instagram"},
 		{"instagram javascript scheme", func(r *CreateServiceRequest) { r.Instagram = "javascript:alert(1)" }, "instagram"},
-		{"instagram too long", func(r *CreateServiceRequest) { r.Instagram = "https://instagram.com/a?" + strings.Repeat("a", maxInstagramLength) }, "instagram"},
+		{"instagram too long", func(r *CreateServiceRequest) {
+			r.Instagram = "https://instagram.com/a?" + strings.Repeat("a", maxInstagramLength)
+		}, "instagram"},
 	}
 
 	for _, tt := range tests {
@@ -192,6 +202,7 @@ func TestCreateServiceRequestValidateContacts(t *testing.T) {
 }
 
 func TestCreateServiceRequestNormalizeTrimsBeforeValidate(t *testing.T) {
+	t.Parallel()
 	t.Run("trims messenger fields", func(t *testing.T) {
 		req := validCreateServiceRequest()
 		req.Email = "  owner@example.com  "

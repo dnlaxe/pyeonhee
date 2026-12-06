@@ -10,6 +10,7 @@ import (
 var (
 	ErrDeclined         = errors.New("payment declined")
 	ErrAlreadyConfirmed = errors.New("payment already confirmed")
+	ErrUnknownProvider  = errors.New("unknown payment provider")
 )
 
 const MockKeyPrefix = "mock_"
@@ -24,12 +25,16 @@ type Provider interface {
 	Confirm(ctx context.Context, req ConfirmRequest) error
 }
 
-func New(provider string) (Provider, error) {
-	switch provider {
+type Config struct {
+	Provider string
+}
+
+func New(cfg Config) (Provider, error) {
+	switch cfg.Provider {
 	case "mock":
 		return Mock{}, nil
 	default:
-		return nil, fmt.Errorf("unknown PAYMENT_PROVIDER %q", provider)
+		return nil, fmt.Errorf("%w: %q", ErrUnknownProvider, cfg.Provider)
 	}
 }
 

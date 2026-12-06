@@ -2,26 +2,100 @@ package main
 
 import (
 	"context"
-	"log"
+	"log/slog"
+	"os"
 
 	"github.com/aws/aws-lambda-go/lambda"
-	chiadapter "github.com/awslabs/aws-lambda-go-api-proxy/chi"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/ses"
+	"github.com/awslabs/aws-lambda-go-api-proxy/httpadapter"
+
 	"github.com/dnlaxe/pyeonhee/backend/internal/app"
+	"github.com/dnlaxe/pyeonhee/backend/internal/botcheck"
 	"github.com/dnlaxe/pyeonhee/backend/internal/config"
+	"github.com/dnlaxe/pyeonhee/backend/internal/mail"
+	"github.com/dnlaxe/pyeonhee/backend/internal/payment"
+	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
+	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
 func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+
 	cfg, err := config.Load("")
 	if err != nil {
-		log.Fatal(err)
+		logger.Error("load config failed", "err", err)
+		os.Exit(1)
 	}
 
-	a, err := app.New(context.Background(), cfg)
+	ctx := context.Background()
+	awsCfg, err := awsconfig.LoadDefaultConfig(ctx)
 	if err != nil {
-		log.Fatal(err)
+		logger.Error("load aws config failed", "err", err)
+		os.Exit(1)
+	}
+
+	st, err := store.New(store.Config{
+		DB:    dynamodb.NewFromConfig(awsCfg),
+		Table: cfg.TableName,
+	})
+	if err != nil {
+		logger.Error("init store failed", "err", err)
+		os.Exit(1)
+	}
+
+	botCheck, err := botcheck.New(botcheck.Config{
+		Provider:     cfg.BotCheckProvider,
+		MockPassword: cfg.MockBotCheckPassword,
+	})
+	if err != nil {
+		logger.Error("init bot check failed", "err", err)
+		os.Exit(1)
+	}
+
+	payments, err := payment.New(payment.Config{Provider: cfg.PaymentProvider})
+	if err != nil {
+		logger.Error("init payment failed", "err", err)
+		os.Exit(1)
+	}
+
+	mailer, err := mail.New(mail.Config{
+		Client: ses.NewFromConfig(awsCfg),
+		From:   cfg.SESFromEmail,
+	})
+	if err != nil {
+		logger.Error("init mail failed", "err", err)
+		os.Exit(1)
+	}
+
+	var photos app.PhotoStore
+	if cfg.UploadsBucket != "" {
+		photos, err = photo.NewFromAWSConfig(awsCfg, cfg.UploadsBucket)
+		if err != nil {
+			logger.Error("init photo store failed", "err", err)
+			os.Exit(1)
+		}
+	}
+
+	a, err := app.New(app.Config{
+		Store:         st,
+		Payments:      payments,
+		BotCheck:      botCheck,
+		Photos:        photos,
+		Mail:          mailer,
+		Logger:        logger,
+		CORSOrigins:   cfg.CORSOrigins,
+		MediaBaseURL:  cfg.MediaBaseURL,
+		PinsEnabled:   cfg.PinsEnabled,
+		PostingPaused: !cfg.PostingEnabled,
+	})
+	if err != nil {
+		logger.Error("init app failed", "err", err)
+		os.Exit(1)
 	}
 
 	r := a.NewRouter()
-	adapter := chiadapter.NewV2(r)
-	lambda.Start(adapter.ProxyWithContextV2)
+	adapter := httpadapter.NewV2(r)
+	lambda.Start(adapter.ProxyWithContext)
 }

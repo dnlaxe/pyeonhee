@@ -12,7 +12,7 @@ func (a *App) mediaURL(key string) string {
 		return key
 	}
 
-	base := strings.TrimRight(a.MediaBaseURL, "/")
+	base := strings.TrimRight(a.mediaBaseURL, "/")
 	if base == "" {
 		return key
 	}

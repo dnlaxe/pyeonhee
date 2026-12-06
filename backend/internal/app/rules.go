@@ -1,6 +1,10 @@
 package app
 
-import "regexp"
+import (
+	"regexp"
+
+	"github.com/dnlaxe/pyeonhee/backend/internal/store"
+)
 
 // Must match frontend/src/config.ts.
 const (
@@ -19,7 +23,6 @@ const (
 	minShortMessageLength = 10
 	maxShortMessageLength = 2000
 
-	maxPhotoBytes   = 2 << 20
 	maxMarketImages = 3
 )
 
@@ -32,13 +35,7 @@ var (
 	instagramHandlePattern = regexp.MustCompile(`^@?[A-Za-z0-9_](?:[A-Za-z0-9._]{0,28}[A-Za-z0-9_])?$`)
 	instagramURLPattern    = regexp.MustCompile(`(?i)^https?://(?:www\.|m\.)?instagram\.com/([A-Za-z0-9_](?:[A-Za-z0-9._]{0,28}[A-Za-z0-9_])?)/?(?:\?\S*)?$`)
 
-	photoExt = map[string]string{
-		"image/jpeg": "jpg",
-		"image/png":  "png",
-		"image/webp": "webp",
-	}
-
-	emailOptions        = []string{"hide", "show"}
+	emailOptions        = []store.EmailOption{store.EmailOptionHide, store.EmailOptionShow}
 	jobEmploymentTypes  = []string{"Full-Time", "Part-Time", "Contract / Camp", "Freelance / Gig", "Internship"}
 	jobTeachingAreas    = []string{"Hagwon", "Public School", "International & Private School", "University & College", "Adult & Corporate", "Online Teaching", "Tutoring & Test Prep", "Other"}
 	jobNonTeachingAreas = []string{"Tech, IT & Data", "Sales, Trade & Biz Dev", "Marketing & PR", "Translation & Localization", "Design & Creative", "Media, Modeling & Talent", "Hospitality & F&B", "Customer Service & Support", "Operations, Admin & Finance", "Other"}

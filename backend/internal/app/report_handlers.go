@@ -13,11 +13,11 @@ import (
 )
 
 type reportRequest struct {
-	Kind     string `json:"kind"`
-	ID       string `json:"id"`
-	Email    string `json:"email"`
-	Message  string `json:"message"`
-	Password string `json:"password"`
+	Kind     store.EntityType `json:"kind"`
+	ID       string           `json:"id"`
+	Email    string           `json:"email"`
+	Message  string           `json:"message"`
+	Password string           `json:"password"`
 }
 
 func (a *App) report(w http.ResponseWriter, r *http.Request) {
@@ -31,8 +31,8 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := a.BotCheck.Verify(r.Context(), req.Password); err != nil {
-		writeBotCheckError(w, err)
+	if err := a.botCheck.Verify(r.Context(), req.Password); err != nil {
+		a.writeBotCheckError(r.Context(), w, err)
 		return
 	}
 
@@ -61,28 +61,28 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if len(errs) > 0 {
-		writeValidationErrors(w, errs)
+		a.writeValidationErrors(r.Context(), w, errs)
 		return
 	}
 
 	var (
 		title     string
-		status    string
+		status    store.Status
 		expiresAt int64
 		err       error
 	)
 
 	switch req.Kind {
 	case store.EntityJob:
-		item, e := a.Store.GetJob(r.Context(), req.ID)
+		item, e := a.store.GetJob(r.Context(), req.ID)
 		err = e
 		title, status, expiresAt = item.Title, item.Status, item.ExpiresAt
 	case store.EntityMarket:
-		item, e := a.Store.GetMarket(r.Context(), req.ID)
+		item, e := a.store.GetMarket(r.Context(), req.ID)
 		err = e
 		title, status, expiresAt = item.Title, item.Status, item.ExpiresAt
 	case store.EntityService:
-		item, e := a.Store.GetService(r.Context(), req.ID)
+		item, e := a.store.GetService(r.Context(), req.ID)
 		err = e
 		title, status, expiresAt = item.Company, item.Status, item.ExpiresAt
 	default:
@@ -95,7 +95,7 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeInternalError(w, "report: get", err)
+		a.writeInternalError(r.Context(), w, "report: get", err)
 		return
 	}
 	if status != store.StatusPublished || isListingExpired(expiresAt, time.Now()) {
@@ -119,10 +119,10 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 		CreatedAt:     now,
 	}
 
-	if err := a.Store.PutReport(r.Context(), item); err != nil {
-		writeInternalError(w, "report: put", err)
+	if err := a.store.PutReport(r.Context(), item); err != nil {
+		a.writeInternalError(r.Context(), w, "report: put", err)
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, map[string]string{"id": id, "status": "received"})
+	a.writeJSON(r.Context(), w, http.StatusCreated, map[string]string{"id": id, "status": "received"})
 }

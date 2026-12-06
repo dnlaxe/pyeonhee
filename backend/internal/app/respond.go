@@ -1,55 +1,50 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
-	"log"
 	"net/http"
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/botcheck"
 )
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
+const maxListingBodyBytes = 1 << 16
+
+func (a *App) writeJSON(ctx context.Context, w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(v); err != nil {
-		log.Printf("write response: %v", err)
+		a.log.ErrorContext(ctx, "write response failed", "err", err)
 	}
 }
 
-func writeInternalError(w http.ResponseWriter, where string, err error) {
-	if err != nil {
-		log.Printf("%s: %v", where, err)
-	} else {
-		log.Printf("%s", where)
-	}
+func (a *App) writeInternalError(ctx context.Context, w http.ResponseWriter, op string, err error) {
+	a.log.ErrorContext(ctx, "internal error", "op", op, "err", err)
 	http.Error(w, "internal error", http.StatusInternalServerError)
 }
 
-func writeBotCheckError(w http.ResponseWriter, err error) {
+func (a *App) writeBotCheckError(ctx context.Context, w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, botcheck.ErrFailed):
 		http.Error(w, "bot check failed", http.StatusUnauthorized)
 	case errors.Is(err, botcheck.ErrNotConfigured):
 		http.Error(w, "bot check is not configured", http.StatusServiceUnavailable)
 	default:
-		writeInternalError(w, "bot check", err)
+		a.writeInternalError(ctx, w, "bot check", err)
 	}
 }
 
-func writeValidationErrors(w http.ResponseWriter, errs map[string]string) {
+func (a *App) writeValidationErrors(ctx context.Context, w http.ResponseWriter, errs map[string]string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusBadRequest)
 	if err := json.NewEncoder(w).Encode(map[string]any{"errors": errs}); err != nil {
-		log.Printf("write validation errors: %v", err)
+		a.log.ErrorContext(ctx, "write validation errors failed", "err", err)
 	}
 }
 
-const maxListingBodyBytes = 1 << 16
-
 func writeDecodeError(w http.ResponseWriter, err error) {
-	var maxBytesErr *http.MaxBytesError
-	if errors.As(err, &maxBytesErr) {
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
 		return
 	}

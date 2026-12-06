@@ -1,44 +1,88 @@
 package app
 
 import (
-	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
+	"log/slog"
+	"net/http"
+	"time"
+
 	"github.com/go-chi/cors"
 )
 
-func (a *App) NewRouter() *chi.Mux {
-	r := chi.NewRouter()
-	r.Use(middleware.Logger)
-	r.Use(middleware.Recoverer)
-	if len(a.CORSOrigins) > 0 {
-		r.Use(cors.Handler(cors.Options{
-			AllowedOrigins: a.CORSOrigins,
+func (a *App) NewRouter() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/listings", a.listListings)
+
+	mux.HandleFunc("GET /api/jobs/{id}", a.getJob)
+	mux.HandleFunc("GET /api/services/{id}", a.getService)
+	mux.HandleFunc("GET /api/market/{id}", a.getMarket)
+
+	mux.HandleFunc("POST /api/jobs", a.createJob)
+	mux.HandleFunc("POST /api/market", a.createMarket)
+	mux.HandleFunc("POST /api/services", a.createService)
+	mux.HandleFunc("POST /api/listings/publish", a.publishListing)
+	mux.HandleFunc("POST /api/listings/manage", a.manageListing)
+	mux.HandleFunc("POST /api/listings/takedown", a.takedownListing)
+
+	mux.HandleFunc("POST /api/payments/checkout", a.checkout)
+	mux.HandleFunc("POST /api/payments/confirm", a.confirmPayment)
+
+	mux.HandleFunc("POST /api/contact", a.contact)
+	mux.HandleFunc("POST /api/report", a.report)
+
+	var h http.Handler = mux
+	if len(a.corsOrigins) > 0 {
+		h = cors.Handler(cors.Options{
+			AllowedOrigins: a.corsOrigins,
 			AllowedMethods: []string{"GET", "POST", "OPTIONS"},
 			AllowedHeaders: []string{"Accept", "Content-Type"},
 			MaxAge:         300,
-		}))
+		})(h)
 	}
+	h = a.recoverMiddleware(h)
+	h = a.requestLogMiddleware(h)
+	return h
+}
 
-	r.Route("/api", func(r chi.Router) {
-		r.Get("/listings", a.listListings)
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
 
-		r.Get("/jobs/{id}", a.getJob)
-		r.Get("/services/{id}", a.getService)
-		r.Get("/market/{id}", a.getMarket)
+func (w *statusWriter) WriteHeader(code int) {
+	w.status = code
+	w.ResponseWriter.WriteHeader(code)
+}
 
-		r.Post("/jobs", a.createJob)
-		r.Post("/market", a.createMarket)
-		r.Post("/services", a.createService)
-		r.Post("/listings/publish", a.publishListing)
-		r.Post("/listings/manage", a.manageListing)
-		r.Post("/listings/takedown", a.takedownListing)
-
-		r.Post("/payments/checkout", a.checkout)
-		r.Post("/payments/confirm", a.confirmPayment)
-
-		r.Post("/contact", a.contact)
-		r.Post("/report", a.report)
+func (a *App) requestLogMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !a.log.Enabled(r.Context(), slog.LevelDebug) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(sw, r)
+		a.log.DebugContext(r.Context(), "http request",
+			"method", r.Method,
+			"path", r.URL.Path,
+			"status", sw.status,
+			"duration_ms", time.Since(start).Milliseconds(),
+		)
 	})
+}
 
-	return r
+func (a *App) recoverMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				a.log.ErrorContext(r.Context(), "panic recovered",
+					"method", r.Method,
+					"path", r.URL.Path,
+					"panic", rec,
+				)
+				http.Error(w, "internal error", http.StatusInternalServerError)
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
 }

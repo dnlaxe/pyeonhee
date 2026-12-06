@@ -2,90 +2,105 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
+	"slices"
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/botcheck"
-	"github.com/dnlaxe/pyeonhee/backend/internal/config"
 	"github.com/dnlaxe/pyeonhee/backend/internal/mail"
 	"github.com/dnlaxe/pyeonhee/backend/internal/payment"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
-type Store interface {
+var ErrInvalidConfig = errors.New("invalid config")
+
+var _ Store = (*store.Store)(nil)
+
+type ListingReader interface {
 	ListPublishedListings(ctx context.Context) (store.PublishedListings, error)
-
 	GetJob(ctx context.Context, id string) (store.JobItem, error)
-	PutJob(ctx context.Context, item store.JobItem) error
-
 	GetMarket(ctx context.Context, id string) (store.MarketItem, error)
-	PutMarket(ctx context.Context, item store.MarketItem) error
-
 	GetService(ctx context.Context, id string) (store.ServiceItem, error)
+}
+
+type ListingWriter interface {
+	PutJob(ctx context.Context, item store.JobItem) error
+	PutMarket(ctx context.Context, item store.MarketItem) error
 	PutService(ctx context.Context, item store.ServiceItem) error
-
 	PutReport(ctx context.Context, item store.ReportItem) error
+}
 
+type ListingLifecycle interface {
 	SetOrder(ctx context.Context, pk, prevOrderID, orderID string, amount int64) error
 	Publish(ctx context.Context, pk, orderID, paymentKey string, p store.PublishParams) error
 	PublishFree(ctx context.Context, pk string, p store.PublishParams) error
 	Remove(ctx context.Context, pk, manageTokenHash, removedAt string, ttl int64) error
 }
 
-type App struct {
-	Store           Store
-	CORSOrigins     []string
-	MediaBaseURL    string
-	Payments        payment.Provider
-	BotCheck        botcheck.Checker
-	Photos          PhotoStore
-	Mail            mail.Sender
-	PinsEnabled     bool
-	PostingDisabled bool
+type Store interface {
+	ListingReader
+	ListingWriter
+	ListingLifecycle
 }
 
-func New(ctx context.Context, cfg config.Config) (*App, error) {
+type Config struct {
+	Store         Store
+	Payments      payment.Provider
+	BotCheck      botcheck.Checker
+	Photos        PhotoStore
+	Mail          mail.Sender
+	Logger        *slog.Logger
+	CORSOrigins   []string
+	MediaBaseURL  string
+	PinsEnabled   bool
+	PostingPaused bool
+}
 
-	if cfg.TableName == "" {
-		return nil, fmt.Errorf("TABLE_NAME not set")
+type App struct {
+	store         Store
+	corsOrigins   []string
+	mediaBaseURL  string
+	payments      payment.Provider
+	botCheck      botcheck.Checker
+	photos        PhotoStore
+	mail          mail.Sender
+	log           *slog.Logger
+	pinsEnabled   bool
+	postingPaused bool
+}
+
+func New(cfg Config) (*App, error) {
+	if cfg.Store == nil {
+		return nil, fmt.Errorf("%w: store is required", ErrInvalidConfig)
+	}
+	if cfg.PinsEnabled && cfg.Payments == nil {
+		return nil, fmt.Errorf("%w: payments provider is required when pins are enabled", ErrInvalidConfig)
 	}
 
-	st, err := store.NewFromAWS(ctx, cfg.TableName)
-	if err != nil {
-		return nil, err
+	mailer := cfg.Mail
+	if mailer == nil {
+		mailer = mail.Nop{}
 	}
-
-	botCheck, err := botcheck.New(cfg.BotCheckProvider, cfg.MockBotCheckPassword)
-	if err != nil {
-		return nil, err
+	checker := cfg.BotCheck
+	if checker == nil {
+		checker = botcheck.Mock{}
 	}
-
-	payments, err := payment.New(cfg.PaymentProvider)
-	if err != nil {
-		return nil, err
-	}
-
-	mailer, err := mail.New(ctx, cfg.SESFromEmail)
-	if err != nil {
-		return nil, err
-	}
-
-	var photos PhotoStore
-	if cfg.UploadsBucket != "" {
-		photos, err = newS3PhotoStoreFromAWS(ctx, cfg.UploadsBucket)
-		if err != nil {
-			return nil, err
-		}
+	logger := cfg.Logger
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
 	}
 
 	return &App{
-		Store:           st,
-		CORSOrigins:     cfg.CORSOrigins,
-		MediaBaseURL:    cfg.MediaBaseURL,
-		Payments:        payments,
-		BotCheck:        botCheck,
-		Photos:          photos,
-		Mail:            mailer,
-		PinsEnabled:     cfg.PinsEnabled,
-		PostingDisabled: !cfg.PostingEnabled,
+		store:         cfg.Store,
+		corsOrigins:   slices.Clone(cfg.CORSOrigins),
+		mediaBaseURL:  cfg.MediaBaseURL,
+		payments:      cfg.Payments,
+		botCheck:      checker,
+		photos:        cfg.Photos,
+		mail:          mailer,
+		log:           logger,
+		pinsEnabled:   cfg.PinsEnabled,
+		postingPaused: cfg.PostingPaused,
 	}, nil
 }

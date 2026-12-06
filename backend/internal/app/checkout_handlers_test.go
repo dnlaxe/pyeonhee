@@ -1,10 +1,12 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -15,11 +17,13 @@ import (
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/mail"
 	"github.com/dnlaxe/pyeonhee/backend/internal/payment"
+	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
-func postCheckout(st *fakeStore, photos PhotoStore, body string) *httptest.ResponseRecorder {
-	a := &App{Store: st, Photos: photos, PinsEnabled: true}
+func postCheckout(t *testing.T, st *fakeStore, photos PhotoStore, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	a := mustNewApp(t, Config{Store: st, Photos: photos, Payments: payment.Mock{}, PinsEnabled: true})
 	req := httptest.NewRequest(http.MethodPost, "/api/payments/checkout", strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	a.checkout(rec, req)
@@ -27,8 +31,9 @@ func postCheckout(st *fakeStore, photos PhotoStore, body string) *httptest.Respo
 }
 
 func TestCheckoutSavesOrder(t *testing.T) {
+	t.Parallel()
 	st := &fakeStore{job: storedJob(store.StatusPending, "")}
-	rec := postCheckout(st, nil, `{"kind":"job","id":"JOB1"}`)
+	rec := postCheckout(t, st, nil, `{"kind":"job","id":"JOB1"}`)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
@@ -50,6 +55,7 @@ func TestCheckoutSavesOrder(t *testing.T) {
 }
 
 func TestCheckoutRetryReplacesPendingOrder(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		st     *fakeStore
@@ -78,7 +84,7 @@ func TestCheckoutRetryReplacesPendingOrder(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rec := postCheckout(tt.st, nil, tt.body)
+			rec := postCheckout(t, tt.st, nil, tt.body)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
 			}
@@ -98,6 +104,7 @@ func TestCheckoutRetryReplacesPendingOrder(t *testing.T) {
 }
 
 func TestCheckoutMultipleRetriesAndConfirmFlow(t *testing.T) {
+	t.Parallel()
 	st := &fakeStore{job: storedJob(store.StatusPending, "")}
 
 	decodeOrder := func(rec *httptest.ResponseRecorder) checkoutResponse {
@@ -116,30 +123,30 @@ func TestCheckoutMultipleRetriesAndConfirmFlow(t *testing.T) {
 	}
 
 	// 1st checkout -> declined confirm
-	order1 := decodeOrder(postCheckout(st, nil, `{"kind":"job","id":"JOB1"}`))
-	if rec := postConfirm(st, nil, confirmBody(order1.OrderID, "declined_1", order1.Amount)); rec.Code != http.StatusPaymentRequired {
+	order1 := decodeOrder(postCheckout(t, st, nil, `{"kind":"job","id":"JOB1"}`))
+	if rec := postConfirm(t, st, nil, confirmBody(order1.OrderID, "declined_1", order1.Amount)); rec.Code != http.StatusPaymentRequired {
 		t.Fatalf("decline status = %d, want 402", rec.Code)
 	}
 
 	// 1st retry -> 2nd retry (e.g. cancelled)
-	order2 := decodeOrder(postCheckout(st, nil, `{"kind":"job","id":"JOB1"}`))
+	order2 := decodeOrder(postCheckout(t, st, nil, `{"kind":"job","id":"JOB1"}`))
 	if order2.OrderID == order1.OrderID || st.orderPrevID != order1.OrderID {
 		t.Fatalf("retry 1: order2=%q prev=%q, want != %q and prev=%q", order2.OrderID, st.orderPrevID, order1.OrderID, order1.OrderID)
 	}
-	order3 := decodeOrder(postCheckout(st, nil, `{"kind":"job","id":"JOB1"}`))
+	order3 := decodeOrder(postCheckout(t, st, nil, `{"kind":"job","id":"JOB1"}`))
 	if order3.OrderID == order2.OrderID || order3.OrderID == order1.OrderID || st.orderPrevID != order2.OrderID {
 		t.Fatalf("retry 2: order3=%q prev=%q", order3.OrderID, st.orderPrevID)
 	}
 
 	// Stale orders are rejected before publish
 	for _, stale := range []checkoutResponse{order1, order2} {
-		if rec := postConfirm(st, nil, confirmBody(stale.OrderID, "mock_stale", stale.Amount)); rec.Code != http.StatusBadRequest {
+		if rec := postConfirm(t, st, nil, confirmBody(stale.OrderID, "mock_stale", stale.Amount)); rec.Code != http.StatusBadRequest {
 			t.Fatalf("stale confirm (%q) status = %d, want 400", stale.OrderID, rec.Code)
 		}
 	}
 
 	// Latest order succeeds and publishes
-	if rec := postConfirm(st, nil, confirmBody(order3.OrderID, "mock_ok", order3.Amount)); rec.Code != http.StatusOK {
+	if rec := postConfirm(t, st, nil, confirmBody(order3.OrderID, "mock_ok", order3.Amount)); rec.Code != http.StatusOK {
 		t.Fatalf("confirm order3 status = %d body = %q", rec.Code, rec.Body.String())
 	}
 	if !st.published || st.job.Status != store.StatusPublished {
@@ -147,24 +154,25 @@ func TestCheckoutMultipleRetriesAndConfirmFlow(t *testing.T) {
 	}
 
 	// Post-publish: retry blocked, winning confirm idempotent, stale confirm conflicted
-	if rec := postCheckout(st, nil, `{"kind":"job","id":"JOB1"}`); rec.Code != http.StatusConflict {
+	if rec := postCheckout(t, st, nil, `{"kind":"job","id":"JOB1"}`); rec.Code != http.StatusConflict {
 		t.Fatalf("post-publish checkout status = %d, want 409", rec.Code)
 	}
-	if rec := postConfirm(st, nil, confirmBody(order3.OrderID, "mock_ok", order3.Amount)); rec.Code != http.StatusOK {
+	if rec := postConfirm(t, st, nil, confirmBody(order3.OrderID, "mock_ok", order3.Amount)); rec.Code != http.StatusOK {
 		t.Fatalf("repeat confirm order3 status = %d, want 200", rec.Code)
 	}
-	if rec := postConfirm(st, nil, confirmBody(order1.OrderID, "mock_stale", order1.Amount)); rec.Code != http.StatusConflict {
+	if rec := postConfirm(t, st, nil, confirmBody(order1.OrderID, "mock_stale", order1.Amount)); rec.Code != http.StatusConflict {
 		t.Fatalf("post-publish stale confirm status = %d, want 409", rec.Code)
 	}
 }
 
 func TestCheckoutRetryStillChecksTTLAndPhotos(t *testing.T) {
+	t.Parallel()
 	t.Run("expired ttl", func(t *testing.T) {
 		expired := storedJob(store.StatusPending, "ORDER1")
 		expired.TTL = time.Now().Add(-time.Minute).Unix()
 		st := &fakeStore{job: expired}
 
-		rec := postCheckout(st, nil, `{"kind":"job","id":"JOB1"}`)
+		rec := postCheckout(t, st, nil, `{"kind":"job","id":"JOB1"}`)
 		if rec.Code != http.StatusGone {
 			t.Fatalf("status = %d, want 410, body = %q", rec.Code, rec.Body.String())
 		}
@@ -178,7 +186,7 @@ func TestCheckoutRetryStillChecksTTLAndPhotos(t *testing.T) {
 		job.Logo = "media/logo.png"
 		st := &fakeStore{job: job}
 
-		rec := postCheckout(st, &fakePhotoStore{checkErr: errBadPhoto}, `{"kind":"job","id":"JOB1"}`)
+		rec := postCheckout(t, st, &fakePhotoStore{checkErr: photo.ErrBadPhoto}, `{"kind":"job","id":"JOB1"}`)
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("status = %d, want 422, body = %q", rec.Code, rec.Body.String())
 		}
@@ -189,12 +197,13 @@ func TestCheckoutRetryStillChecksTTLAndPhotos(t *testing.T) {
 }
 
 func TestCheckoutRetryConflicts(t *testing.T) {
+	t.Parallel()
 	t.Run("concurrent retry on checkout", func(t *testing.T) {
 		st := &fakeStore{
 			job:      storedJob(store.StatusPending, "ORDER1"),
 			orderErr: store.ErrNotPending,
 		}
-		rec := postCheckout(st, nil, `{"kind":"job","id":"JOB1"}`)
+		rec := postCheckout(t, st, nil, `{"kind":"job","id":"JOB1"}`)
 		if rec.Code != http.StatusConflict {
 			t.Fatalf("status = %d, want 409, body = %q", rec.Code, rec.Body.String())
 		}
@@ -211,7 +220,7 @@ func TestCheckoutRetryConflicts(t *testing.T) {
 			job:        storedJob(store.StatusPending, "ORDER1"),
 			publishErr: store.ErrNotPending,
 		}
-		rec := postConfirm(st, nil, goodConfirm)
+		rec := postConfirm(t, st, nil, goodConfirm)
 		if rec.Code != http.StatusConflict {
 			t.Fatalf("status = %d, want 409, body = %q", rec.Code, rec.Body.String())
 		}
@@ -222,12 +231,13 @@ func TestCheckoutRetryConflicts(t *testing.T) {
 }
 
 func TestCheckoutVerifiesPhotos(t *testing.T) {
+	t.Parallel()
 	jobWithLogo := storedJob(store.StatusPending, "")
 	jobWithLogo.Logo = "media/logo.png"
 
 	photos := &fakePhotoStore{}
 	st := &fakeStore{job: jobWithLogo}
-	rec := postCheckout(st, photos, `{"kind":"job","id":"JOB1"}`)
+	rec := postCheckout(t, st, photos, `{"kind":"job","id":"JOB1"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
 	}
@@ -235,9 +245,9 @@ func TestCheckoutVerifiesPhotos(t *testing.T) {
 		t.Fatalf("checked = %v", photos.checked)
 	}
 
-	badPhotos := &fakePhotoStore{checkErr: errBadPhoto}
+	badPhotos := &fakePhotoStore{checkErr: photo.ErrBadPhoto}
 	st2 := &fakeStore{job: jobWithLogo}
-	rec2 := postCheckout(st2, badPhotos, `{"kind":"job","id":"JOB1"}`)
+	rec2 := postCheckout(t, st2, badPhotos, `{"kind":"job","id":"JOB1"}`)
 	if rec2.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422, body = %q", rec2.Code, rec2.Body.String())
 	}
@@ -247,11 +257,12 @@ func TestCheckoutVerifiesPhotos(t *testing.T) {
 }
 
 func TestCheckoutRejectsExpiredTTL(t *testing.T) {
+	t.Parallel()
 	expired := storedJob(store.StatusPending, "")
 	expired.TTL = time.Now().Add(-time.Minute).Unix()
 	st := &fakeStore{job: expired}
 
-	rec := postCheckout(st, nil, `{"kind":"job","id":"JOB1"}`)
+	rec := postCheckout(t, st, nil, `{"kind":"job","id":"JOB1"}`)
 	if rec.Code != http.StatusGone {
 		t.Fatalf("status = %d, want 410, body = %q", rec.Code, rec.Body.String())
 	}
@@ -261,6 +272,7 @@ func TestCheckoutRejectsExpiredTTL(t *testing.T) {
 }
 
 func TestCheckoutRejects(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		job      *store.JobItem
@@ -279,7 +291,7 @@ func TestCheckoutRejects(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rec := postCheckout(&fakeStore{job: tt.job, orderErr: tt.orderErr}, nil, tt.body)
+			rec := postCheckout(t, &fakeStore{job: tt.job, orderErr: tt.orderErr}, nil, tt.body)
 			if rec.Code != tt.status {
 				t.Fatalf("status = %d, want %d, body = %q", rec.Code, tt.status, rec.Body.String())
 			}
@@ -287,12 +299,13 @@ func TestCheckoutRejects(t *testing.T) {
 	}
 }
 
-func storedJob(status, orderID string) *store.JobItem {
+func storedJob(status store.Status, orderID string) *store.JobItem {
 	return &store.JobItem{ID: "JOB1", Pinned: true, Status: status, OrderID: orderID, Amount: jobPriceKRW}
 }
 
-func postConfirm(st *fakeStore, photos PhotoStore, body string) *httptest.ResponseRecorder {
-	a := &App{Store: st, Photos: photos, Payments: payment.Mock{}, Mail: mail.Nop{}, PinsEnabled: true}
+func postConfirm(t *testing.T, st *fakeStore, photos PhotoStore, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	a := mustNewApp(t, Config{Store: st, Photos: photos, Payments: payment.Mock{}, Mail: mail.Nop{}, PinsEnabled: true})
 	req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	a.confirmPayment(rec, req)
@@ -302,8 +315,9 @@ func postConfirm(st *fakeStore, photos PhotoStore, body string) *httptest.Respon
 const goodConfirm = `{"kind":"job","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`
 
 func TestConfirmPublishesJob(t *testing.T) {
+	t.Parallel()
 	st := &fakeStore{job: storedJob(store.StatusPending, "ORDER1")}
-	rec := postConfirm(st, nil, goodConfirm)
+	rec := postConfirm(t, st, nil, goodConfirm)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
@@ -317,12 +331,13 @@ func TestConfirmPublishesJob(t *testing.T) {
 }
 
 func TestConfirmPromotesPhotos(t *testing.T) {
+	t.Parallel()
 	job := storedJob(store.StatusPending, "ORDER1")
 	job.Logo = "media/logo.png"
 	st := &fakeStore{job: job}
 	photos := &fakePhotoStore{}
 
-	rec := postConfirm(st, photos, goodConfirm)
+	rec := postConfirm(t, st, photos, goodConfirm)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
 	}
@@ -335,8 +350,9 @@ func TestConfirmPromotesPhotos(t *testing.T) {
 }
 
 func TestConfirmIsSafeToRepeat(t *testing.T) {
+	t.Parallel()
 	st := &fakeStore{job: storedJob(store.StatusPublished, "ORDER1")}
-	rec := postConfirm(st, nil, goodConfirm)
+	rec := postConfirm(t, st, nil, goodConfirm)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)
@@ -347,6 +363,7 @@ func TestConfirmIsSafeToRepeat(t *testing.T) {
 }
 
 func TestConfirmRejects(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		job    *store.JobItem
@@ -366,7 +383,7 @@ func TestConfirmRejects(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			st := &fakeStore{job: tt.job}
-			rec := postConfirm(st, nil, tt.body)
+			rec := postConfirm(t, st, nil, tt.body)
 			if rec.Code != tt.status {
 				t.Fatalf("status = %d, want %d, body = %q", rec.Code, tt.status, rec.Body.String())
 			}
@@ -383,6 +400,7 @@ type fakeMail struct {
 	publishedLink       string
 	publishedManageLink string
 	publishedCalls      int
+	publishedErr        error
 }
 
 func (f *fakeMail) SendPublished(_ context.Context, to, _, link, manageLink string) error {
@@ -390,10 +408,11 @@ func (f *fakeMail) SendPublished(_ context.Context, to, _, link, manageLink stri
 	f.publishedLink = link
 	f.publishedManageLink = manageLink
 	f.publishedCalls++
-	return nil
+	return f.publishedErr
 }
 
 func TestConfirmServiceSendsReceiptToPosterEmail(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		posterEmail string
@@ -417,7 +436,7 @@ func TestConfirmServiceSendsReceiptToPosterEmail(t *testing.T) {
 				Amount:      servicePriceKRW,
 			}}
 			mailer := &fakeMail{}
-			a := &App{Store: st, Payments: payment.Mock{}, Mail: mailer, PinsEnabled: true}
+			a := mustNewApp(t, Config{Store: st, Payments: payment.Mock{}, Mail: mailer, PinsEnabled: true})
 
 			body := `{"kind":"service","id":"S1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`
 			req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(body))
@@ -434,11 +453,9 @@ func TestConfirmServiceSendsReceiptToPosterEmail(t *testing.T) {
 	}
 }
 
-func postPublish(st *fakeStore, photos PhotoStore, mailer mail.Sender, body string) *httptest.ResponseRecorder {
-	if mailer == nil {
-		mailer = mail.Nop{}
-	}
-	a := &App{Store: st, Photos: photos, Mail: mailer}
+func postPublish(t *testing.T, st *fakeStore, photos PhotoStore, mailer mail.Sender, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	a := mustNewApp(t, Config{Store: st, Photos: photos, Mail: mailer})
 	req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	a.NewRouter().ServeHTTP(rec, req)
@@ -446,6 +463,7 @@ func postPublish(st *fakeStore, photos PhotoStore, mailer mail.Sender, body stri
 }
 
 func TestPublishFreeListing(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		st     *fakeStore
@@ -475,7 +493,7 @@ func TestPublishFreeListing(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mailer := &fakeMail{}
-			rec := postPublish(tt.st, nil, mailer, tt.body)
+			rec := postPublish(t, tt.st, nil, mailer, tt.body)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
 			}
@@ -493,11 +511,12 @@ func TestPublishFreeListing(t *testing.T) {
 }
 
 func TestPublishFreeChecksAndPromotesPhotos(t *testing.T) {
+	t.Parallel()
 	t.Run("valid photo is checked and promoted", func(t *testing.T) {
 		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Logo: "media/logo.png", Status: store.StatusPending}}
 		photos := &fakePhotoStore{}
 
-		rec := postPublish(st, photos, nil, `{"kind":"job","id":"JOB1"}`)
+		rec := postPublish(t, st, photos, nil, `{"kind":"job","id":"JOB1"}`)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
 		}
@@ -514,9 +533,9 @@ func TestPublishFreeChecksAndPromotesPhotos(t *testing.T) {
 
 	t.Run("missing photo returns 422 without promoting or publishing", func(t *testing.T) {
 		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Logo: "media/logo.png", Status: store.StatusPending}}
-		photos := &fakePhotoStore{checkErr: errBadPhoto}
+		photos := &fakePhotoStore{checkErr: photo.ErrBadPhoto}
 
-		rec := postPublish(st, photos, nil, `{"kind":"job","id":"JOB1"}`)
+		rec := postPublish(t, st, photos, nil, `{"kind":"job","id":"JOB1"}`)
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("status = %d, want 422, body = %q", rec.Code, rec.Body.String())
 		}
@@ -527,10 +546,11 @@ func TestPublishFreeChecksAndPromotesPhotos(t *testing.T) {
 }
 
 func TestPublishFreeIsIdempotent(t *testing.T) {
+	t.Parallel()
 	st := &fakeStore{job: &store.JobItem{ID: "JOB1", PosterEmail: "job@example.com", Status: store.StatusPublished}}
 	mailer := &fakeMail{}
 
-	rec := postPublish(st, nil, mailer, `{"kind":"job","id":"JOB1"}`)
+	rec := postPublish(t, st, nil, mailer, `{"kind":"job","id":"JOB1"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
 	}
@@ -540,6 +560,7 @@ func TestPublishFreeIsIdempotent(t *testing.T) {
 }
 
 func TestPublishFreeRejects(t *testing.T) {
+	t.Parallel()
 	expired := &store.JobItem{ID: "JOB1", Status: store.StatusPending, TTL: time.Now().Add(-time.Minute).Unix()}
 	tests := []struct {
 		name       string
@@ -561,7 +582,7 @@ func TestPublishFreeRejects(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			st := &fakeStore{job: tt.job, publishErr: tt.publishErr}
-			rec := postPublish(st, nil, nil, tt.body)
+			rec := postPublish(t, st, nil, nil, tt.body)
 			if rec.Code != tt.status {
 				t.Fatalf("status = %d, want %d, body = %q", rec.Code, tt.status, rec.Body.String())
 			}
@@ -573,6 +594,7 @@ func TestPublishFreeRejects(t *testing.T) {
 }
 
 func TestConfirmSetsExpiryAndPinDurationByKind(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		st      *fakeStore
@@ -602,7 +624,7 @@ func TestConfirmSetsExpiryAndPinDurationByKind(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			before := time.Now()
-			rec := postConfirm(tt.st, nil, tt.body)
+			rec := postConfirm(t, tt.st, nil, tt.body)
 			after := time.Now()
 
 			if rec.Code != http.StatusOK {
@@ -622,6 +644,7 @@ func TestConfirmSetsExpiryAndPinDurationByKind(t *testing.T) {
 }
 
 func TestPublishFreeSetsExpiryByKindWithoutPinUntil(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		st      *fakeStore
@@ -651,7 +674,7 @@ func TestPublishFreeSetsExpiryByKindWithoutPinUntil(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			before := time.Now()
-			rec := postPublish(tt.st, nil, nil, tt.body)
+			rec := postPublish(t, tt.st, nil, nil, tt.body)
 			after := time.Now()
 
 			if rec.Code != http.StatusOK {
@@ -671,9 +694,10 @@ func TestPublishFreeSetsExpiryByKindWithoutPinUntil(t *testing.T) {
 }
 
 func TestPaymentsDisabledWhenPinsDisabled(t *testing.T) {
+	t.Parallel()
 	t.Run("checkout returns 403", func(t *testing.T) {
 		st := &fakeStore{job: storedJob(store.StatusPending, "")}
-		a := &App{Store: st, Payments: payment.Mock{}, Mail: mail.Nop{}, PinsEnabled: false}
+		a := mustNewApp(t, Config{Store: st, Payments: payment.Mock{}, Mail: mail.Nop{}, PinsEnabled: false})
 		req := httptest.NewRequest(http.MethodPost, "/api/payments/checkout", strings.NewReader(`{"kind":"job","id":"JOB1"}`))
 		rec := httptest.NewRecorder()
 		a.checkout(rec, req)
@@ -688,7 +712,7 @@ func TestPaymentsDisabledWhenPinsDisabled(t *testing.T) {
 
 	t.Run("confirm returns 403", func(t *testing.T) {
 		st := &fakeStore{job: storedJob(store.StatusPending, "ORDER1")}
-		a := &App{Store: st, Payments: payment.Mock{}, Mail: mail.Nop{}, PinsEnabled: false}
+		a := mustNewApp(t, Config{Store: st, Payments: payment.Mock{}, Mail: mail.Nop{}, PinsEnabled: false})
 		req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(goodConfirm))
 		rec := httptest.NewRecorder()
 		a.confirmPayment(rec, req)
@@ -724,6 +748,7 @@ func assertManageLinkMatchesHash(t *testing.T, manageLink, wantPath, gotHash str
 }
 
 func TestConfirmPaymentSavesManageTokenHashAndEmailsLink(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name           string
 		st             *fakeStore
@@ -757,7 +782,7 @@ func TestConfirmPaymentSavesManageTokenHashAndEmailsLink(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mailer := &fakeMail{}
-			a := &App{Store: tt.st, Payments: payment.Mock{}, Mail: mailer, MediaBaseURL: "https://pyeonhee.com/", PinsEnabled: true}
+			a := mustNewApp(t, Config{Store: tt.st, Payments: payment.Mock{}, Mail: mailer, MediaBaseURL: "https://pyeonhee.com/", PinsEnabled: true})
 			req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(tt.body))
 			rec := httptest.NewRecorder()
 			a.confirmPayment(rec, req)
@@ -774,6 +799,7 @@ func TestConfirmPaymentSavesManageTokenHashAndEmailsLink(t *testing.T) {
 }
 
 func TestPublishFreeSavesManageTokenHashAndEmailsLink(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name           string
 		st             *fakeStore
@@ -807,7 +833,7 @@ func TestPublishFreeSavesManageTokenHashAndEmailsLink(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mailer := &fakeMail{}
-			a := &App{Store: tt.st, Mail: mailer, MediaBaseURL: "https://pyeonhee.com/"}
+			a := mustNewApp(t, Config{Store: tt.st, Mail: mailer, MediaBaseURL: "https://pyeonhee.com/"})
 			req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(tt.body))
 			rec := httptest.NewRecorder()
 			a.publishListing(rec, req)
@@ -824,10 +850,11 @@ func TestPublishFreeSavesManageTokenHashAndEmailsLink(t *testing.T) {
 }
 
 func TestPublishRetryDoesNotOverwriteTokenOrResendEmail(t *testing.T) {
+	t.Parallel()
 	t.Run("paid confirm retry", func(t *testing.T) {
 		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Pinned: true, Status: store.StatusPublished, OrderID: "ORDER1", ManageTokenHash: "existing-hash"}}
 		mailer := &fakeMail{}
-		a := &App{Store: st, Payments: payment.Mock{}, Mail: mailer, MediaBaseURL: "https://pyeonhee.com", PinsEnabled: true}
+		a := mustNewApp(t, Config{Store: st, Payments: payment.Mock{}, Mail: mailer, MediaBaseURL: "https://pyeonhee.com", PinsEnabled: true})
 
 		req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(`{"kind":"job","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`))
 		rec := httptest.NewRecorder()
@@ -844,7 +871,7 @@ func TestPublishRetryDoesNotOverwriteTokenOrResendEmail(t *testing.T) {
 	t.Run("free publish retry", func(t *testing.T) {
 		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Status: store.StatusPublished, ManageTokenHash: "existing-hash"}}
 		mailer := &fakeMail{}
-		a := &App{Store: st, Mail: mailer, MediaBaseURL: "https://pyeonhee.com"}
+		a := mustNewApp(t, Config{Store: st, Mail: mailer, MediaBaseURL: "https://pyeonhee.com"})
 
 		req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(`{"kind":"job","id":"JOB1"}`))
 		rec := httptest.NewRecorder()
@@ -857,4 +884,43 @@ func TestPublishRetryDoesNotOverwriteTokenOrResendEmail(t *testing.T) {
 			t.Fatalf("hash=%q published=%v calls=%d, want unchanged", st.job.ManageTokenHash, st.published, mailer.publishedCalls)
 		}
 	})
+}
+
+func TestPublishEmailFailureLogsWithoutSecretsOrPII(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	st := &fakeStore{job: &store.JobItem{
+		ID:          "JOB1",
+		Title:       "Go Engineer",
+		PosterEmail: "private-poster@example.com",
+		Status:      store.StatusPending,
+	}}
+	mailer := &fakeMail{publishedErr: errors.New("ses throttled")}
+	a := mustNewApp(t, Config{
+		Store:        st,
+		Mail:         mailer,
+		Logger:       logger,
+		MediaBaseURL: "https://pyeonhee.com",
+	})
+
+	req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(`{"kind":"job","id":"JOB1"}`))
+	rec := httptest.NewRecorder()
+	a.publishListing(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	logged := buf.String()
+	if !strings.Contains(logged, `"level":"ERROR"`) || !strings.Contains(logged, `"listing_id":"JOB1"`) || !strings.Contains(logged, "ses throttled") {
+		t.Fatalf("expected structured email error log, got: %s", logged)
+	}
+	u, err := url.Parse(mailer.publishedManageLink)
+	if err != nil {
+		t.Fatalf("parse manageLink: %v", err)
+	}
+	token := u.Query().Get("token")
+	if strings.Contains(logged, "private-poster@example.com") || (token != "" && strings.Contains(logged, token)) {
+		t.Fatalf("log leaked email or manage token: %s", logged)
+	}
 }

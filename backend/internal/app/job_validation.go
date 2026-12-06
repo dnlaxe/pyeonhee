@@ -4,11 +4,13 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
 func (r *CreateJobRequest) normalize() {
 	r.Email = strings.TrimSpace(r.Email)
-	r.EmailOption = strings.TrimSpace(r.EmailOption)
+	r.EmailOption = store.EmailOption(strings.TrimSpace(string(r.EmailOption)))
 	r.Title = strings.TrimSpace(r.Title)
 	r.Location = strings.TrimSpace(r.Location)
 	r.EmploymentType = strings.TrimSpace(r.EmploymentType)
@@ -88,7 +90,7 @@ func (r CreateJobRequest) validate() map[string]string {
 	}
 
 	if r.Logo != nil {
-		if _, msg := r.Logo.validate(); msg != "" {
+		if _, msg := r.Logo.Validate(); msg != "" {
 			errs["logo"] = msg
 		}
 	}

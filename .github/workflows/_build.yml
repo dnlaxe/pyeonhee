@@ -55,11 +55,23 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
+      - name: Format check
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Unformatted Go files:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
       - name: Build
-        run: go build -o /dev/null ./cmd/lambda
+        run: go build ./...
 
       - name: Test
-        run: go test ./...
+        run: go test -race ./...
 
   infra:
     name: Infra
@@ -86,8 +98,20 @@ jobs:
       - name: Install CDK CLI
         run: npm install -g aws-cdk
 
+      - name: Format check
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Unformatted Go files:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
       - name: Test
-        run: go test ./...
+        run: go test -race ./...
 
       - name: Download frontend dist
         uses: actions/download-artifact@v5

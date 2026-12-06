@@ -12,11 +12,11 @@ import (
 )
 
 type contactRequest struct {
-	Kind     string `json:"kind"`
-	ID       string `json:"id"`
-	Email    string `json:"email"`
-	Message  string `json:"message"`
-	Password string `json:"password"`
+	Kind     store.EntityType `json:"kind"`
+	ID       string           `json:"id"`
+	Email    string           `json:"email"`
+	Message  string           `json:"message"`
+	Password string           `json:"password"`
 }
 
 func (a *App) contact(w http.ResponseWriter, r *http.Request) {
@@ -30,8 +30,8 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := a.BotCheck.Verify(r.Context(), req.Password); err != nil {
-		writeBotCheckError(w, err)
+	if err := a.botCheck.Verify(r.Context(), req.Password); err != nil {
+		a.writeBotCheckError(r.Context(), w, err)
 		return
 	}
 
@@ -60,7 +60,7 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if len(errs) > 0 {
-		writeValidationErrors(w, errs)
+		a.writeValidationErrors(r.Context(), w, errs)
 		return
 	}
 
@@ -68,20 +68,20 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 		posterEmail string
 		title       string
 		linkPath    string
-		status      string
-		emailOption string
+		status      store.Status
+		emailOption store.EmailOption
 		expiresAt   int64
 		err         error
 	)
 
 	switch req.Kind {
-	case "job":
-		item, e := a.Store.GetJob(r.Context(), req.ID)
+	case store.EntityJob:
+		item, e := a.store.GetJob(r.Context(), req.ID)
 		err = e
 		posterEmail, title, status, emailOption, expiresAt = item.PosterEmail, item.Title, item.Status, item.EmailOption, item.ExpiresAt
 		linkPath = "/jobs/" + item.ID
-	case "market":
-		item, e := a.Store.GetMarket(r.Context(), req.ID)
+	case store.EntityMarket:
+		item, e := a.store.GetMarket(r.Context(), req.ID)
 		err = e
 		posterEmail, title, status, emailOption, expiresAt = item.PosterEmail, item.Title, item.Status, item.EmailOption, item.ExpiresAt
 		linkPath = "/market/" + item.ID
@@ -95,25 +95,25 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeInternalError(w, "contact: get", err)
+		a.writeInternalError(r.Context(), w, "contact: get", err)
 		return
 	}
 	if status != store.StatusPublished || isListingExpired(expiresAt, time.Now()) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	if emailOption != "hide" {
+	if emailOption != store.EmailOptionHide {
 		http.Error(w, "contact not available", http.StatusConflict)
 		return
 	}
 
-	base := strings.TrimRight(a.MediaBaseURL, "/")
+	base := strings.TrimRight(a.mediaBaseURL, "/")
 	link := base + linkPath
 
-	if err := a.Mail.SendContact(r.Context(), posterEmail, req.Email, title, link, req.Message); err != nil {
-		writeInternalError(w, "contact: send", err)
+	if err := a.mail.SendContact(r.Context(), posterEmail, req.Email, title, link, req.Message); err != nil {
+		a.writeInternalError(r.Context(), w, "contact: send", err)
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]string{"status": "sent"})
+	a.writeJSON(r.Context(), w, http.StatusOK, map[string]string{"status": "sent"})
 }
