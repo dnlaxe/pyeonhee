@@ -20,18 +20,18 @@ type JobResponse struct {
 }
 
 type CreateJobRequest struct {
-	Email          string `json:"email"`
-	EmailOption    string `json:"emailOption"`
-	Title          string `json:"title"`
-	Location       string `json:"location"`
+	Email          string     `json:"email"`
+	EmailOption    string     `json:"emailOption"`
+	Title          string     `json:"title"`
+	Location       string     `json:"location"`
 	EmploymentType string     `json:"employmentType"`
 	Logo           *PhotoSpec `json:"logo,omitempty"`
 	Track          string     `json:"track"`
-	Area           string `json:"area"`
-	Korean         string `json:"korean"`
-	Description    string `json:"description"`
-	Pinned         bool   `json:"pinned"`
-	Password       string `json:"password"`
+	Area           string     `json:"area"`
+	Korean         string     `json:"korean"`
+	Description    string     `json:"description"`
+	Pinned         bool       `json:"pinned"`
+	Password       string     `json:"password"`
 }
 
 func toJobResponse(item store.JobItem, now time.Time) JobResponse {

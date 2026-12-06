@@ -17,7 +17,9 @@ func main() {
 	configPath := fs.String("config", "config.local.yaml", "path to config file")
 	port := fs.String("port", "", "HTTP listen port")
 	table := fs.String("table-name", "", "DynamoDB table name")
-	fs.Parse(os.Args[1:])
+	if err := fs.Parse(os.Args[1:]); err != nil {
+		log.Fatal(err)
+	}
 
 	cfg, err := config.Load(*configPath)
 	if err != nil {
