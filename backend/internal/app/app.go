@@ -9,6 +9,7 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/config"
 	"github.com/dnlaxe/pyeonhee/backend/internal/mail"
 	"github.com/dnlaxe/pyeonhee/backend/internal/payment"
+	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
@@ -73,7 +74,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 
 	var photos PhotoStore
 	if cfg.UploadsBucket != "" {
-		photos, err = newS3PhotoStoreFromAWS(ctx, cfg.UploadsBucket)
+		photos, err = photo.NewFromAWS(ctx, cfg.UploadsBucket)
 		if err != nil {
 			return nil, fmt.Errorf("init photo store: %w", err)
 		}

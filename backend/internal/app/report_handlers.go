@@ -13,11 +13,11 @@ import (
 )
 
 type reportRequest struct {
-	Kind     string `json:"kind"`
-	ID       string `json:"id"`
-	Email    string `json:"email"`
-	Message  string `json:"message"`
-	Password string `json:"password"`
+	Kind     store.EntityType `json:"kind"`
+	ID       string           `json:"id"`
+	Email    string           `json:"email"`
+	Message  string           `json:"message"`
+	Password string           `json:"password"`
 }
 
 func (a *App) report(w http.ResponseWriter, r *http.Request) {
@@ -67,7 +67,7 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 
 	var (
 		title     string
-		status    string
+		status    store.Status
 		expiresAt int64
 		err       error
 	)

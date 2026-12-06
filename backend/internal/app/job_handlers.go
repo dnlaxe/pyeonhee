@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
@@ -65,9 +66,9 @@ func (a *App) createJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var specs []PhotoSpec
+	var specs []photo.Spec
 	if req.Logo != nil {
-		specs = []PhotoSpec{*req.Logo}
+		specs = []photo.Spec{*req.Logo}
 	}
 	keys, uploads, err := a.presignPhotos(r.Context(), specs)
 	if err != nil {

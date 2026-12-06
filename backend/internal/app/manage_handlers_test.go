@@ -28,7 +28,7 @@ func TestManageListingReturnsStatusByKind(t *testing.T) {
 		name      string
 		st        *fakeStore
 		body      string
-		wantKind  string
+		wantKind  store.EntityType
 		wantID    string
 		wantTitle string
 		wantPin   bool

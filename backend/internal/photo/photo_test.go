@@ -1,4 +1,4 @@
-package app
+package photo
 
 import (
 	"context"
@@ -13,24 +13,72 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 )
 
-func TestPhotoSpecValidate(t *testing.T) {
+func mustNewStore(t *testing.T, fake *fakeS3) *Store {
+	t.Helper()
+	st, err := New(Config{
+		Client:    fake,
+		Presigner: fake,
+		Bucket:    "test-bucket",
+	})
+	if err != nil {
+		t.Fatalf("New() unexpected error: %v", err)
+	}
+	return st
+}
+
+func TestNew(t *testing.T) {
+	fake := &fakeS3{}
 	tests := []struct {
-		name    string
-		spec    PhotoSpec
-		wantExt string
-		wantErr bool
+		name       string
+		cfg        Config
+		wantErr    error
+		wantExpiry time.Duration
 	}{
-		{"jpeg ok", PhotoSpec{ContentType: "image/jpeg", ContentLength: 1024}, "jpg", false},
-		{"png ok", PhotoSpec{ContentType: "image/png", ContentLength: maxPhotoBytes}, "png", false},
-		{"webp ok", PhotoSpec{ContentType: "image/webp", ContentLength: 1}, "webp", false},
-		{"bad type", PhotoSpec{ContentType: "image/gif", ContentLength: 100}, "", true},
-		{"zero bytes", PhotoSpec{ContentType: "image/jpeg", ContentLength: 0}, "", true},
-		{"too large", PhotoSpec{ContentType: "image/jpeg", ContentLength: maxPhotoBytes + 1}, "", true},
+		{"missing client", Config{Presigner: fake, Bucket: "b"}, ErrInvalidConfig, 0},
+		{"missing presigner", Config{Client: fake, Bucket: "b"}, ErrInvalidConfig, 0},
+		{"missing bucket", Config{Client: fake, Presigner: fake}, ErrInvalidConfig, 0},
+		{"negative expiry", Config{Client: fake, Presigner: fake, Bucket: "b", PresignExpiry: -time.Second}, ErrInvalidConfig, 0},
+		{"default expiry", Config{Client: fake, Presigner: fake, Bucket: "b"}, nil, DefaultPresignExpiry},
+		{"custom expiry", Config{Client: fake, Presigner: fake, Bucket: "b", PresignExpiry: 10 * time.Minute}, nil, 10 * time.Minute},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ext, msg := tt.spec.validate()
+			st, err := New(tt.cfg)
+			if tt.wantErr != nil {
+				if !errors.Is(err, tt.wantErr) {
+					t.Fatalf("New() err = %v, want %v", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("New() unexpected error: %v", err)
+			}
+			if st.presignExpiry != tt.wantExpiry {
+				t.Fatalf("presignExpiry = %v, want %v", st.presignExpiry, tt.wantExpiry)
+			}
+		})
+	}
+}
+
+func TestSpecValidate(t *testing.T) {
+	tests := []struct {
+		name    string
+		spec    Spec
+		wantExt string
+		wantErr bool
+	}{
+		{"jpeg ok", Spec{ContentType: "image/jpeg", ContentLength: 1024}, "jpg", false},
+		{"png ok", Spec{ContentType: "image/png", ContentLength: MaxBytes}, "png", false},
+		{"webp ok", Spec{ContentType: "image/webp", ContentLength: 1}, "webp", false},
+		{"bad type", Spec{ContentType: "image/gif", ContentLength: 100}, "", true},
+		{"zero bytes", Spec{ContentType: "image/jpeg", ContentLength: 0}, "", true},
+		{"too large", Spec{ContentType: "image/jpeg", ContentLength: MaxBytes + 1}, "", true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ext, msg := tt.spec.Validate()
 			if tt.wantErr && msg == "" {
 				t.Fatalf("expected error for %+v", tt.spec)
 			}
@@ -49,8 +97,8 @@ func TestTmpKeyFor(t *testing.T) {
 
 	bad := []string{"", "media/", "tmp/abc.jpg", "media/sub/a.jpg", "media/../a.jpg", "other/a.jpg"}
 	for _, key := range bad {
-		if _, err := tmpKeyFor(key); !errors.Is(err, errBadPhoto) {
-			t.Fatalf("tmpKeyFor(%q) err = %v, want errBadPhoto", key, err)
+		if _, err := tmpKeyFor(key); !errors.Is(err, ErrBadPhoto) {
+			t.Fatalf("tmpKeyFor(%q) err = %v, want ErrBadPhoto", key, err)
 		}
 	}
 }
@@ -98,19 +146,19 @@ func (f *fakeS3) PresignPutObject(_ context.Context, in *s3.PutObjectInput, optF
 	return &v4.PresignedHTTPRequest{URL: f.presignURL}, nil
 }
 
-func TestS3PhotoStorePresignUpload(t *testing.T) {
+func TestStorePresignUpload(t *testing.T) {
 	t.Run("valid spec", func(t *testing.T) {
 		fake := &fakeS3{presignURL: "https://s3.example/signed-put"}
-		st := newS3PhotoStore(fake, fake, "test-bucket")
+		st := mustNewStore(t, fake)
 
-		mediaKey, upload, err := st.PresignUpload(t.Context(), PhotoSpec{
+		mediaKey, upload, err := st.PresignUpload(t.Context(), Spec{
 			ContentType:   "image/jpeg",
 			ContentLength: 1024,
 		})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if !strings.HasPrefix(mediaKey, photoPrefix) || !strings.HasSuffix(mediaKey, ".jpg") {
+		if !strings.HasPrefix(mediaKey, MediaPrefix) || !strings.HasSuffix(mediaKey, ".jpg") {
 			t.Fatalf("mediaKey = %q, want media/*.jpg", mediaKey)
 		}
 		if upload.Key != mediaKey || upload.UploadURL != "https://s3.example/signed-put" {
@@ -119,28 +167,28 @@ func TestS3PhotoStorePresignUpload(t *testing.T) {
 		if fake.presignIn == nil {
 			t.Fatal("expected PresignPutObject to be called")
 		}
-		wantTmpKey := tmpPhotoPrefix + strings.TrimPrefix(mediaKey, photoPrefix)
+		wantTmpKey := TmpPrefix + strings.TrimPrefix(mediaKey, MediaPrefix)
 		if aws.ToString(fake.presignIn.Bucket) != "test-bucket" ||
 			aws.ToString(fake.presignIn.Key) != wantTmpKey ||
 			aws.ToString(fake.presignIn.ContentType) != "image/jpeg" ||
 			aws.ToInt64(fake.presignIn.ContentLength) != 1024 {
 			t.Fatalf("presignIn = %+v", fake.presignIn)
 		}
-		if fake.presignExpires != 5*time.Minute {
-			t.Fatalf("presignExpires = %v, want 5m", fake.presignExpires)
+		if fake.presignExpires != DefaultPresignExpiry {
+			t.Fatalf("presignExpires = %v, want %v", fake.presignExpires, DefaultPresignExpiry)
 		}
 	})
 
 	t.Run("invalid spec skips presign", func(t *testing.T) {
 		fake := &fakeS3{}
-		st := newS3PhotoStore(fake, fake, "test-bucket")
+		st := mustNewStore(t, fake)
 
-		_, _, err := st.PresignUpload(t.Context(), PhotoSpec{
+		_, _, err := st.PresignUpload(t.Context(), Spec{
 			ContentType:   "image/gif",
 			ContentLength: 100,
 		})
-		if !errors.Is(err, errBadPhoto) {
-			t.Fatalf("err = %v, want errBadPhoto", err)
+		if !errors.Is(err, ErrBadPhoto) {
+			t.Fatalf("err = %v, want ErrBadPhoto", err)
 		}
 		if fake.presignIn != nil {
 			t.Fatal("expected PresignPutObject not to be called")
@@ -150,9 +198,9 @@ func TestS3PhotoStorePresignUpload(t *testing.T) {
 	t.Run("presigner error", func(t *testing.T) {
 		boom := errors.New("sign failed")
 		fake := &fakeS3{presignErr: boom}
-		st := newS3PhotoStore(fake, fake, "test-bucket")
+		st := mustNewStore(t, fake)
 
-		_, _, err := st.PresignUpload(t.Context(), PhotoSpec{
+		_, _, err := st.PresignUpload(t.Context(), Spec{
 			ContentType:   "image/png",
 			ContentLength: 512,
 		})
@@ -162,7 +210,7 @@ func TestS3PhotoStorePresignUpload(t *testing.T) {
 	})
 }
 
-func TestS3PhotoStoreCheckUpload(t *testing.T) {
+func TestStoreCheckUpload(t *testing.T) {
 	t.Run("valid upload", func(t *testing.T) {
 		fake := &fakeS3{
 			headOut: &s3.HeadObjectOutput{
@@ -170,7 +218,7 @@ func TestS3PhotoStoreCheckUpload(t *testing.T) {
 				ContentLength: new(int64(2048)),
 			},
 		}
-		st := newS3PhotoStore(fake, fake, "test-bucket")
+		st := mustNewStore(t, fake)
 
 		if err := st.CheckUpload(t.Context(), "media/abc.jpg"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -184,32 +232,32 @@ func TestS3PhotoStoreCheckUpload(t *testing.T) {
 
 	t.Run("invalid media key skips head", func(t *testing.T) {
 		fake := &fakeS3{}
-		st := newS3PhotoStore(fake, fake, "test-bucket")
+		st := mustNewStore(t, fake)
 
-		if err := st.CheckUpload(t.Context(), "../evil.jpg"); !errors.Is(err, errBadPhoto) {
-			t.Fatalf("err = %v, want errBadPhoto", err)
+		if err := st.CheckUpload(t.Context(), "../evil.jpg"); !errors.Is(err, ErrBadPhoto) {
+			t.Fatalf("err = %v, want ErrBadPhoto", err)
 		}
 		if fake.headIn != nil {
 			t.Fatal("expected HeadObject not to be called")
 		}
 	})
 
-	t.Run("not found maps to errBadPhoto", func(t *testing.T) {
+	t.Run("not found maps to ErrBadPhoto", func(t *testing.T) {
 		fake := &fakeS3{headErr: &types.NotFound{}}
-		st := newS3PhotoStore(fake, fake, "test-bucket")
+		st := mustNewStore(t, fake)
 
-		if err := st.CheckUpload(t.Context(), "media/abc.jpg"); !errors.Is(err, errBadPhoto) {
-			t.Fatalf("err = %v, want errBadPhoto", err)
+		if err := st.CheckUpload(t.Context(), "media/abc.jpg"); !errors.Is(err, ErrBadPhoto) {
+			t.Fatalf("err = %v, want ErrBadPhoto", err)
 		}
 	})
 
 	t.Run("unexpected s3 error propagates", func(t *testing.T) {
 		boom := errors.New("access denied")
 		fake := &fakeS3{headErr: boom}
-		st := newS3PhotoStore(fake, fake, "test-bucket")
+		st := mustNewStore(t, fake)
 
 		err := st.CheckUpload(t.Context(), "media/abc.jpg")
-		if !errors.Is(err, boom) || errors.Is(err, errBadPhoto) || err.Error() == boom.Error() {
+		if !errors.Is(err, boom) || errors.Is(err, ErrBadPhoto) || err.Error() == boom.Error() {
 			t.Fatalf("err = %v, want wrapped %v", err, boom)
 		}
 	})
@@ -223,7 +271,7 @@ func TestS3PhotoStoreCheckUpload(t *testing.T) {
 		{"unsupported type", "media/abc.jpg", "image/gif", 100},
 		{"extension mismatch", "media/abc.jpg", "image/png", 100},
 		{"zero bytes", "media/abc.jpg", "image/jpeg", 0},
-		{"too large", "media/abc.jpg", "image/jpeg", maxPhotoBytes + 1},
+		{"too large", "media/abc.jpg", "image/jpeg", MaxBytes + 1},
 	}
 	for _, tt := range badMeta {
 		t.Run(tt.name, func(t *testing.T) {
@@ -233,19 +281,19 @@ func TestS3PhotoStoreCheckUpload(t *testing.T) {
 					ContentLength: new(tt.length),
 				},
 			}
-			st := newS3PhotoStore(fake, fake, "test-bucket")
+			st := mustNewStore(t, fake)
 
-			if err := st.CheckUpload(t.Context(), tt.key); !errors.Is(err, errBadPhoto) {
-				t.Fatalf("err = %v, want errBadPhoto", err)
+			if err := st.CheckUpload(t.Context(), tt.key); !errors.Is(err, ErrBadPhoto) {
+				t.Fatalf("err = %v, want ErrBadPhoto", err)
 			}
 		})
 	}
 }
 
-func TestS3PhotoStorePromote(t *testing.T) {
+func TestStorePromote(t *testing.T) {
 	t.Run("valid promote", func(t *testing.T) {
 		fake := &fakeS3{}
-		st := newS3PhotoStore(fake, fake, "test-bucket")
+		st := mustNewStore(t, fake)
 
 		if err := st.Promote(t.Context(), "media/abc.jpg"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -260,10 +308,10 @@ func TestS3PhotoStorePromote(t *testing.T) {
 
 	t.Run("invalid media key skips copy", func(t *testing.T) {
 		fake := &fakeS3{}
-		st := newS3PhotoStore(fake, fake, "test-bucket")
+		st := mustNewStore(t, fake)
 
-		if err := st.Promote(t.Context(), "other/abc.jpg"); !errors.Is(err, errBadPhoto) {
-			t.Fatalf("err = %v, want errBadPhoto", err)
+		if err := st.Promote(t.Context(), "other/abc.jpg"); !errors.Is(err, ErrBadPhoto) {
+			t.Fatalf("err = %v, want ErrBadPhoto", err)
 		}
 		if fake.copyIn != nil {
 			t.Fatal("expected CopyObject not to be called")
@@ -273,7 +321,7 @@ func TestS3PhotoStorePromote(t *testing.T) {
 	t.Run("copy error propagates", func(t *testing.T) {
 		boom := errors.New("copy failed")
 		fake := &fakeS3{copyErr: boom}
-		st := newS3PhotoStore(fake, fake, "test-bucket")
+		st := mustNewStore(t, fake)
 
 		if err := st.Promote(t.Context(), "media/abc.jpg"); !errors.Is(err, boom) || err.Error() == boom.Error() {
 			t.Fatalf("err = %v, want wrapped %v", err, boom)

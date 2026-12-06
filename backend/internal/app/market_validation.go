@@ -4,11 +4,13 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
 func (r *CreateMarketRequest) normalize() {
 	r.Email = strings.TrimSpace(r.Email)
-	r.EmailOption = strings.TrimSpace(r.EmailOption)
+	r.EmailOption = store.EmailOption(strings.TrimSpace(string(r.EmailOption)))
 	r.Title = strings.TrimSpace(r.Title)
 	r.Location = strings.TrimSpace(r.Location)
 	r.Category = strings.TrimSpace(r.Category)
@@ -78,7 +80,7 @@ func (r CreateMarketRequest) validate() map[string]string {
 		errs["images"] = "Attach up to 3 photos."
 	} else {
 		for _, img := range r.Images {
-			if _, msg := img.validate(); msg != "" {
+			if _, msg := img.Validate(); msg != "" {
 				errs["images"] = msg
 				break
 			}

@@ -12,11 +12,11 @@ import (
 )
 
 type contactRequest struct {
-	Kind     string `json:"kind"`
-	ID       string `json:"id"`
-	Email    string `json:"email"`
-	Message  string `json:"message"`
-	Password string `json:"password"`
+	Kind     store.EntityType `json:"kind"`
+	ID       string           `json:"id"`
+	Email    string           `json:"email"`
+	Message  string           `json:"message"`
+	Password string           `json:"password"`
 }
 
 func (a *App) contact(w http.ResponseWriter, r *http.Request) {
@@ -68,19 +68,19 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 		posterEmail string
 		title       string
 		linkPath    string
-		status      string
-		emailOption string
+		status      store.Status
+		emailOption store.EmailOption
 		expiresAt   int64
 		err         error
 	)
 
 	switch req.Kind {
-	case "job":
+	case store.EntityJob:
 		item, e := a.Store.GetJob(r.Context(), req.ID)
 		err = e
 		posterEmail, title, status, emailOption, expiresAt = item.PosterEmail, item.Title, item.Status, item.EmailOption, item.ExpiresAt
 		linkPath = "/jobs/" + item.ID
-	case "market":
+	case store.EntityMarket:
 		item, e := a.Store.GetMarket(r.Context(), req.ID)
 		err = e
 		posterEmail, title, status, emailOption, expiresAt = item.PosterEmail, item.Title, item.Status, item.EmailOption, item.ExpiresAt
@@ -102,7 +102,7 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	if emailOption != "hide" {
+	if emailOption != store.EmailOptionHide {
 		http.Error(w, "contact not available", http.StatusConflict)
 		return
 	}

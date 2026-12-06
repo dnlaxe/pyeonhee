@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/payment"
+	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
@@ -28,8 +29,8 @@ const (
 )
 
 type checkoutRequest struct {
-	Kind string `json:"kind"`
-	ID   string `json:"id"`
+	Kind store.EntityType `json:"kind"`
+	ID   string           `json:"id"`
 }
 
 type checkoutResponse struct {
@@ -38,11 +39,25 @@ type checkoutResponse struct {
 	OrderName string `json:"orderName"`
 }
 
-const (
-	payJob     = "job"
-	payMarket  = "market"
-	payService = "service"
-)
+type confirmRequest struct {
+	Kind       store.EntityType `json:"kind"`
+	ID         string           `json:"id"`
+	OrderID    string           `json:"orderId"`
+	PaymentKey string           `json:"paymentKey"`
+	Amount     int64            `json:"amount"`
+}
+
+type payListing struct {
+	id      string
+	status  store.Status
+	pinned  bool
+	orderID string
+	amount  int64
+	email   string
+	title   string
+	photos  []string
+	ttl     int64
+}
 
 func (a *App) checkout(w http.ResponseWriter, r *http.Request) {
 	if a.PostingDisabled {
@@ -69,11 +84,11 @@ func (a *App) checkout(w http.ResponseWriter, r *http.Request) {
 	var orderName string
 	var pk string
 	switch kind {
-	case payJob:
+	case store.EntityJob:
 		amount, orderName, pk = jobPriceKRW, jobOrderName, store.JobPK(id)
-	case payMarket:
+	case store.EntityMarket:
 		amount, orderName, pk = marketPriceKRW, marketOrderName, store.MarketPK(id)
-	case payService:
+	case store.EntityService:
 		amount, orderName, pk = servicePriceKRW, serviceOrderName, store.ServicePK(id)
 	default:
 		http.Error(w, "invalid json body", http.StatusBadRequest)
@@ -123,29 +138,9 @@ func (a *App) checkout(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-type confirmRequest struct {
-	Kind       string `json:"kind"`
-	ID         string `json:"id"`
-	OrderID    string `json:"orderId"`
-	PaymentKey string `json:"paymentKey"`
-	Amount     int64  `json:"amount"`
-}
-
-type payListing struct {
-	id      string
-	status  string
-	pinned  bool
-	orderID string
-	amount  int64
-	email   string
-	title   string
-	photos  []string
-	ttl     int64
-}
-
-func (a *App) getPayListing(ctx context.Context, kind, id string) (payListing, error) {
+func (a *App) getPayListing(ctx context.Context, kind store.EntityType, id string) (payListing, error) {
 	switch kind {
-	case payJob:
+	case store.EntityJob:
 		item, err := a.Store.GetJob(ctx, id)
 		if err != nil {
 			return payListing{}, err
@@ -155,13 +150,13 @@ func (a *App) getPayListing(ctx context.Context, kind, id string) (payListing, e
 			photos = []string{item.Logo}
 		}
 		return payListing{id: item.ID, status: item.Status, pinned: item.Pinned, orderID: item.OrderID, amount: item.Amount, email: item.PosterEmail, title: item.Title, photos: photos, ttl: item.TTL}, nil
-	case payMarket:
+	case store.EntityMarket:
 		item, err := a.Store.GetMarket(ctx, id)
 		if err != nil {
 			return payListing{}, err
 		}
 		return payListing{id: item.ID, status: item.Status, pinned: item.Pinned, orderID: item.OrderID, amount: item.Amount, email: item.PosterEmail, title: item.Title, photos: item.Images, ttl: item.TTL}, nil
-	case payService:
+	case store.EntityService:
 		item, err := a.Store.GetService(ctx, id)
 		if err != nil {
 			return payListing{}, err
@@ -193,7 +188,7 @@ func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
 	}
 	kind := req.Kind
 	switch kind {
-	case payJob, payMarket, payService:
+	case store.EntityJob, store.EntityMarket, store.EntityService:
 	default:
 		http.Error(w, "invalid json body", http.StatusBadRequest)
 		return
@@ -330,14 +325,14 @@ func hashManageToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func publishParams(kind string, now time.Time, pinned bool, manageTokenHash string) store.PublishParams {
+func publishParams(kind store.EntityType, now time.Time, pinned bool, manageTokenHash string) store.PublishParams {
 	var dur time.Duration
 	switch kind {
-	case payJob:
+	case store.EntityJob:
 		dur = store.JobListingDuration
-	case payMarket:
+	case store.EntityMarket:
 		dur = store.MarketListingDuration
-	case payService:
+	case store.EntityService:
 		dur = store.ServiceListingDuration
 	}
 	expiresAt := now.Add(dur).Unix()
@@ -352,13 +347,13 @@ func publishParams(kind string, now time.Time, pinned bool, manageTokenHash stri
 	return p
 }
 
-func listingPK(kind, id string) (string, bool) {
+func listingPK(kind store.EntityType, id string) (string, bool) {
 	switch kind {
-	case payJob:
+	case store.EntityJob:
 		return store.JobPK(id), true
-	case payMarket:
+	case store.EntityMarket:
 		return store.MarketPK(id), true
-	case payService:
+	case store.EntityService:
 		return store.ServicePK(id), true
 	default:
 		return "", false
@@ -375,7 +370,7 @@ func (a *App) checkListingPhotos(ctx context.Context, w http.ResponseWriter, op 
 	}
 	for _, key := range photos {
 		if err := a.Photos.CheckUpload(ctx, key); err != nil {
-			if errors.Is(err, errBadPhoto) {
+			if errors.Is(err, photo.ErrBadPhoto) {
 				http.Error(w, "photo upload missing", http.StatusUnprocessableEntity)
 				return false
 			}
@@ -403,22 +398,22 @@ func (a *App) promoteListingPhotos(ctx context.Context, w http.ResponseWriter, o
 	return true
 }
 
-func (a *App) sendPublishedEmail(ctx context.Context, kind string, listing payListing, manageToken string) {
+func (a *App) sendPublishedEmail(ctx context.Context, kind store.EntityType, listing payListing, manageToken string) {
 	base := strings.TrimRight(a.MediaBaseURL, "/")
 	var link string
 	switch kind {
-	case payJob:
+	case store.EntityJob:
 		link = base + "/jobs/" + listing.id
-	case payMarket:
+	case store.EntityMarket:
 		link = base + "/market/" + listing.id
-	case payService:
+	case store.EntityService:
 		link = base + "/services/" + listing.id
 	default:
 		link = base
 	}
 	var manageLink string
 	if manageToken != "" {
-		manageLink = base + "/manage/" + kind + "/" + listing.id + "?token=" + url.QueryEscape(manageToken)
+		manageLink = base + "/manage/" + string(kind) + "/" + listing.id + "?token=" + url.QueryEscape(manageToken)
 	}
 	if err := a.Mail.SendPublished(ctx, listing.email, listing.title, link, manageLink); err != nil {
 		log.Printf("mail.SendPublished failed: %v", err)
@@ -426,5 +421,5 @@ func (a *App) sendPublishedEmail(ctx context.Context, kind string, listing payLi
 }
 
 func writePaymentConfirmed(w http.ResponseWriter) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": store.StatusPublished})
+	writeJSON(w, http.StatusOK, map[string]store.Status{"status": store.StatusPublished})
 }

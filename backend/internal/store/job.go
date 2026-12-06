@@ -9,32 +9,32 @@ import (
 )
 
 type JobItem struct {
-	PK              string   `dynamodbav:"PK"`
-	SK              string   `dynamodbav:"SK"`
-	EntityType      string   `dynamodbav:"entityType"`
-	ID              string   `dynamodbav:"id"`
-	Title           string   `dynamodbav:"title"`
-	Location        string   `dynamodbav:"location"`
-	EmploymentType  string   `dynamodbav:"employmentType"`
-	Track           string   `dynamodbav:"track"`
-	Tags            []string `dynamodbav:"tags"`
-	Area            string   `dynamodbav:"area"`
-	Korean          string   `dynamodbav:"korean,omitempty"`
-	Description     string   `dynamodbav:"description"`
-	Logo            string   `dynamodbav:"logo,omitempty"`
-	Pinned          bool     `dynamodbav:"pinned"`
-	Status          string   `dynamodbav:"status"`
-	CreatedAt       string   `dynamodbav:"createdAt"`
-	PosterEmail     string   `dynamodbav:"posterEmail"`
-	EmailOption     string   `dynamodbav:"emailOption"`
-	OrderID         string   `dynamodbav:"orderId,omitempty"`
-	Amount          int64    `dynamodbav:"amount,omitempty"`
-	PaymentKey      string   `dynamodbav:"paymentKey,omitempty"`
-	ExpiresAt       int64    `dynamodbav:"expiresAt,omitempty"`
-	PinnedUntil     int64    `dynamodbav:"pinnedUntil,omitempty"`
-	TTL             int64    `dynamodbav:"ttl,omitempty"`
-	ManageTokenHash string   `dynamodbav:"manageTokenHash,omitempty"`
-	RemovedAt       string   `dynamodbav:"removedAt,omitempty"`
+	PK              string      `dynamodbav:"PK"`
+	SK              string      `dynamodbav:"SK"`
+	EntityType      EntityType  `dynamodbav:"entityType"`
+	ID              string      `dynamodbav:"id"`
+	Title           string      `dynamodbav:"title"`
+	Location        string      `dynamodbav:"location"`
+	EmploymentType  string      `dynamodbav:"employmentType"`
+	Track           string      `dynamodbav:"track"`
+	Tags            []string    `dynamodbav:"tags"`
+	Area            string      `dynamodbav:"area"`
+	Korean          string      `dynamodbav:"korean,omitempty"`
+	Description     string      `dynamodbav:"description"`
+	Logo            string      `dynamodbav:"logo,omitempty"`
+	Pinned          bool        `dynamodbav:"pinned"`
+	Status          Status      `dynamodbav:"status"`
+	CreatedAt       string      `dynamodbav:"createdAt"`
+	PosterEmail     string      `dynamodbav:"posterEmail"`
+	EmailOption     EmailOption `dynamodbav:"emailOption"`
+	OrderID         string      `dynamodbav:"orderId,omitempty"`
+	Amount          int64       `dynamodbav:"amount,omitempty"`
+	PaymentKey      string      `dynamodbav:"paymentKey,omitempty"`
+	ExpiresAt       int64       `dynamodbav:"expiresAt,omitempty"`
+	PinnedUntil     int64       `dynamodbav:"pinnedUntil,omitempty"`
+	TTL             int64       `dynamodbav:"ttl,omitempty"`
+	ManageTokenHash string      `dynamodbav:"manageTokenHash,omitempty"`
+	RemovedAt       string      `dynamodbav:"removedAt,omitempty"`
 }
 
 func (s *Store) GetJob(ctx context.Context, id string) (JobItem, error) {

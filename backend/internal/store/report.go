@@ -9,17 +9,17 @@ import (
 )
 
 type ReportItem struct {
-	PK            string `dynamodbav:"PK"`
-	SK            string `dynamodbav:"SK"`
-	EntityType    string `dynamodbav:"entityType"`
-	ID            string `dynamodbav:"id"`
-	ListingKind   string `dynamodbav:"listingKind"`
-	ListingID     string `dynamodbav:"listingId"`
-	ListingTitle  string `dynamodbav:"listingTitle"`
-	ReporterEmail string `dynamodbav:"reporterEmail"`
-	Message       string `dynamodbav:"message"`
-	Status        string `dynamodbav:"status"`
-	CreatedAt     string `dynamodbav:"createdAt"`
+	PK            string       `dynamodbav:"PK"`
+	SK            string       `dynamodbav:"SK"`
+	EntityType    EntityType   `dynamodbav:"entityType"`
+	ID            string       `dynamodbav:"id"`
+	ListingKind   EntityType   `dynamodbav:"listingKind"`
+	ListingID     string       `dynamodbav:"listingId"`
+	ListingTitle  string       `dynamodbav:"listingTitle"`
+	ReporterEmail string       `dynamodbav:"reporterEmail"`
+	Message       string       `dynamodbav:"message"`
+	Status        ReportStatus `dynamodbav:"status"`
+	CreatedAt     string       `dynamodbav:"createdAt"`
 }
 
 func (s *Store) PutReport(ctx context.Context, item ReportItem) error {

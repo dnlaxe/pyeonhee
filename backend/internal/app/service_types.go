@@ -3,40 +3,41 @@ package app
 import (
 	"time"
 
+	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
 type ServiceResponse struct {
-	ID        string   `json:"id"`
-	Company   string   `json:"company"`
-	Location  string   `json:"location"`
-	Logo      string   `json:"logo"`
-	Blurb     string   `json:"blurb"`
-	Contact   string   `json:"contact,omitempty"`
-	Webpage   string   `json:"webpage,omitempty"`
-	KakaoTalk string   `json:"kakaoTalk,omitempty"`
-	WhatsApp  string   `json:"whatsApp,omitempty"`
-	Instagram string   `json:"instagram,omitempty"`
-	Tags      []string `json:"tags"`
-	Pinned    bool     `json:"pinned"`
-	Status    string   `json:"status"`
-	CreatedAt string   `json:"createdAt"`
+	ID        string       `json:"id"`
+	Company   string       `json:"company"`
+	Location  string       `json:"location"`
+	Logo      string       `json:"logo"`
+	Blurb     string       `json:"blurb"`
+	Contact   string       `json:"contact,omitempty"`
+	Webpage   string       `json:"webpage,omitempty"`
+	KakaoTalk string       `json:"kakaoTalk,omitempty"`
+	WhatsApp  string       `json:"whatsApp,omitempty"`
+	Instagram string       `json:"instagram,omitempty"`
+	Tags      []string     `json:"tags"`
+	Pinned    bool         `json:"pinned"`
+	Status    store.Status `json:"status"`
+	CreatedAt string       `json:"createdAt"`
 }
 
 type CreateServiceRequest struct {
-	Company      string     `json:"company"`
-	Category     string     `json:"category"`
-	Location     string     `json:"location"`
-	Email        string     `json:"email"`
-	ContactEmail string     `json:"contactEmail,omitempty"`
-	Webpage      string     `json:"webpage,omitempty"`
-	KakaoTalk    string     `json:"kakaoTalk,omitempty"`
-	WhatsApp     string     `json:"whatsApp,omitempty"`
-	Instagram    string     `json:"instagram,omitempty"`
-	Message      string     `json:"message"`
-	Logo         *PhotoSpec `json:"logo,omitempty"`
-	Pinned       bool       `json:"pinned"`
-	Password     string     `json:"password"`
+	Company      string      `json:"company"`
+	Category     string      `json:"category"`
+	Location     string      `json:"location"`
+	Email        string      `json:"email"`
+	ContactEmail string      `json:"contactEmail,omitempty"`
+	Webpage      string      `json:"webpage,omitempty"`
+	KakaoTalk    string      `json:"kakaoTalk,omitempty"`
+	WhatsApp     string      `json:"whatsApp,omitempty"`
+	Instagram    string      `json:"instagram,omitempty"`
+	Message      string      `json:"message"`
+	Logo         *photo.Spec `json:"logo,omitempty"`
+	Pinned       bool        `json:"pinned"`
+	Password     string      `json:"password"`
 }
 
 func toServiceResponse(item store.ServiceItem, now time.Time) ServiceResponse {

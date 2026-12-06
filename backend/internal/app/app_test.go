@@ -13,6 +13,7 @@ import (
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/botcheck"
 	"github.com/dnlaxe/pyeonhee/backend/internal/config"
+	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
@@ -523,19 +524,19 @@ func TestCreateListingRejectsOversizedBody(t *testing.T) {
 
 type fakePhotoStore struct {
 	next       int
-	presigned  []PhotoSpec
+	presigned  []photo.Spec
 	checkErr   error
 	checked    []string
 	promoteErr error
 	promoted   []string
 }
 
-func (f *fakePhotoStore) PresignUpload(_ context.Context, spec PhotoSpec) (string, PhotoUpload, error) {
+func (f *fakePhotoStore) PresignUpload(_ context.Context, spec photo.Spec) (string, photo.Upload, error) {
 	f.next++
 	f.presigned = append(f.presigned, spec)
-	ext := photoExt[spec.ContentType]
-	key := photoPrefix + "p" + string(rune('0'+f.next)) + "." + ext
-	return key, PhotoUpload{Key: key, UploadURL: "https://s3.example/tmp/" + key}, nil
+	ext, _ := spec.Validate()
+	key := photo.MediaPrefix + "p" + string(rune('0'+f.next)) + "." + ext
+	return key, photo.Upload{Key: key, UploadURL: "https://s3.example/tmp/" + key}, nil
 }
 
 func (f *fakePhotoStore) CheckUpload(_ context.Context, mediaKey string) error {

@@ -13,20 +13,31 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 )
 
+type Status string
+
+type EntityType string
+
+type ReportStatus string
+
+type EmailOption string
+
 const (
 	SortKeyMeta = "META"
 
-	StatusPending   = "pending"
-	StatusPublished = "published"
-	StatusRemoved   = "removed"
+	StatusPending   Status = "pending"
+	StatusPublished Status = "published"
+	StatusRemoved   Status = "removed"
 
-	EntityJob     = "job"
-	EntityMarket  = "market"
-	EntityService = "service"
-	EntityReport  = "report"
+	EntityJob     EntityType = "job"
+	EntityMarket  EntityType = "market"
+	EntityService EntityType = "service"
+	EntityReport  EntityType = "report"
 
-	ReportPartitionKey = "REPORT"
-	ReportStatusOpen   = "open"
+	ReportPartitionKey              = "REPORT"
+	ReportStatusOpen   ReportStatus = "open"
+
+	EmailOptionHide EmailOption = "hide"
+	EmailOptionShow EmailOption = "show"
 
 	PendingTTL             = 24 * time.Hour
 	RemovedTTL             = 30 * 24 * time.Hour
@@ -103,7 +114,7 @@ func (s *Store) ListPublishedListings(ctx context.Context) (PublishedListings, e
 			},
 			ExpressionAttributeValues: map[string]types.AttributeValue{
 				":meta":      &types.AttributeValueMemberS{Value: SortKeyMeta},
-				":published": &types.AttributeValueMemberS{Value: StatusPublished},
+				":published": &types.AttributeValueMemberS{Value: string(StatusPublished)},
 			},
 			ExclusiveStartKey: startKey,
 		})
@@ -116,7 +127,7 @@ func (s *Store) ListPublishedListings(ctx context.Context) (PublishedListings, e
 			if !ok {
 				continue
 			}
-			switch entity.Value {
+			switch EntityType(entity.Value) {
 			case EntityJob:
 				var item JobItem
 				if err := attributevalue.UnmarshalMap(raw, &item); err != nil {
@@ -169,7 +180,7 @@ func (s *Store) SetOrder(ctx context.Context, pk, prevOrderID, orderID string, a
 	values := map[string]types.AttributeValue{
 		":orderId": &types.AttributeValueMemberS{Value: orderID},
 		":amount":  &types.AttributeValueMemberN{Value: strconv.FormatInt(amount, 10)},
-		":pending": &types.AttributeValueMemberS{Value: StatusPending},
+		":pending": &types.AttributeValueMemberS{Value: string(StatusPending)},
 		":pinned":  &types.AttributeValueMemberBOOL{Value: true},
 	}
 	if prevOrderID != "" {
@@ -200,8 +211,8 @@ func (s *Store) Publish(ctx context.Context, pk, orderID, paymentKey string, p P
 		},
 		ConditionExpression: new("#status = :pending AND orderId = :orderId"),
 		ExpressionAttributeValues: map[string]types.AttributeValue{
-			":published":       &types.AttributeValueMemberS{Value: StatusPublished},
-			":pending":         &types.AttributeValueMemberS{Value: StatusPending},
+			":published":       &types.AttributeValueMemberS{Value: string(StatusPublished)},
+			":pending":         &types.AttributeValueMemberS{Value: string(StatusPending)},
 			":orderId":         &types.AttributeValueMemberS{Value: orderID},
 			":paymentKey":      &types.AttributeValueMemberS{Value: paymentKey},
 			":expiresAt":       &types.AttributeValueMemberN{Value: strconv.FormatInt(p.ExpiresAt, 10)},
@@ -224,8 +235,8 @@ func (s *Store) PublishFree(ctx context.Context, pk string, p PublishParams) err
 		},
 		ConditionExpression: new("attribute_exists(PK) AND #status = :pending AND (attribute_not_exists(pinned) OR pinned = :false)"),
 		ExpressionAttributeValues: map[string]types.AttributeValue{
-			":published":       &types.AttributeValueMemberS{Value: StatusPublished},
-			":pending":         &types.AttributeValueMemberS{Value: StatusPending},
+			":published":       &types.AttributeValueMemberS{Value: string(StatusPublished)},
+			":pending":         &types.AttributeValueMemberS{Value: string(StatusPending)},
 			":false":           &types.AttributeValueMemberBOOL{Value: false},
 			":expiresAt":       &types.AttributeValueMemberN{Value: strconv.FormatInt(p.ExpiresAt, 10)},
 			":ttl":             &types.AttributeValueMemberN{Value: strconv.FormatInt(p.TTL, 10)},
@@ -249,8 +260,8 @@ func (s *Store) Remove(ctx context.Context, pk, manageTokenHash, removedAt strin
 		},
 		ConditionExpression: new("attribute_exists(PK) AND #status = :published AND manageTokenHash = :manageTokenHash"),
 		ExpressionAttributeValues: map[string]types.AttributeValue{
-			":removed":         &types.AttributeValueMemberS{Value: StatusRemoved},
-			":published":       &types.AttributeValueMemberS{Value: StatusPublished},
+			":removed":         &types.AttributeValueMemberS{Value: string(StatusRemoved)},
+			":published":       &types.AttributeValueMemberS{Value: string(StatusPublished)},
 			":manageTokenHash": &types.AttributeValueMemberS{Value: manageTokenHash},
 			":removedAt":       &types.AttributeValueMemberS{Value: removedAt},
 			":ttl":             &types.AttributeValueMemberN{Value: strconv.FormatInt(ttl, 10)},

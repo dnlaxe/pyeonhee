@@ -3,6 +3,8 @@ package app
 import (
 	"strings"
 	"testing"
+
+	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
 )
 
 func validCreateJobRequest() CreateJobRequest {
@@ -40,9 +42,9 @@ func TestCreateJobRequestValidate(t *testing.T) {
 		{"unknown korean level", func(r *CreateJobRequest) { r.Korean = "no korean lol" }, "korean"},
 		{"short description", func(r *CreateJobRequest) { r.Description = "too short" }, "description"},
 		{"korean description counts characters", func(r *CreateJobRequest) { r.Description = strings.Repeat("가", 20) }, "description"},
-		{"bad logo type", func(r *CreateJobRequest) { r.Logo = &PhotoSpec{ContentType: "image/gif", ContentLength: 100} }, "logo"},
+		{"bad logo type", func(r *CreateJobRequest) { r.Logo = &photo.Spec{ContentType: "image/gif", ContentLength: 100} }, "logo"},
 		{"oversized logo", func(r *CreateJobRequest) {
-			r.Logo = &PhotoSpec{ContentType: "image/png", ContentLength: maxPhotoBytes + 1}
+			r.Logo = &photo.Spec{ContentType: "image/png", ContentLength: photo.MaxBytes + 1}
 		}, "logo"},
 	}
 

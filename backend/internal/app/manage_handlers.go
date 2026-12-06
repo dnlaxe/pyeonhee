@@ -11,27 +11,29 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
+const statusExpired store.Status = "expired"
+
 type manageRequest struct {
-	Kind  string `json:"kind"`
-	ID    string `json:"id"`
-	Token string `json:"token"`
+	Kind  store.EntityType `json:"kind"`
+	ID    string           `json:"id"`
+	Token string           `json:"token"`
 }
 
 type manageListingResponse struct {
-	Kind      string `json:"kind"`
-	ID        string `json:"id"`
-	Title     string `json:"title"`
-	Status    string `json:"status"`
-	Pinned    bool   `json:"pinned"`
-	CreatedAt string `json:"createdAt"`
-	ExpiresAt int64  `json:"expiresAt,omitzero"`
-	RemovedAt string `json:"removedAt,omitempty"`
+	Kind      store.EntityType `json:"kind"`
+	ID        string           `json:"id"`
+	Title     string           `json:"title"`
+	Status    store.Status     `json:"status"`
+	Pinned    bool             `json:"pinned"`
+	CreatedAt string           `json:"createdAt"`
+	ExpiresAt int64            `json:"expiresAt,omitzero"`
+	RemovedAt string           `json:"removedAt,omitempty"`
 }
 
 type manageListing struct {
 	id              string
 	title           string
-	status          string
+	status          store.Status
 	pinned          bool
 	pinnedUntil     int64
 	createdAt       string
@@ -54,7 +56,7 @@ func (a *App) manageListing(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	status := listing.status
 	if status == store.StatusPublished && isListingExpired(listing.expiresAt, now) {
-		status = "expired"
+		status = statusExpired
 	}
 
 	writeJSON(w, http.StatusOK, manageListingResponse{
@@ -81,7 +83,7 @@ func (a *App) takedownListing(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if listing.status == store.StatusRemoved {
-		writeJSON(w, http.StatusOK, map[string]string{"status": store.StatusRemoved})
+		writeJSON(w, http.StatusOK, map[string]store.Status{"status": store.StatusRemoved})
 		return
 	}
 
@@ -107,7 +109,7 @@ func (a *App) takedownListing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]string{"status": store.StatusRemoved})
+	writeJSON(w, http.StatusOK, map[string]store.Status{"status": store.StatusRemoved})
 }
 
 func decodeManageRequest(w http.ResponseWriter, r *http.Request) (manageRequest, string, bool) {
@@ -153,9 +155,9 @@ func manageTokenMatches(storedHash, rawToken string) bool {
 	return subtle.ConstantTimeCompare([]byte(storedHash), []byte(gotHash)) == 1
 }
 
-func (a *App) getManageListing(ctx context.Context, kind, id string) (manageListing, error) {
+func (a *App) getManageListing(ctx context.Context, kind store.EntityType, id string) (manageListing, error) {
 	switch kind {
-	case payJob:
+	case store.EntityJob:
 		item, err := a.Store.GetJob(ctx, id)
 		if err != nil {
 			return manageListing{}, err
@@ -171,7 +173,7 @@ func (a *App) getManageListing(ctx context.Context, kind, id string) (manageList
 			removedAt:       item.RemovedAt,
 			manageTokenHash: item.ManageTokenHash,
 		}, nil
-	case payMarket:
+	case store.EntityMarket:
 		item, err := a.Store.GetMarket(ctx, id)
 		if err != nil {
 			return manageListing{}, err
@@ -187,7 +189,7 @@ func (a *App) getManageListing(ctx context.Context, kind, id string) (manageList
 			removedAt:       item.RemovedAt,
 			manageTokenHash: item.ManageTokenHash,
 		}, nil
-	case payService:
+	case store.EntityService:
 		item, err := a.Store.GetService(ctx, id)
 		if err != nil {
 			return manageListing{}, err

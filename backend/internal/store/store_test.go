@@ -127,7 +127,7 @@ func TestListPublishedListings(t *testing.T) {
 		"PK":         &types.AttributeValueMemberS{Value: "OTHER#1"},
 		"SK":         &types.AttributeValueMemberS{Value: SortKeyMeta},
 		"entityType": &types.AttributeValueMemberS{Value: "other"},
-		"status":     &types.AttributeValueMemberS{Value: StatusPublished},
+		"status":     &types.AttributeValueMemberS{Value: string(StatusPublished)},
 	}
 
 	db := &fakeDB{items: []map[string]types.AttributeValue{jobAV, marketAV, serviceAV, unknownAV}}
@@ -137,7 +137,7 @@ func TestListPublishedListings(t *testing.T) {
 	}
 
 	values := db.scan.ExpressionAttributeValues
-	if str(values[":meta"]) != SortKeyMeta || str(values[":published"]) != StatusPublished {
+	if str(values[":meta"]) != SortKeyMeta || str(values[":published"]) != string(StatusPublished) {
 		t.Fatalf("scan values = %v", values)
 	}
 	if _, hasEntity := values[":entity"]; hasEntity {
@@ -174,7 +174,7 @@ func TestSetOrder(t *testing.T) {
 		t.Fatalf("expression attribute names = %v", db.update.ExpressionAttributeNames)
 	}
 	values := db.update.ExpressionAttributeValues
-	if str(values[":orderId"]) != "ORDER1" || str(values[":amount"]) != "5000" || str(values[":pending"]) != StatusPending {
+	if str(values[":orderId"]) != "ORDER1" || str(values[":amount"]) != "5000" || str(values[":pending"]) != string(StatusPending) {
 		t.Fatalf("update values = %v", values)
 	}
 	if pinned, ok := boolAttr(values[":pinned"]); !ok || !pinned {
@@ -205,7 +205,7 @@ func TestSetOrderRetry(t *testing.T) {
 		t.Fatalf("expression attribute names = %v", db.update.ExpressionAttributeNames)
 	}
 	values := db.update.ExpressionAttributeValues
-	if str(values[":prevOrderId"]) != "ORDER1" || str(values[":orderId"]) != "ORDER2" || str(values[":amount"]) != "5000" || str(values[":pending"]) != StatusPending {
+	if str(values[":prevOrderId"]) != "ORDER1" || str(values[":orderId"]) != "ORDER2" || str(values[":amount"]) != "5000" || str(values[":pending"]) != string(StatusPending) {
 		t.Fatalf("update values = %v", values)
 	}
 	if pinned, ok := boolAttr(values[":pinned"]); !ok || !pinned {
@@ -259,8 +259,8 @@ func TestPublishFree(t *testing.T) {
 		t.Fatalf("expression attribute names = %v", db.update.ExpressionAttributeNames)
 	}
 	values := db.update.ExpressionAttributeValues
-	if str(values[":published"]) != StatusPublished ||
-		str(values[":pending"]) != StatusPending ||
+	if str(values[":published"]) != string(StatusPublished) ||
+		str(values[":pending"]) != string(StatusPending) ||
 		str(values[":expiresAt"]) != "1700000000" ||
 		str(values[":ttl"]) != "1700000000" ||
 		str(values[":manageTokenHash"]) != "hash123" {
@@ -335,10 +335,10 @@ func TestPutReport(t *testing.T) {
 	if sk := str(db.put.Item["SK"]); sk != "2026-01-01T00:00:00Z#REP1" {
 		t.Fatalf("SK = %q", sk)
 	}
-	if entity := str(db.put.Item["entityType"]); entity != EntityReport {
+	if entity := str(db.put.Item["entityType"]); entity != string(EntityReport) {
 		t.Fatalf("entityType = %q", entity)
 	}
-	if status := str(db.put.Item["status"]); status != ReportStatusOpen {
+	if status := str(db.put.Item["status"]); status != string(ReportStatusOpen) {
 		t.Fatalf("status = %q", status)
 	}
 }
@@ -471,8 +471,8 @@ func TestRemove(t *testing.T) {
 			t.Fatalf("expression attribute names = %v", db.update.ExpressionAttributeNames)
 		}
 		values := db.update.ExpressionAttributeValues
-		if str(values[":removed"]) != StatusRemoved ||
-			str(values[":published"]) != StatusPublished ||
+		if str(values[":removed"]) != string(StatusRemoved) ||
+			str(values[":published"]) != string(StatusPublished) ||
 			str(values[":manageTokenHash"]) != "hash123" ||
 			str(values[":removedAt"]) != "2026-12-04T00:00:00Z" ||
 			str(values[":ttl"]) != "1700000000" {

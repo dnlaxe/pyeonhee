@@ -102,7 +102,7 @@ func TestReportBotCheckFailed(t *testing.T) {
 func TestReportSuccessForAllKinds(t *testing.T) {
 	tests := []struct {
 		name      string
-		kind      string
+		kind      store.EntityType
 		id        string
 		store     *fakeStore
 		wantTitle string
@@ -144,7 +144,7 @@ func TestReportSuccessForAllKinds(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			body := `{"kind":"` + tt.kind + `","id":"` + tt.id + `","email":" alice@example.com ","message":" This listing looks like a scam. ","password":"secret"}`
+			body := `{"kind":"` + string(tt.kind) + `","id":"` + tt.id + `","email":" alice@example.com ","message":" This listing looks like a scam. ","password":"secret"}`
 			rec := postReport(tt.store, body)
 			if rec.Code != http.StatusCreated {
 				t.Fatalf("status = %d, want %d, body = %q", rec.Code, http.StatusCreated, rec.Body.String())

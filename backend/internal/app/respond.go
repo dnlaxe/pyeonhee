@@ -9,6 +9,8 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/botcheck"
 )
 
+const maxListingBodyBytes = 1 << 16
+
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -44,8 +46,6 @@ func writeValidationErrors(w http.ResponseWriter, errs map[string]string) {
 		log.Printf("write validation errors: %v", err)
 	}
 }
-
-const maxListingBodyBytes = 1 << 16
 
 func writeDecodeError(w http.ResponseWriter, err error) {
 	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {

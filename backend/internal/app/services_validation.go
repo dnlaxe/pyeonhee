@@ -112,7 +112,7 @@ func (r CreateServiceRequest) validate() map[string]string {
 	}
 
 	if r.Logo != nil {
-		if _, msg := r.Logo.validate(); msg != "" {
+		if _, msg := r.Logo.Validate(); msg != "" {
 			errs["logo"] = msg
 		}
 	}

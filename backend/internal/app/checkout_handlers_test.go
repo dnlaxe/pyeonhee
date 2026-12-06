@@ -15,6 +15,7 @@ import (
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/mail"
 	"github.com/dnlaxe/pyeonhee/backend/internal/payment"
+	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
@@ -178,7 +179,7 @@ func TestCheckoutRetryStillChecksTTLAndPhotos(t *testing.T) {
 		job.Logo = "media/logo.png"
 		st := &fakeStore{job: job}
 
-		rec := postCheckout(st, &fakePhotoStore{checkErr: errBadPhoto}, `{"kind":"job","id":"JOB1"}`)
+		rec := postCheckout(st, &fakePhotoStore{checkErr: photo.ErrBadPhoto}, `{"kind":"job","id":"JOB1"}`)
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("status = %d, want 422, body = %q", rec.Code, rec.Body.String())
 		}
@@ -235,7 +236,7 @@ func TestCheckoutVerifiesPhotos(t *testing.T) {
 		t.Fatalf("checked = %v", photos.checked)
 	}
 
-	badPhotos := &fakePhotoStore{checkErr: errBadPhoto}
+	badPhotos := &fakePhotoStore{checkErr: photo.ErrBadPhoto}
 	st2 := &fakeStore{job: jobWithLogo}
 	rec2 := postCheckout(st2, badPhotos, `{"kind":"job","id":"JOB1"}`)
 	if rec2.Code != http.StatusUnprocessableEntity {
@@ -287,7 +288,7 @@ func TestCheckoutRejects(t *testing.T) {
 	}
 }
 
-func storedJob(status, orderID string) *store.JobItem {
+func storedJob(status store.Status, orderID string) *store.JobItem {
 	return &store.JobItem{ID: "JOB1", Pinned: true, Status: status, OrderID: orderID, Amount: jobPriceKRW}
 }
 
@@ -514,7 +515,7 @@ func TestPublishFreeChecksAndPromotesPhotos(t *testing.T) {
 
 	t.Run("missing photo returns 422 without promoting or publishing", func(t *testing.T) {
 		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Logo: "media/logo.png", Status: store.StatusPending}}
-		photos := &fakePhotoStore{checkErr: errBadPhoto}
+		photos := &fakePhotoStore{checkErr: photo.ErrBadPhoto}
 
 		rec := postPublish(st, photos, nil, `{"kind":"job","id":"JOB1"}`)
 		if rec.Code != http.StatusUnprocessableEntity {
