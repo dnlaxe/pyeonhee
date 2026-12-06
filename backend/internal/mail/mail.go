@@ -8,7 +8,6 @@ import (
 	netmail "net/mail"
 	"strings"
 
-	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/ses"
 	"github.com/aws/aws-sdk-go-v2/service/ses/types"
 )
@@ -16,6 +15,7 @@ import (
 const senderName = "Pyeonhee"
 
 var (
+	ErrInvalidConfig  = errors.New("invalid config")
 	ErrNotConfigured  = errors.New("mail not configured")
 	ErrMissingAddress = errors.New("missing contact address")
 )
@@ -29,13 +29,32 @@ type SESClient interface {
 	SendEmail(ctx context.Context, params *ses.SendEmailInput, optFns ...func(*ses.Options)) (*ses.SendEmailOutput, error)
 }
 
+type Config struct {
+	Client SESClient
+	From   string
+}
+
 type SES struct {
 	client SESClient
 	from   string
 }
 
-func NewSES(client SESClient, from string) SES {
-	return SES{client: client, from: formatFrom(from)}
+func NewSES(cfg Config) (*SES, error) {
+	if cfg.Client == nil {
+		return nil, fmt.Errorf("%w: client is required", ErrInvalidConfig)
+	}
+	from := formatFrom(cfg.From)
+	if from == "" {
+		return nil, fmt.Errorf("%w: from address is required", ErrInvalidConfig)
+	}
+	return &SES{client: cfg.Client, from: from}, nil
+}
+
+func New(cfg Config) (Sender, error) {
+	if strings.TrimSpace(cfg.From) == "" {
+		return Nop{}, nil
+	}
+	return NewSES(cfg)
 }
 
 func formatFrom(from string) string {
@@ -51,18 +70,6 @@ func formatFrom(from string) string {
 		addr.Name = senderName
 	}
 	return addr.String()
-}
-
-func New(ctx context.Context, from string) (Sender, error) {
-	from = strings.TrimSpace(from)
-	if from == "" {
-		return Nop{}, nil
-	}
-	cfg, err := awsconfig.LoadDefaultConfig(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("load aws config: %w", err)
-	}
-	return NewSES(ses.NewFromConfig(cfg), from), nil
 }
 
 type Nop struct{}

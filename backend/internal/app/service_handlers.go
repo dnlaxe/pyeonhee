@@ -20,7 +20,7 @@ func (a *App) getService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	item, err := a.Store.GetService(r.Context(), id)
+	item, err := a.store.GetService(r.Context(), id)
 	now := time.Now()
 	if errors.Is(err, store.ErrNotFound) || (err == nil && (item.Status != store.StatusPublished || isListingExpired(item.ExpiresAt, now))) {
 		http.Error(w, "service not found", http.StatusNotFound)
@@ -37,7 +37,7 @@ func (a *App) getService(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) createService(w http.ResponseWriter, r *http.Request) {
-	if a.PostingDisabled {
+	if a.postingPaused {
 		http.Error(w, "posting is temporarily paused", http.StatusServiceUnavailable)
 		return
 	}
@@ -50,12 +50,12 @@ func (a *App) createService(w http.ResponseWriter, r *http.Request) {
 		writeDecodeError(w, err)
 		return
 	}
-	if req.Pinned && !a.PinsEnabled {
+	if req.Pinned && !a.pinsEnabled {
 		http.Error(w, "pinning is currently disabled", http.StatusForbidden)
 		return
 	}
 
-	if err := a.BotCheck.Verify(r.Context(), req.Password); err != nil {
+	if err := a.botCheck.Verify(r.Context(), req.Password); err != nil {
 		writeBotCheckError(w, err)
 		return
 	}
@@ -82,7 +82,7 @@ func (a *App) createService(w http.ResponseWriter, r *http.Request) {
 	}
 
 	id := rand.Text()
-	if err := a.Store.PutService(r.Context(), req.toServiceItem(id, logo, time.Now())); err != nil {
+	if err := a.store.PutService(r.Context(), req.toServiceItem(id, logo, time.Now())); err != nil {
 		writeInternalError(w, "createService", err)
 		return
 	}

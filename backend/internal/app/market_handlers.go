@@ -19,7 +19,7 @@ func (a *App) getMarket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	item, err := a.Store.GetMarket(r.Context(), id)
+	item, err := a.store.GetMarket(r.Context(), id)
 	now := time.Now()
 	if errors.Is(err, store.ErrNotFound) || (err == nil && (item.Status != store.StatusPublished || isListingExpired(item.ExpiresAt, now))) {
 		http.Error(w, "market not found", http.StatusNotFound)
@@ -36,7 +36,7 @@ func (a *App) getMarket(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) createMarket(w http.ResponseWriter, r *http.Request) {
-	if a.PostingDisabled {
+	if a.postingPaused {
 		http.Error(w, "posting is temporarily paused", http.StatusServiceUnavailable)
 		return
 	}
@@ -49,12 +49,12 @@ func (a *App) createMarket(w http.ResponseWriter, r *http.Request) {
 		writeDecodeError(w, err)
 		return
 	}
-	if req.Pinned && !a.PinsEnabled {
+	if req.Pinned && !a.pinsEnabled {
 		http.Error(w, "pinning is currently disabled", http.StatusForbidden)
 		return
 	}
 
-	if err := a.BotCheck.Verify(r.Context(), req.Password); err != nil {
+	if err := a.botCheck.Verify(r.Context(), req.Password); err != nil {
 		writeBotCheckError(w, err)
 		return
 	}
@@ -72,7 +72,7 @@ func (a *App) createMarket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	id := rand.Text()
-	if err := a.Store.PutMarket(r.Context(), req.toMarketItem(id, keys, time.Now())); err != nil {
+	if err := a.store.PutMarket(r.Context(), req.toMarketItem(id, keys, time.Now())); err != nil {
 		writeInternalError(w, "createMarket", err)
 		return
 	}

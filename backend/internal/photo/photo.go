@@ -10,7 +10,6 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
-	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 )
@@ -103,12 +102,8 @@ func New(cfg Config) (*Store, error) {
 	}, nil
 }
 
-func NewFromAWS(ctx context.Context, bucket string) (*Store, error) {
-	cfg, err := awsconfig.LoadDefaultConfig(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("load aws config: %w", err)
-	}
-	client := s3.NewFromConfig(cfg, func(o *s3.Options) {
+func NewFromAWSConfig(awsCfg aws.Config, bucket string) (*Store, error) {
+	client := s3.NewFromConfig(awsCfg, func(o *s3.Options) {
 		o.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
 		o.ResponseChecksumValidation = aws.ResponseChecksumValidationWhenRequired
 	})

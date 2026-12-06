@@ -31,7 +31,7 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := a.BotCheck.Verify(r.Context(), req.Password); err != nil {
+	if err := a.botCheck.Verify(r.Context(), req.Password); err != nil {
 		writeBotCheckError(w, err)
 		return
 	}
@@ -74,15 +74,15 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 
 	switch req.Kind {
 	case store.EntityJob:
-		item, e := a.Store.GetJob(r.Context(), req.ID)
+		item, e := a.store.GetJob(r.Context(), req.ID)
 		err = e
 		title, status, expiresAt = item.Title, item.Status, item.ExpiresAt
 	case store.EntityMarket:
-		item, e := a.Store.GetMarket(r.Context(), req.ID)
+		item, e := a.store.GetMarket(r.Context(), req.ID)
 		err = e
 		title, status, expiresAt = item.Title, item.Status, item.ExpiresAt
 	case store.EntityService:
-		item, e := a.Store.GetService(r.Context(), req.ID)
+		item, e := a.store.GetService(r.Context(), req.ID)
 		err = e
 		title, status, expiresAt = item.Company, item.Status, item.ExpiresAt
 	default:
@@ -119,7 +119,7 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 		CreatedAt:     now,
 	}
 
-	if err := a.Store.PutReport(r.Context(), item); err != nil {
+	if err := a.store.PutReport(r.Context(), item); err != nil {
 		writeInternalError(w, "report: put", err)
 		return
 	}

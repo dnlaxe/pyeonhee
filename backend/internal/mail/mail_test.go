@@ -23,10 +23,42 @@ func (f *fakeSES) SendEmail(_ context.Context, params *ses.SendEmailInput, _ ...
 	return &ses.SendEmailOutput{}, nil
 }
 
+func mustNewSES(t *testing.T, client SESClient, from string) *SES {
+	t.Helper()
+	s, err := NewSES(Config{Client: client, From: from})
+	if err != nil {
+		t.Fatalf("NewSES() unexpected error: %v", err)
+	}
+	return s
+}
+
+func TestNewSES(t *testing.T) {
+	fake := &fakeSES{}
+	tests := []struct {
+		name    string
+		cfg     Config
+		wantErr error
+	}{
+		{"missing client", Config{From: "noreply@example.com"}, ErrInvalidConfig},
+		{"empty from", Config{Client: fake}, ErrInvalidConfig},
+		{"whitespace from", Config{Client: fake, From: "   "}, ErrInvalidConfig},
+		{"valid", Config{Client: fake, From: "noreply@example.com"}, nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := NewSES(tt.cfg)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("NewSES() err = %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestNewEmptyFromReturnsNop(t *testing.T) {
 	for _, from := range []string{"", "   "} {
 		t.Run(from, func(t *testing.T) {
-			sender, err := New(t.Context(), from)
+			sender, err := New(Config{From: from})
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -35,6 +67,22 @@ func TestNewEmptyFromReturnsNop(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("non-empty from with client returns SES", func(t *testing.T) {
+		sender, err := New(Config{Client: &fakeSES{}, From: "noreply@example.com"})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if _, ok := sender.(*SES); !ok {
+			t.Fatalf("sender = %T, want *mail.SES", sender)
+		}
+	})
+
+	t.Run("non-empty from without client returns ErrInvalidConfig", func(t *testing.T) {
+		if _, err := New(Config{From: "noreply@example.com"}); !errors.Is(err, ErrInvalidConfig) {
+			t.Fatalf("err = %v, want %v", err, ErrInvalidConfig)
+		}
+	})
 }
 
 func TestNop(t *testing.T) {
@@ -50,7 +98,7 @@ func TestNop(t *testing.T) {
 func TestSESSendPublished(t *testing.T) {
 	t.Run("sends published email", func(t *testing.T) {
 		fake := &fakeSES{}
-		s := NewSES(fake, "noreply@example.com")
+		s := mustNewSES(t, fake, "noreply@example.com")
 
 		manageURL := "https://example.com/manage/job/1?token=secret123"
 		err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1", manageURL)
@@ -83,7 +131,7 @@ func TestSESSendPublished(t *testing.T) {
 
 	t.Run("empty manageLink omits takedown section", func(t *testing.T) {
 		fake := &fakeSES{}
-		s := NewSES(fake, "noreply@example.com")
+		s := mustNewSES(t, fake, "noreply@example.com")
 
 		if err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1", ""); err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -96,7 +144,7 @@ func TestSESSendPublished(t *testing.T) {
 
 	t.Run("empty recipient skips send", func(t *testing.T) {
 		fake := &fakeSES{}
-		s := NewSES(fake, "noreply@example.com")
+		s := mustNewSES(t, fake, "noreply@example.com")
 
 		if err := s.SendPublished(t.Context(), "", "Go Engineer", "https://example.com/jobs/1", "https://example.com/manage/job/1?token=secret123"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -109,7 +157,7 @@ func TestSESSendPublished(t *testing.T) {
 	t.Run("ses error propagates", func(t *testing.T) {
 		boom := errors.New("ses down")
 		fake := &fakeSES{err: boom}
-		s := NewSES(fake, "noreply@example.com")
+		s := mustNewSES(t, fake, "noreply@example.com")
 
 		err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1", "https://example.com/manage/job/1?token=secret123")
 		if !errors.Is(err, boom) || err.Error() == boom.Error() {
@@ -121,7 +169,7 @@ func TestSESSendPublished(t *testing.T) {
 func TestSESSendContact(t *testing.T) {
 	t.Run("sends contact email", func(t *testing.T) {
 		fake := &fakeSES{}
-		s := NewSES(fake, "noreply@example.com")
+		s := mustNewSES(t, fake, "noreply@example.com")
 
 		err := s.SendContact(t.Context(), "poster@example.com", "buyer@example.com", "IKEA Desk", "https://example.com/market/1", "Still available?")
 		if err != nil {
@@ -162,7 +210,7 @@ func TestSESSendContact(t *testing.T) {
 	for _, tt := range missing {
 		t.Run(tt.name, func(t *testing.T) {
 			fake := &fakeSES{}
-			s := NewSES(fake, "noreply@example.com")
+			s := mustNewSES(t, fake, "noreply@example.com")
 
 			if err := s.SendContact(t.Context(), tt.to, tt.replyTo, "IKEA Desk", "https://example.com/market/1", "Still available?"); !errors.Is(err, ErrMissingAddress) {
 				t.Fatalf("err = %v, want %v", err, ErrMissingAddress)
@@ -176,7 +224,7 @@ func TestSESSendContact(t *testing.T) {
 	t.Run("ses error propagates", func(t *testing.T) {
 		boom := errors.New("ses down")
 		fake := &fakeSES{err: boom}
-		s := NewSES(fake, "noreply@example.com")
+		s := mustNewSES(t, fake, "noreply@example.com")
 
 		err := s.SendContact(t.Context(), "poster@example.com", "buyer@example.com", "IKEA Desk", "https://example.com/market/1", "Still available?")
 		if !errors.Is(err, boom) || err.Error() == boom.Error() {
@@ -206,7 +254,7 @@ func TestSESSourceFormatting(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fake := &fakeSES{}
-			s := NewSES(fake, tt.from)
+			s := mustNewSES(t, fake, tt.from)
 
 			if err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1", ""); err != nil {
 				t.Fatalf("unexpected error: %v", err)

@@ -13,12 +13,13 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
-func postContact(st *fakeStore, body string) *httptest.ResponseRecorder {
-	a := &App{
+func postContact(t *testing.T, st *fakeStore, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	a := mustNewApp(t, Config{
 		Store:    st,
 		BotCheck: botcheck.Mock{Password: "secret"},
 		Mail:     mail.Nop{},
-	}
+	})
 	req := httptest.NewRequest(http.MethodPost, "/api/contact", strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	a.contact(rec, req)
@@ -70,7 +71,7 @@ func TestContactValidation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rec := postContact(&fakeStore{}, tt.body)
+			rec := postContact(t, &fakeStore{}, tt.body)
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want %d, body = %q", rec.Code, http.StatusBadRequest, rec.Body.String())
 			}
@@ -126,7 +127,7 @@ func TestContactRejectsExpiredListings(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rec := postContact(tt.st, tt.body)
+			rec := postContact(t, tt.st, tt.body)
 			if rec.Code != http.StatusNotFound {
 				t.Fatalf("status = %d, want 404, body = %q", rec.Code, rec.Body.String())
 			}

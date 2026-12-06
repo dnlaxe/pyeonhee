@@ -13,11 +13,12 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
-func postReport(st *fakeStore, body string) *httptest.ResponseRecorder {
-	a := &App{
+func postReport(t *testing.T, st *fakeStore, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	a := mustNewApp(t, Config{
 		Store:    st,
 		BotCheck: botcheck.Mock{Password: "secret"},
-	}
+	})
 	req := httptest.NewRequest(http.MethodPost, "/api/report", strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	a.NewRouter().ServeHTTP(rec, req)
@@ -69,7 +70,7 @@ func TestReportValidation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rec := postReport(&fakeStore{}, tt.body)
+			rec := postReport(t, &fakeStore{}, tt.body)
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want %d, body = %q", rec.Code, http.StatusBadRequest, rec.Body.String())
 			}
@@ -93,7 +94,7 @@ func TestReportValidation(t *testing.T) {
 }
 
 func TestReportBotCheckFailed(t *testing.T) {
-	rec := postReport(&fakeStore{}, `{"kind":"job","id":"JOB1","email":"alice@example.com","message":"This listing looks like a scam.","password":"wrong"}`)
+	rec := postReport(t, &fakeStore{}, `{"kind":"job","id":"JOB1","email":"alice@example.com","message":"This listing looks like a scam.","password":"wrong"}`)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusUnauthorized)
 	}
@@ -145,7 +146,7 @@ func TestReportSuccessForAllKinds(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			body := `{"kind":"` + string(tt.kind) + `","id":"` + tt.id + `","email":" alice@example.com ","message":" This listing looks like a scam. ","password":"secret"}`
-			rec := postReport(tt.store, body)
+			rec := postReport(t, tt.store, body)
 			if rec.Code != http.StatusCreated {
 				t.Fatalf("status = %d, want %d, body = %q", rec.Code, http.StatusCreated, rec.Body.String())
 			}
@@ -183,7 +184,7 @@ func TestReportSuccessForAllKinds(t *testing.T) {
 
 func TestReportErrors(t *testing.T) {
 	t.Run("missing listing", func(t *testing.T) {
-		rec := postReport(&fakeStore{}, `{"kind":"job","id":"MISSING","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`)
+		rec := postReport(t, &fakeStore{}, `{"kind":"job","id":"MISSING","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`)
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
 		}
@@ -191,7 +192,7 @@ func TestReportErrors(t *testing.T) {
 
 	t.Run("unpublished listing", func(t *testing.T) {
 		st := &fakeStore{job: &store.JobItem{ID: "J1", Title: "Draft", Status: store.StatusPending}}
-		rec := postReport(st, `{"kind":"job","id":"J1","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`)
+		rec := postReport(t, st, `{"kind":"job","id":"J1","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`)
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
 		}
@@ -211,7 +212,7 @@ func TestReportErrors(t *testing.T) {
 		for _, tc := range cases {
 			t.Run(tc.kind, func(t *testing.T) {
 				body := `{"kind":"` + tc.kind + `","id":"` + tc.id + `","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`
-				rec := postReport(tc.st, body)
+				rec := postReport(t, tc.st, body)
 				if rec.Code != http.StatusNotFound {
 					t.Fatalf("status = %d, want 404", rec.Code)
 				}
@@ -223,7 +224,7 @@ func TestReportErrors(t *testing.T) {
 	})
 
 	t.Run("invalid kind", func(t *testing.T) {
-		rec := postReport(&fakeStore{}, `{"kind":"other","id":"X1","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`)
+		rec := postReport(t, &fakeStore{}, `{"kind":"other","id":"X1","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`)
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("status = %d, want %d", rec.Code, http.StatusBadRequest)
 		}
@@ -231,7 +232,7 @@ func TestReportErrors(t *testing.T) {
 
 	t.Run("oversized body", func(t *testing.T) {
 		body := `{"message":"` + strings.Repeat("a", maxListingBodyBytes+1) + `"}`
-		rec := postReport(&fakeStore{}, body)
+		rec := postReport(t, &fakeStore{}, body)
 		if rec.Code != http.StatusRequestEntityTooLarge {
 			t.Fatalf("status = %d, want %d", rec.Code, http.StatusRequestEntityTooLarge)
 		}
@@ -242,7 +243,7 @@ func TestReportErrors(t *testing.T) {
 			job:       &store.JobItem{ID: "J1", Title: "Teacher", Status: store.StatusPublished},
 			reportErr: errors.New("ddb down"),
 		}
-		rec := postReport(st, `{"kind":"job","id":"J1","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`)
+		rec := postReport(t, st, `{"kind":"job","id":"J1","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`)
 		if rec.Code != http.StatusInternalServerError {
 			t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
 		}

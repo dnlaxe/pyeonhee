@@ -10,9 +10,9 @@ func (a *App) NewRouter() *chi.Mux {
 	r := chi.NewRouter()
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
-	if len(a.CORSOrigins) > 0 {
+	if len(a.corsOrigins) > 0 {
 		r.Use(cors.Handler(cors.Options{
-			AllowedOrigins: a.CORSOrigins,
+			AllowedOrigins: a.corsOrigins,
 			AllowedMethods: []string{"GET", "POST", "OPTIONS"},
 			AllowedHeaders: []string{"Accept", "Content-Type"},
 			MaxAge:         300,

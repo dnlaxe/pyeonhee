@@ -30,7 +30,7 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := a.BotCheck.Verify(r.Context(), req.Password); err != nil {
+	if err := a.botCheck.Verify(r.Context(), req.Password); err != nil {
 		writeBotCheckError(w, err)
 		return
 	}
@@ -76,12 +76,12 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 
 	switch req.Kind {
 	case store.EntityJob:
-		item, e := a.Store.GetJob(r.Context(), req.ID)
+		item, e := a.store.GetJob(r.Context(), req.ID)
 		err = e
 		posterEmail, title, status, emailOption, expiresAt = item.PosterEmail, item.Title, item.Status, item.EmailOption, item.ExpiresAt
 		linkPath = "/jobs/" + item.ID
 	case store.EntityMarket:
-		item, e := a.Store.GetMarket(r.Context(), req.ID)
+		item, e := a.store.GetMarket(r.Context(), req.ID)
 		err = e
 		posterEmail, title, status, emailOption, expiresAt = item.PosterEmail, item.Title, item.Status, item.EmailOption, item.ExpiresAt
 		linkPath = "/market/" + item.ID
@@ -107,10 +107,10 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	base := strings.TrimRight(a.MediaBaseURL, "/")
+	base := strings.TrimRight(a.mediaBaseURL, "/")
 	link := base + linkPath
 
-	if err := a.Mail.SendContact(r.Context(), posterEmail, req.Email, title, link, req.Message); err != nil {
+	if err := a.mail.SendContact(r.Context(), posterEmail, req.Email, title, link, req.Message); err != nil {
 		writeInternalError(w, "contact: send", err)
 		return
 	}

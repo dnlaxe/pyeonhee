@@ -6,7 +6,7 @@ import (
 )
 
 func TestNew(t *testing.T) {
-	c, err := New("mock", "test-phrase")
+	c, err := New(Config{Provider: "mock", MockPassword: "test-phrase"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -14,8 +14,10 @@ func TestNew(t *testing.T) {
 		t.Fatalf("checker = %#v, want Mock with password", c)
 	}
 
-	if _, err := New("turnstile", ""); !errors.Is(err, ErrUnknownProvider) {
-		t.Fatalf("err = %v, want %v", err, ErrUnknownProvider)
+	for _, provider := range []string{"", "turnstile"} {
+		if _, err := New(Config{Provider: provider}); !errors.Is(err, ErrUnknownProvider) {
+			t.Fatalf("provider %q: err = %v, want %v", provider, err, ErrUnknownProvider)
+		}
 	}
 }
 

@@ -64,7 +64,7 @@ func TestManageListingReturnsStatusByKind(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rec := postManageRoute(&App{Store: tt.st}, "/api/listings/manage", tt.body)
+			rec := postManageRoute(mustNewApp(t, Config{Store: tt.st}), "/api/listings/manage", tt.body)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
 			}
@@ -89,7 +89,7 @@ func TestManageListingLifecycleStates(t *testing.T) {
 
 	t.Run("expired listing", func(t *testing.T) {
 		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Title: "Old Job", Status: store.StatusPublished, ExpiresAt: past, ManageTokenHash: hash}}
-		rec := postManageRoute(&App{Store: st}, "/api/listings/manage", `{"kind":"job","id":"JOB1","token":"secret-manage-token"}`)
+		rec := postManageRoute(mustNewApp(t, Config{Store: st}), "/api/listings/manage", `{"kind":"job","id":"JOB1","token":"secret-manage-token"}`)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
 		}
@@ -104,7 +104,7 @@ func TestManageListingLifecycleStates(t *testing.T) {
 
 	t.Run("removed listing", func(t *testing.T) {
 		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Title: "Gone Job", Status: store.StatusRemoved, RemovedAt: "2026-12-04T00:00:00Z", ManageTokenHash: hash}}
-		rec := postManageRoute(&App{Store: st}, "/api/listings/manage", `{"kind":"job","id":"JOB1","token":"secret-manage-token"}`)
+		rec := postManageRoute(mustNewApp(t, Config{Store: st}), "/api/listings/manage", `{"kind":"job","id":"JOB1","token":"secret-manage-token"}`)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
 		}
@@ -119,7 +119,7 @@ func TestManageListingLifecycleStates(t *testing.T) {
 
 	t.Run("works when posting is paused", func(t *testing.T) {
 		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Title: "Live Job", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}}
-		rec := postManageRoute(&App{Store: st, PostingDisabled: true}, "/api/listings/manage", `{"kind":"job","id":"JOB1","token":"secret-manage-token"}`)
+		rec := postManageRoute(mustNewApp(t, Config{Store: st, PostingPaused: true}), "/api/listings/manage", `{"kind":"job","id":"JOB1","token":"secret-manage-token"}`)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200, body = %q", rec.Code, rec.Body.String())
 		}
@@ -148,7 +148,7 @@ func TestManageListingRejectsInvalidRequests(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rec := postManageRoute(&App{Store: tt.st}, "/api/listings/manage", tt.body)
+			rec := postManageRoute(mustNewApp(t, Config{Store: tt.st}), "/api/listings/manage", tt.body)
 			if rec.Code != tt.wantCode {
 				t.Fatalf("status = %d, want %d, body = %q", rec.Code, tt.wantCode, rec.Body.String())
 			}
@@ -193,7 +193,7 @@ func TestTakedownListingRemovesByKind(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			a := &App{Store: tt.st}
+			a := mustNewApp(t, Config{Store: tt.st})
 			before := time.Now()
 			rec := postManageRoute(a, "/api/listings/takedown", tt.body)
 			after := time.Now()
@@ -233,7 +233,7 @@ func TestTakedownListingEdgeCases(t *testing.T) {
 
 	t.Run("idempotent when already removed", func(t *testing.T) {
 		st := &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusRemoved, ManageTokenHash: hash}}
-		rec := postManageRoute(&App{Store: st}, "/api/listings/takedown", `{"kind":"job","id":"J1","token":"good-token"}`)
+		rec := postManageRoute(mustNewApp(t, Config{Store: st}), "/api/listings/takedown", `{"kind":"job","id":"J1","token":"good-token"}`)
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"removed"`) {
 			t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
 		}
@@ -244,7 +244,7 @@ func TestTakedownListingEdgeCases(t *testing.T) {
 
 	t.Run("expired listing returns 409", func(t *testing.T) {
 		st := &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusPublished, ExpiresAt: past, ManageTokenHash: hash}}
-		rec := postManageRoute(&App{Store: st}, "/api/listings/takedown", `{"kind":"job","id":"J1","token":"good-token"}`)
+		rec := postManageRoute(mustNewApp(t, Config{Store: st}), "/api/listings/takedown", `{"kind":"job","id":"J1","token":"good-token"}`)
 		if rec.Code != http.StatusConflict {
 			t.Fatalf("status = %d, want 409, body = %q", rec.Code, rec.Body.String())
 		}
@@ -255,7 +255,7 @@ func TestTakedownListingEdgeCases(t *testing.T) {
 
 	t.Run("works when posting is paused", func(t *testing.T) {
 		st := &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}}
-		rec := postManageRoute(&App{Store: st, PostingDisabled: true}, "/api/listings/takedown", `{"kind":"job","id":"J1","token":"good-token"}`)
+		rec := postManageRoute(mustNewApp(t, Config{Store: st, PostingPaused: true}), "/api/listings/takedown", `{"kind":"job","id":"J1","token":"good-token"}`)
 		if rec.Code != http.StatusOK || st.removeCalls != 1 {
 			t.Fatalf("status=%d removeCalls=%d body=%q", rec.Code, st.removeCalls, rec.Body.String())
 		}
@@ -277,7 +277,7 @@ func TestTakedownListingEdgeCases(t *testing.T) {
 	}
 	for _, tt := range rejects {
 		t.Run(tt.name, func(t *testing.T) {
-			rec := postManageRoute(&App{Store: tt.st}, "/api/listings/takedown", tt.body)
+			rec := postManageRoute(mustNewApp(t, Config{Store: tt.st}), "/api/listings/takedown", tt.body)
 			if rec.Code != tt.wantCode {
 				t.Fatalf("status = %d, want %d, body = %q", rec.Code, tt.wantCode, rec.Body.String())
 			}
@@ -289,7 +289,7 @@ func TestTakedownListingEdgeCases(t *testing.T) {
 
 	t.Run("ErrNotPublished maps to 409", func(t *testing.T) {
 		st := &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}, removeErr: store.ErrNotPublished}
-		rec := postManageRoute(&App{Store: st}, "/api/listings/takedown", `{"kind":"job","id":"J1","token":"good-token"}`)
+		rec := postManageRoute(mustNewApp(t, Config{Store: st}), "/api/listings/takedown", `{"kind":"job","id":"J1","token":"good-token"}`)
 		if rec.Code != http.StatusConflict {
 			t.Fatalf("status = %d, want 409, body = %q", rec.Code, rec.Body.String())
 		}
@@ -297,7 +297,7 @@ func TestTakedownListingEdgeCases(t *testing.T) {
 
 	t.Run("store error maps to 500", func(t *testing.T) {
 		st := &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}, removeErr: errors.New("dynamo down")}
-		rec := postManageRoute(&App{Store: st}, "/api/listings/takedown", `{"kind":"job","id":"J1","token":"good-token"}`)
+		rec := postManageRoute(mustNewApp(t, Config{Store: st}), "/api/listings/takedown", `{"kind":"job","id":"J1","token":"good-token"}`)
 		if rec.Code != http.StatusInternalServerError {
 			t.Fatalf("status = %d, want 500, body = %q", rec.Code, rec.Body.String())
 		}

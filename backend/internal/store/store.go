@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
-	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
@@ -54,9 +54,10 @@ type PublishParams struct {
 }
 
 var (
-	ErrNotFound     = errors.New("not found")
-	ErrNotPending   = errors.New("listing is not awaiting payment")
-	ErrNotPublished = errors.New("listing is not published")
+	ErrInvalidConfig = errors.New("invalid config")
+	ErrNotFound      = errors.New("not found")
+	ErrNotPending    = errors.New("listing is not awaiting payment")
+	ErrNotPublished  = errors.New("listing is not published")
 )
 
 type DynamoDB interface {
@@ -66,21 +67,25 @@ type DynamoDB interface {
 	UpdateItem(ctx context.Context, params *dynamodb.UpdateItemInput, optFns ...func(*dynamodb.Options)) (*dynamodb.UpdateItemOutput, error)
 }
 
+type Config struct {
+	DB    DynamoDB
+	Table string
+}
+
 type Store struct {
 	db    DynamoDB
 	table string
 }
 
-func New(db DynamoDB, table string) *Store {
-	return &Store{db: db, table: table}
-}
-
-func NewFromAWS(ctx context.Context, table string) (*Store, error) {
-	cfg, err := awsconfig.LoadDefaultConfig(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("load aws config: %w", err)
+func New(cfg Config) (*Store, error) {
+	if cfg.DB == nil {
+		return nil, fmt.Errorf("%w: db client is required", ErrInvalidConfig)
 	}
-	return New(dynamodb.NewFromConfig(cfg), table), nil
+	table := strings.TrimSpace(cfg.Table)
+	if table == "" {
+		return nil, fmt.Errorf("%w: table name is required", ErrInvalidConfig)
+	}
+	return &Store{db: cfg.DB, table: table}, nil
 }
 
 func JobPK(id string) string               { return "JOB#" + id }

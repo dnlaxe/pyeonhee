@@ -93,7 +93,7 @@ func (a *App) takedownListing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := a.Store.Remove(
+	err := a.store.Remove(
 		r.Context(),
 		pk,
 		hashManageToken(req.Token),
@@ -158,7 +158,7 @@ func manageTokenMatches(storedHash, rawToken string) bool {
 func (a *App) getManageListing(ctx context.Context, kind store.EntityType, id string) (manageListing, error) {
 	switch kind {
 	case store.EntityJob:
-		item, err := a.Store.GetJob(ctx, id)
+		item, err := a.store.GetJob(ctx, id)
 		if err != nil {
 			return manageListing{}, err
 		}
@@ -174,7 +174,7 @@ func (a *App) getManageListing(ctx context.Context, kind store.EntityType, id st
 			manageTokenHash: item.ManageTokenHash,
 		}, nil
 	case store.EntityMarket:
-		item, err := a.Store.GetMarket(ctx, id)
+		item, err := a.store.GetMarket(ctx, id)
 		if err != nil {
 			return manageListing{}, err
 		}
@@ -190,7 +190,7 @@ func (a *App) getManageListing(ctx context.Context, kind store.EntityType, id st
 			manageTokenHash: item.ManageTokenHash,
 		}, nil
 	case store.EntityService:
-		item, err := a.Store.GetService(ctx, id)
+		item, err := a.store.GetService(ctx, id)
 		if err != nil {
 			return manageListing{}, err
 		}

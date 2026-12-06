@@ -38,7 +38,7 @@ func comparePinnedCreatedDesc(pinnedA bool, createdAtA string, pinnedB bool, cre
 }
 
 func (a *App) listListings(w http.ResponseWriter, r *http.Request) {
-	published, err := a.Store.ListPublishedListings(r.Context())
+	published, err := a.store.ListPublishedListings(r.Context())
 	if err != nil {
 		writeInternalError(w, "listListings", err)
 		return
