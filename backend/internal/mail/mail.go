@@ -1,3 +1,10 @@
+/*
+Package mail sends transactional listing emails through AWS SES.
+
+Use [New] to select an SES-backed [Sender] or a silent [Nop] fallback when
+no sender address is configured, or call [NewSES] directly for a concrete
+[*SES] client. This package never logs directly; all failures are returned.
+*/
 package mail
 
 import (
@@ -13,31 +20,50 @@ import (
 
 const senderName = "Pyeonhee"
 
+// Sentinel errors returned by [New], [NewSES], and [Sender] implementations.
 var (
 	ErrInvalidConfig  = errors.New("invalid config")
 	ErrNotConfigured  = errors.New("mail not configured")
 	ErrMissingAddress = errors.New("missing contact address")
 )
 
+// Sender delivers transactional emails for published listings and user
+// contact inquiries.
 type Sender interface {
+	// SendPublished notifies the poster that their listing is live. A blank
+	// manageLink omits the takedown section; a blank recipient is a no-op.
 	SendPublished(ctx context.Context, to, title, link, manageLink string) error
+
+	// SendContact forwards an inquiry to the listing poster with Reply-To set
+	// to reply. Returns [ErrNotConfigured] when mail is disabled or
+	// [ErrMissingAddress] when either address is empty.
 	SendContact(ctx context.Context, to, reply, title, link, message string) error
 }
 
+// SESClient is the minimal AWS SES subset required by [SES].
 type SESClient interface {
 	SendEmail(ctx context.Context, params *ses.SendEmailInput, optFns ...func(*ses.Options)) (*ses.SendEmailOutput, error)
 }
 
+// Config configures [New] and [NewSES].
+// When passed to [New], an empty From returns [Nop]; otherwise both Client and
+// From are required.
 type Config struct {
+	// Required when From is non-empty: AWS SES client.
 	Client SESClient
-	From   string
+
+	// Required for [NewSES]; optional for [New] (blank selects [Nop]).
+	From string
 }
 
+// SES sends plain-text emails via AWS SES.
 type SES struct {
 	client SESClient
 	from   string
 }
 
+// NewSES validates cfg and returns a concrete [*SES] sender. It returns
+// [ErrInvalidConfig] when cfg.Client is nil or cfg.From is blank.
 func NewSES(cfg Config) (*SES, error) {
 	if cfg.Client == nil {
 		return nil, fmt.Errorf("%w: client is required", ErrInvalidConfig)
@@ -49,6 +75,7 @@ func NewSES(cfg Config) (*SES, error) {
 	return &SES{client: cfg.Client, from: from}, nil
 }
 
+// New returns [Nop] when cfg.From is blank and otherwise delegates to [NewSES].
 func New(cfg Config) (Sender, error) {
 	if strings.TrimSpace(cfg.From) == "" {
 		return Nop{}, nil
@@ -71,16 +98,21 @@ func formatFrom(from string) string {
 	return addr.String()
 }
 
+// Nop is a disabled [Sender] used when SES is not configured.
 type Nop struct{}
 
+// SendPublished is a silent no-op.
 func (Nop) SendPublished(_ context.Context, _, _, _, _ string) error {
 	return nil
 }
 
+// SendContact always returns [ErrNotConfigured].
 func (Nop) SendContact(ctx context.Context, to, reply, title, link, message string) error {
 	return ErrNotConfigured
 }
 
+// SendPublished sends a publication confirmation email via SES. Empty to is a
+// no-op; SES failures are wrapped with %w.
 func (s SES) SendPublished(ctx context.Context, to, title, link, manageLink string) error {
 	if to == "" {
 		return nil
@@ -109,6 +141,8 @@ func (s SES) SendPublished(ctx context.Context, to, title, link, manageLink stri
 	return nil
 }
 
+// SendContact forwards message from replyTo to to via SES. It returns
+// [ErrMissingAddress] if to or replyTo is empty, and wraps SES errors with %w.
 func (s SES) SendContact(ctx context.Context, to, replyTo, title, link, message string) error {
 	if to == "" || replyTo == "" {
 		return ErrMissingAddress

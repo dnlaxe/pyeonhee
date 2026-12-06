@@ -7,6 +7,7 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
+// ServiceResponse is the public JSON representation of a service listing.
 type ServiceResponse struct {
 	ID        string       `json:"id"`
 	Company   string       `json:"company"`
@@ -24,6 +25,7 @@ type ServiceResponse struct {
 	CreatedAt string       `json:"createdAt"`
 }
 
+// CreateServiceRequest is the JSON request payload for POST /api/services.
 type CreateServiceRequest struct {
 	Company      string      `json:"company"`
 	Category     string      `json:"category"`

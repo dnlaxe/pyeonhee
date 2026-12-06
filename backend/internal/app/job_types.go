@@ -7,6 +7,7 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
+// JobResponse is the public JSON representation of a job listing.
 type JobResponse struct {
 	ID          string       `json:"id"`
 	Title       string       `json:"title"`
@@ -20,6 +21,7 @@ type JobResponse struct {
 	CreatedAt   string       `json:"createdAt"`
 }
 
+// CreateJobRequest is the JSON request payload for POST /api/jobs.
 type CreateJobRequest struct {
 	Email          string            `json:"email"`
 	EmailOption    store.EmailOption `json:"emailOption"`

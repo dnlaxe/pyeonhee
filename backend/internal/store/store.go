@@ -1,3 +1,12 @@
+/*
+Package store provides single-table AWS DynamoDB persistence for jobs, market
+listings, services, and user reports.
+
+Construct a concrete [*Store] with [New] and a [Config]. State transitions
+([Store.SetOrder], [Store.Publish], [Store.PublishFree], [Store.Remove]) use
+DynamoDB conditional writes and map condition failures to [ErrNotPending] or
+[ErrNotPublished].
+*/
 package store
 
 import (
@@ -13,14 +22,20 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 )
 
+// Status represents the publication lifecycle state of a listing.
 type Status string
 
+// EntityType identifies the stored record kind in the single-table schema.
 type EntityType string
 
+// ReportStatus represents the moderation state of a user report.
 type ReportStatus string
 
+// EmailOption controls whether a poster's email is shown publicly or hidden
+// behind the relay contact form.
 type EmailOption string
 
+// DynamoDB keys, domain enum values, and listing TTL/expiry durations.
 const (
 	SortKeyMeta = "META"
 
@@ -46,6 +61,8 @@ const (
 	ServiceListingDuration = 180 * 24 * time.Hour
 )
 
+// PublishParams holds expiration, TTL, and manage-token metadata written when
+// transitioning a listing to [StatusPublished].
 type PublishParams struct {
 	ExpiresAt       int64
 	PinnedUntil     int64
@@ -53,6 +70,7 @@ type PublishParams struct {
 	ManageTokenHash string
 }
 
+// Sentinel errors returned by [New] and [Store] operations.
 var (
 	ErrInvalidConfig = errors.New("invalid config")
 	ErrNotFound      = errors.New("not found")
@@ -60,6 +78,7 @@ var (
 	ErrNotPublished  = errors.New("listing is not published")
 )
 
+// DynamoDB is the minimal AWS DynamoDB client subset required by [Store].
 type DynamoDB interface {
 	GetItem(ctx context.Context, params *dynamodb.GetItemInput, optFns ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error)
 	PutItem(ctx context.Context, params *dynamodb.PutItemInput, optFns ...func(*dynamodb.Options)) (*dynamodb.PutItemOutput, error)
@@ -67,16 +86,23 @@ type DynamoDB interface {
 	UpdateItem(ctx context.Context, params *dynamodb.UpdateItemInput, optFns ...func(*dynamodb.Options)) (*dynamodb.UpdateItemOutput, error)
 }
 
+// Config configures [New]. Both DB and Table are required.
 type Config struct {
-	DB    DynamoDB
+	// Required: DynamoDB client implementation.
+	DB DynamoDB
+
+	// Required: DynamoDB table name.
 	Table string
 }
 
+// Store persists and queries listings and reports in DynamoDB.
 type Store struct {
 	db    DynamoDB
 	table string
 }
 
+// New validates cfg and returns a concrete [*Store]. Returns [ErrInvalidConfig]
+// when cfg.DB is nil or cfg.Table is blank.
 func New(cfg Config) (*Store, error) {
 	if cfg.DB == nil {
 		return nil, fmt.Errorf("%w: db client is required", ErrInvalidConfig)
@@ -88,9 +114,16 @@ func New(cfg Config) (*Store, error) {
 	return &Store{db: cfg.DB, table: table}, nil
 }
 
-func JobPK(id string) string               { return "JOB#" + id }
-func MarketPK(id string) string            { return "MARKET#" + id }
-func ServicePK(id string) string           { return "SERVICE#" + id }
+// JobPK returns the DynamoDB partition key for a job listing.
+func JobPK(id string) string { return "JOB#" + id }
+
+// MarketPK returns the DynamoDB partition key for a market listing.
+func MarketPK(id string) string { return "MARKET#" + id }
+
+// ServicePK returns the DynamoDB partition key for a service listing.
+func ServicePK(id string) string { return "SERVICE#" + id }
+
+// ReportSK returns the DynamoDB sort key for a report item.
 func ReportSK(createdAt, id string) string { return createdAt + "#" + id }
 
 func metaKey(pk string) map[string]types.AttributeValue {
@@ -100,12 +133,16 @@ func metaKey(pk string) map[string]types.AttributeValue {
 	}
 }
 
+// PublishedListings groups all published job, market, and service items
+// returned by [Store.ListPublishedListings].
 type PublishedListings struct {
 	Jobs     []JobItem
 	Market   []MarketItem
 	Services []ServiceItem
 }
 
+// ListPublishedListings scans all META items with status [StatusPublished]
+// across paginated DynamoDB responses and groups them by [EntityType].
 func (s *Store) ListPublishedListings(ctx context.Context) (PublishedListings, error) {
 	var out PublishedListings
 	var startKey map[string]types.AttributeValue
@@ -180,6 +217,9 @@ func (s *Store) getMeta(ctx context.Context, pk string, out any) error {
 	return nil
 }
 
+// SetOrder atomically assigns orderID and amount on a pending pinned listing.
+// Pass a non-empty prevOrderID to replace an existing pending order on retry.
+// Returns [ErrNotPending] if the conditional check fails.
 func (s *Store) SetOrder(ctx context.Context, pk, prevOrderID, orderID string, amount int64) error {
 	cond := "attribute_exists(PK) AND #status = :pending AND pinned = :pinned AND attribute_not_exists(orderId)"
 	values := map[string]types.AttributeValue{
@@ -205,6 +245,9 @@ func (s *Store) SetOrder(ctx context.Context, pk, prevOrderID, orderID string, a
 	return mapCondErr("set order", err, ErrNotPending)
 }
 
+// Publish transitions a pending paid listing matching orderID to
+// [StatusPublished] and records paymentKey and p. Returns [ErrNotPending] on
+// conditional check failure.
 func (s *Store) Publish(ctx context.Context, pk, orderID, paymentKey string, p PublishParams) error {
 	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName:        &s.table,
@@ -229,6 +272,9 @@ func (s *Store) Publish(ctx context.Context, pk, orderID, paymentKey string, p P
 	return mapCondErr("publish", err, ErrNotPending)
 }
 
+// PublishFree transitions an unpinned pending listing to [StatusPublished]
+// without setting pinnedUntil. Returns [ErrNotPending] on conditional check
+// failure.
 func (s *Store) PublishFree(ctx context.Context, pk string, p PublishParams) error {
 	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName:        &s.table,
@@ -251,6 +297,9 @@ func (s *Store) PublishFree(ctx context.Context, pk string, p PublishParams) err
 	return mapCondErr("publish free", err, ErrNotPending)
 }
 
+// Remove transitions a published listing matching manageTokenHash to
+// [StatusRemoved] with removedAt and ttl. Returns [ErrNotPublished] when
+// manageTokenHash is empty or the conditional check fails.
 func (s *Store) Remove(ctx context.Context, pk, manageTokenHash, removedAt string, ttl int64) error {
 	if manageTokenHash == "" {
 		return ErrNotPublished

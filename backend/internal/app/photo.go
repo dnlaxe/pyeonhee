@@ -7,9 +7,15 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
 )
 
+// PhotoStore defines the S3 photo upload lifecycle required by [App].
 type PhotoStore interface {
+	// PresignUpload validates spec and returns the target media key and presigned upload URL.
 	PresignUpload(ctx context.Context, spec photo.Spec) (mediaKey string, upload photo.Upload, err error)
+
+	// CheckUpload verifies the uploaded temporary object for mediaKey.
 	CheckUpload(ctx context.Context, mediaKey string) error
+
+	// Promote publishes the validated temporary object for mediaKey to public media storage.
 	Promote(ctx context.Context, mediaKey string) error
 }
 

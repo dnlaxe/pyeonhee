@@ -8,6 +8,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 )
 
+// ServiceItem is the DynamoDB representation of a service directory listing.
 type ServiceItem struct {
 	PK              string     `dynamodbav:"PK"`
 	SK              string     `dynamodbav:"SK"`
@@ -37,6 +38,7 @@ type ServiceItem struct {
 	RemovedAt       string     `dynamodbav:"removedAt,omitempty"`
 }
 
+// PutService inserts a new service listing, failing if its partition key already exists.
 func (s *Store) PutService(ctx context.Context, service ServiceItem) error {
 	av, err := attributevalue.MarshalMap(service)
 	if err != nil {
@@ -52,6 +54,7 @@ func (s *Store) PutService(ctx context.Context, service ServiceItem) error {
 	return nil
 }
 
+// GetService retrieves a service listing by id. Returns [ErrNotFound] if absent.
 func (s *Store) GetService(ctx context.Context, id string) (ServiceItem, error) {
 	var item ServiceItem
 	err := s.getMeta(ctx, ServicePK(id), &item)

@@ -8,6 +8,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 )
 
+// MarketItem is the DynamoDB representation of a marketplace listing.
 type MarketItem struct {
 	PK              string      `dynamodbav:"PK"`
 	SK              string      `dynamodbav:"SK"`
@@ -34,12 +35,14 @@ type MarketItem struct {
 	RemovedAt       string      `dynamodbav:"removedAt,omitempty"`
 }
 
+// GetMarket retrieves a market listing by id. Returns [ErrNotFound] if absent.
 func (s *Store) GetMarket(ctx context.Context, id string) (MarketItem, error) {
 	var item MarketItem
 	err := s.getMeta(ctx, MarketPK(id), &item)
 	return item, err
 }
 
+// PutMarket inserts a new market listing, failing if its partition key already exists.
 func (s *Store) PutMarket(ctx context.Context, item MarketItem) error {
 	av, err := attributevalue.MarshalMap(item)
 	if err != nil {
