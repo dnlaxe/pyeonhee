@@ -37,8 +37,8 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 
 	storage := newStorageResources(stack, parseOrigins(os.Getenv("UPLOAD_CORS_ORIGINS")))
 	api := newAPIResources(stack, storage)
-	site := newSiteResources(stack, storage, api.httpApi, frontendDistPath)
-	api.fn.AddEnvironment(jsii.String("MEDIA_BASE_URL"), jsii.String(site.siteURL), nil)
+	siteURL := newSiteResources(stack, storage, api.httpApi, frontendDistPath)
+	api.fn.AddEnvironment(jsii.String("MEDIA_BASE_URL"), jsii.String(siteURL), nil)
 	alertsTopic := newObservabilityResources(stack, api.fn, api.httpApi)
 
 	awscdk.NewCfnOutput(stack, jsii.String("SiteBucketName"), &awscdk.CfnOutputProps{
@@ -51,7 +51,7 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 		Value: api.httpApi.ApiEndpoint(),
 	})
 	awscdk.NewCfnOutput(stack, jsii.String("SiteUrl"), &awscdk.CfnOutputProps{
-		Value: jsii.String(site.siteURL),
+		Value: jsii.String(siteURL),
 	})
 	awscdk.NewCfnOutput(stack, jsii.String("UploadsBucketName"), &awscdk.CfnOutputProps{
 		Value: storage.uploadsBucket.BucketName(),

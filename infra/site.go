@@ -15,12 +15,7 @@ import (
 	"github.com/aws/jsii-runtime-go"
 )
 
-type siteResources struct {
-	distribution awscloudfront.Distribution
-	siteURL      string
-}
-
-func newSiteResources(stack awscdk.Stack, storage storageResources, httpApi awsapigatewayv2.HttpApi, frontendDistPath string) siteResources {
+func newSiteResources(stack awscdk.Stack, storage storageResources, httpApi awsapigatewayv2.HttpApi, frontendDistPath string) string {
 	siteDomain := strings.TrimSpace(os.Getenv("SITE_DOMAIN"))
 	siteCertArn := strings.TrimSpace(os.Getenv("SITE_CERTIFICATE_ARN"))
 	if (siteDomain == "") != (siteCertArn == "") {
@@ -109,10 +104,7 @@ func newSiteResources(stack awscdk.Stack, storage storageResources, httpApi awsa
 		LogGroup:          deployLogGroup,
 	})
 
-	return siteResources{
-		distribution: distribution,
-		siteURL:      siteURL,
-	}
+	return siteURL
 }
 
 func spaRewriteCode(canonicalHost string) string {
