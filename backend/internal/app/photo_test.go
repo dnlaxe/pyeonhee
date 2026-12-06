@@ -156,8 +156,8 @@ func TestS3PhotoStorePresignUpload(t *testing.T) {
 			ContentType:   "image/png",
 			ContentLength: 512,
 		})
-		if !errors.Is(err, boom) {
-			t.Fatalf("err = %v, want %v", err, boom)
+		if !errors.Is(err, boom) || err.Error() == boom.Error() {
+			t.Fatalf("err = %v, want wrapped %v", err, boom)
 		}
 	})
 }
@@ -209,8 +209,8 @@ func TestS3PhotoStoreCheckUpload(t *testing.T) {
 		st := newS3PhotoStore(fake, fake, "test-bucket")
 
 		err := st.CheckUpload(t.Context(), "media/abc.jpg")
-		if !errors.Is(err, boom) || errors.Is(err, errBadPhoto) {
-			t.Fatalf("err = %v, want %v", err, boom)
+		if !errors.Is(err, boom) || errors.Is(err, errBadPhoto) || err.Error() == boom.Error() {
+			t.Fatalf("err = %v, want wrapped %v", err, boom)
 		}
 	})
 
@@ -275,8 +275,8 @@ func TestS3PhotoStorePromote(t *testing.T) {
 		fake := &fakeS3{copyErr: boom}
 		st := newS3PhotoStore(fake, fake, "test-bucket")
 
-		if err := st.Promote(t.Context(), "media/abc.jpg"); !errors.Is(err, boom) {
-			t.Fatalf("err = %v, want %v", err, boom)
+		if err := st.Promote(t.Context(), "media/abc.jpg"); !errors.Is(err, boom) || err.Error() == boom.Error() {
+			t.Fatalf("err = %v, want wrapped %v", err, boom)
 		}
 	})
 }

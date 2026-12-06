@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -114,7 +115,7 @@ func (s *s3PhotoStore) PresignUpload(ctx context.Context, spec PhotoSpec) (strin
 		ContentLength: new(spec.ContentLength),
 	}, s3.WithPresignExpires(5*time.Minute))
 	if err != nil {
-		return "", PhotoUpload{}, err
+		return "", PhotoUpload{}, fmt.Errorf("presign photo upload: %w", err)
 	}
 	return mediaKey, PhotoUpload{Key: mediaKey, UploadURL: out.URL}, nil
 }
@@ -132,7 +133,7 @@ func (s *s3PhotoStore) CheckUpload(ctx context.Context, mediaKey string) error {
 		if _, ok := errors.AsType[*types.NotFound](err); ok {
 			return errBadPhoto
 		}
-		return err
+		return fmt.Errorf("head uploaded photo: %w", err)
 	}
 	ext, ok := photoExt[aws.ToString(out.ContentType)]
 	if !ok || !strings.HasSuffix(tmpKey, "."+ext) {
@@ -155,13 +156,16 @@ func (s *s3PhotoStore) Promote(ctx context.Context, mediaKey string) error {
 		CopySource: new(s.bucket + "/" + tmpKey),
 		Key:        new(mediaKey),
 	})
-	return err
+	if err != nil {
+		return fmt.Errorf("promote photo: %w", err)
+	}
+	return nil
 }
 
 func newS3PhotoStoreFromAWS(ctx context.Context, bucket string) (*s3PhotoStore, error) {
 	cfg, err := awsconfig.LoadDefaultConfig(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load aws config: %w", err)
 	}
 	client := s3.NewFromConfig(cfg, func(o *s3.Options) {
 		o.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired

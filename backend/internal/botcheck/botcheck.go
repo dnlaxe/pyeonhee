@@ -8,8 +8,9 @@ import (
 )
 
 var (
-	ErrFailed        = errors.New("bot check failed")
-	ErrNotConfigured = errors.New("bot check is not configured")
+	ErrFailed          = errors.New("bot check failed")
+	ErrNotConfigured   = errors.New("bot check is not configured")
+	ErrUnknownProvider = errors.New("unknown bot check provider")
 )
 
 type Checker interface {
@@ -21,7 +22,7 @@ func New(provider, mockPassword string) (Checker, error) {
 	case "mock":
 		return Mock{Password: mockPassword}, nil
 	default:
-		return nil, fmt.Errorf("unknown BOT_CHECK_PROVIDER %q", provider)
+		return nil, fmt.Errorf("%w: %q", ErrUnknownProvider, provider)
 	}
 }
 

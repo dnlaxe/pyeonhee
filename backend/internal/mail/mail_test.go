@@ -42,8 +42,8 @@ func TestNop(t *testing.T) {
 	if err := n.SendPublished(t.Context(), "a@example.com", "Title", "https://example.com", "https://example.com/manage/job/1?token=secret"); err != nil {
 		t.Fatalf("SendPublished err = %v, want nil", err)
 	}
-	if err := n.SendContact(t.Context(), "a@example.com", "b@example.com", "Title", "https://example.com", "hi"); err == nil {
-		t.Fatal("SendContact err = nil, want error")
+	if err := n.SendContact(t.Context(), "a@example.com", "b@example.com", "Title", "https://example.com", "hi"); !errors.Is(err, ErrNotConfigured) {
+		t.Fatalf("SendContact err = %v, want %v", err, ErrNotConfigured)
 	}
 }
 
@@ -111,8 +111,9 @@ func TestSESSendPublished(t *testing.T) {
 		fake := &fakeSES{err: boom}
 		s := NewSES(fake, "noreply@example.com")
 
-		if err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1", "https://example.com/manage/job/1?token=secret123"); !errors.Is(err, boom) {
-			t.Fatalf("err = %v, want %v", err, boom)
+		err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1", "https://example.com/manage/job/1?token=secret123")
+		if !errors.Is(err, boom) || err.Error() == boom.Error() {
+			t.Fatalf("err = %v, want wrapped %v", err, boom)
 		}
 	})
 }
@@ -163,8 +164,8 @@ func TestSESSendContact(t *testing.T) {
 			fake := &fakeSES{}
 			s := NewSES(fake, "noreply@example.com")
 
-			if err := s.SendContact(t.Context(), tt.to, tt.replyTo, "IKEA Desk", "https://example.com/market/1", "Still available?"); err == nil {
-				t.Fatal("expected error, got nil")
+			if err := s.SendContact(t.Context(), tt.to, tt.replyTo, "IKEA Desk", "https://example.com/market/1", "Still available?"); !errors.Is(err, ErrMissingAddress) {
+				t.Fatalf("err = %v, want %v", err, ErrMissingAddress)
 			}
 			if fake.in != nil {
 				t.Fatal("expected SendEmail not to be called")
@@ -178,8 +179,8 @@ func TestSESSendContact(t *testing.T) {
 		s := NewSES(fake, "noreply@example.com")
 
 		err := s.SendContact(t.Context(), "poster@example.com", "buyer@example.com", "IKEA Desk", "https://example.com/market/1", "Still available?")
-		if !errors.Is(err, boom) {
-			t.Fatalf("err = %v, want %v", err, boom)
+		if !errors.Is(err, boom) || err.Error() == boom.Error() {
+			t.Fatalf("err = %v, want wrapped %v", err, boom)
 		}
 	})
 }

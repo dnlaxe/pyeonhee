@@ -186,7 +186,7 @@ func (s *Store) SetOrder(ctx context.Context, pk, prevOrderID, orderID string, a
 		},
 		ExpressionAttributeValues: values,
 	})
-	return mapCondErr(err, ErrNotPending)
+	return mapCondErr("set order", err, ErrNotPending)
 }
 
 func (s *Store) Publish(ctx context.Context, pk, orderID, paymentKey string, p PublishParams) error {
@@ -210,7 +210,7 @@ func (s *Store) Publish(ctx context.Context, pk, orderID, paymentKey string, p P
 			":manageTokenHash": &types.AttributeValueMemberS{Value: p.ManageTokenHash},
 		},
 	})
-	return mapCondErr(err, ErrNotPending)
+	return mapCondErr("publish", err, ErrNotPending)
 }
 
 func (s *Store) PublishFree(ctx context.Context, pk string, p PublishParams) error {
@@ -232,7 +232,7 @@ func (s *Store) PublishFree(ctx context.Context, pk string, p PublishParams) err
 			":manageTokenHash": &types.AttributeValueMemberS{Value: p.ManageTokenHash},
 		},
 	})
-	return mapCondErr(err, ErrNotPending)
+	return mapCondErr("publish free", err, ErrNotPending)
 }
 
 func (s *Store) Remove(ctx context.Context, pk, manageTokenHash, removedAt string, ttl int64) error {
@@ -256,12 +256,15 @@ func (s *Store) Remove(ctx context.Context, pk, manageTokenHash, removedAt strin
 			":ttl":             &types.AttributeValueMemberN{Value: strconv.FormatInt(ttl, 10)},
 		},
 	})
-	return mapCondErr(err, ErrNotPublished)
+	return mapCondErr("remove", err, ErrNotPublished)
 }
 
-func mapCondErr(err, target error) error {
+func mapCondErr(op string, err, target error) error {
+	if err == nil {
+		return nil
+	}
 	if _, ok := errors.AsType[*types.ConditionalCheckFailedException](err); ok {
 		return target
 	}
-	return err
+	return fmt.Errorf("%s: %w", op, err)
 }

@@ -820,10 +820,9 @@ func TestPostingDisabledReturnsServiceUnavailable(t *testing.T) {
 }
 
 func TestNewRequiresTableName(t *testing.T) {
-
 	_, err := New(t.Context(), config.Config{})
-	if err == nil {
-		t.Fatal("expected error when TABLE_NAME is empty")
+	if !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("err = %v, want %v", err, ErrInvalidConfig)
 	}
 }
 

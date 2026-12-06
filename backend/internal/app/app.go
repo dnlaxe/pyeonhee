@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/botcheck"
@@ -10,6 +11,8 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/payment"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
+
+var ErrInvalidConfig = errors.New("invalid config")
 
 type Store interface {
 	ListPublishedListings(ctx context.Context) (store.PublishedListings, error)
@@ -44,36 +47,35 @@ type App struct {
 }
 
 func New(ctx context.Context, cfg config.Config) (*App, error) {
-
 	if cfg.TableName == "" {
-		return nil, fmt.Errorf("TABLE_NAME not set")
+		return nil, fmt.Errorf("%w: table name is required", ErrInvalidConfig)
 	}
 
 	st, err := store.NewFromAWS(ctx, cfg.TableName)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("init store: %w", err)
 	}
 
 	botCheck, err := botcheck.New(cfg.BotCheckProvider, cfg.MockBotCheckPassword)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("init bot check: %w", err)
 	}
 
 	payments, err := payment.New(cfg.PaymentProvider)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("init payment: %w", err)
 	}
 
 	mailer, err := mail.New(ctx, cfg.SESFromEmail)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("init mail: %w", err)
 	}
 
 	var photos PhotoStore
 	if cfg.UploadsBucket != "" {
 		photos, err = newS3PhotoStoreFromAWS(ctx, cfg.UploadsBucket)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("init photo store: %w", err)
 		}
 	}
 

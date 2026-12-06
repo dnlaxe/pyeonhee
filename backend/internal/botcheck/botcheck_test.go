@@ -14,8 +14,8 @@ func TestNew(t *testing.T) {
 		t.Fatalf("checker = %#v, want Mock with password", c)
 	}
 
-	if _, err := New("turnstile", ""); err == nil {
-		t.Fatal("expected error for unknown provider")
+	if _, err := New("turnstile", ""); !errors.Is(err, ErrUnknownProvider) {
+		t.Fatalf("err = %v, want %v", err, ErrUnknownProvider)
 	}
 }
 

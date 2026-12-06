@@ -10,6 +10,7 @@ import (
 var (
 	ErrDeclined         = errors.New("payment declined")
 	ErrAlreadyConfirmed = errors.New("payment already confirmed")
+	ErrUnknownProvider  = errors.New("unknown payment provider")
 )
 
 const MockKeyPrefix = "mock_"
@@ -29,7 +30,7 @@ func New(provider string) (Provider, error) {
 	case "mock":
 		return Mock{}, nil
 	default:
-		return nil, fmt.Errorf("unknown PAYMENT_PROVIDER %q", provider)
+		return nil, fmt.Errorf("%w: %q", ErrUnknownProvider, provider)
 	}
 }
 

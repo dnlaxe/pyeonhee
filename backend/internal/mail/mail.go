@@ -2,6 +2,7 @@ package mail
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	netmail "net/mail"
@@ -13,6 +14,11 @@ import (
 )
 
 const senderName = "Pyeonhee"
+
+var (
+	ErrNotConfigured  = errors.New("mail not configured")
+	ErrMissingAddress = errors.New("missing contact address")
+)
 
 type Sender interface {
 	SendPublished(ctx context.Context, to, title, link, manageLink string) error
@@ -54,7 +60,7 @@ func New(ctx context.Context, from string) (Sender, error) {
 	}
 	cfg, err := awsconfig.LoadDefaultConfig(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load aws config: %w", err)
 	}
 	return NewSES(ses.NewFromConfig(cfg), from), nil
 }
@@ -69,7 +75,7 @@ func (Nop) SendPublished(_ context.Context, to, title, link, manageLink string) 
 }
 
 func (Nop) SendContact(ctx context.Context, to, reply, title, link, message string) error {
-	return fmt.Errorf("mail not configured")
+	return ErrNotConfigured
 }
 
 func (s SES) SendPublished(ctx context.Context, to, title, link, manageLink string) error {
@@ -94,12 +100,15 @@ func (s SES) SendPublished(ctx context.Context, to, title, link, manageLink stri
 			},
 		},
 	})
-	return err
+	if err != nil {
+		return fmt.Errorf("send published email: %w", err)
+	}
+	return nil
 }
 
 func (s SES) SendContact(ctx context.Context, to, replyTo, title, link, message string) error {
 	if to == "" || replyTo == "" {
-		return fmt.Errorf("missing contact address")
+		return ErrMissingAddress
 	}
 	subject := fmt.Sprintf("Message about: %s", title)
 	body := fmt.Sprintf("Someone messaged you on Pyeonhee about: \n%s\n\nFrom: %s\n\n%s\n", link, replyTo, message)
@@ -117,5 +126,8 @@ func (s SES) SendContact(ctx context.Context, to, replyTo, title, link, message 
 			},
 		},
 	})
-	return err
+	if err != nil {
+		return fmt.Errorf("send contact email: %w", err)
+	}
+	return nil
 }

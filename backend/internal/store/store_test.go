@@ -296,11 +296,14 @@ func TestSetOrderPropagatesOtherErrors(t *testing.T) {
 	want := errors.New("dynamo down")
 	s := New(&fakeDB{updateErr: want}, "t")
 
-	if err := s.SetOrder(t.Context(), JobPK("JOB1"), "ORDER1", "ORDER2", 5000); !errors.Is(err, want) || errors.Is(err, ErrNotPending) {
-		t.Fatalf("SetOrder err = %v, want %v", err, want)
+	if err := s.SetOrder(t.Context(), JobPK("JOB1"), "ORDER1", "ORDER2", 5000); !errors.Is(err, want) || errors.Is(err, ErrNotPending) || err.Error() == want.Error() {
+		t.Fatalf("SetOrder err = %v, want wrapped %v", err, want)
 	}
-	if err := s.PublishFree(t.Context(), JobPK("JOB1"), PublishParams{}); !errors.Is(err, want) || errors.Is(err, ErrNotPending) {
-		t.Fatalf("PublishFree err = %v, want %v", err, want)
+	if err := s.Publish(t.Context(), JobPK("JOB1"), "ORDER1", "k", PublishParams{}); !errors.Is(err, want) || errors.Is(err, ErrNotPending) || err.Error() == want.Error() {
+		t.Fatalf("Publish err = %v, want wrapped %v", err, want)
+	}
+	if err := s.PublishFree(t.Context(), JobPK("JOB1"), PublishParams{}); !errors.Is(err, want) || errors.Is(err, ErrNotPending) || err.Error() == want.Error() {
+		t.Fatalf("PublishFree err = %v, want wrapped %v", err, want)
 	}
 }
 
@@ -500,8 +503,8 @@ func TestRemove(t *testing.T) {
 		want := errors.New("dynamo down")
 		db := &fakeDB{updateErr: want}
 		err := New(db, "t").Remove(t.Context(), JobPK("JOB1"), "hash123", "2026-12-04T00:00:00Z", 1700000000)
-		if !errors.Is(err, want) || errors.Is(err, ErrNotPublished) {
-			t.Fatalf("err = %v, want %v", err, want)
+		if !errors.Is(err, want) || errors.Is(err, ErrNotPublished) || err.Error() == want.Error() {
+			t.Fatalf("err = %v, want wrapped %v", err, want)
 		}
 	})
 }

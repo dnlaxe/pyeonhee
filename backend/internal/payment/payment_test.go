@@ -14,8 +14,8 @@ func TestNew(t *testing.T) {
 		t.Fatalf("provider = %T, want Mock", p)
 	}
 
-	if _, err := New("tosss"); err == nil {
-		t.Fatal("expected error for unknown provider")
+	if _, err := New("tosss"); !errors.Is(err, ErrUnknownProvider) {
+		t.Fatalf("err = %v, want %v", err, ErrUnknownProvider)
 	}
 }
 
