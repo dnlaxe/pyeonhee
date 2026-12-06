@@ -57,7 +57,7 @@ export function MarketDetail() {
     <main>
       <article className="pt-5 pb-20 md:pt-7">
         <Container narrow>
-          <MediaGallery key={market.id} images={market.images} />
+          <MediaGallery key={`gallery-${market.id}`} images={market.images} />
           <h1 className={styles.title}>
             {market.pinned ? (
               <span className="pin-detail" aria-label="Pinned">
@@ -73,6 +73,7 @@ export function MarketDetail() {
           <TagList tags={market.tags} extraClass="mb-7" />
           <Prose paragraphs={paragraphs} />
           <ContactForm
+            key={`contact-${market.id}`}
             actionLabel="Contact"
             extraClass="mt-8"
             email={market.email}

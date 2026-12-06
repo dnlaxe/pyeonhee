@@ -1,8 +1,10 @@
 package app
 
 import (
+	"net/url"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -77,7 +79,7 @@ func (r CreateServiceRequest) validate() map[string]string {
 		if utf8.RuneCountInString(r.KakaoTalk) > maxKakaoTalkLength {
 			errs["kakaoTalk"] = "Shorten the KakaoTalk ID or link."
 		} else if !isValidKakaoTalk(r.KakaoTalk) {
-			errs["kakaoTalk"] = "Enter a KakaoTalk ID (like immikorea) or a full https:// link."
+			errs["kakaoTalk"] = "Enter a KakaoTalk ID (like immikorea) or a KakaoTalk link."
 		}
 	}
 
@@ -85,7 +87,7 @@ func (r CreateServiceRequest) validate() map[string]string {
 		if utf8.RuneCountInString(r.WhatsApp) > maxWhatsAppLength {
 			errs["whatsApp"] = "Shorten the WhatsApp number or link."
 		} else if !isValidWhatsApp(r.WhatsApp) {
-			errs["whatsApp"] = "Enter a phone number (like +82-10-1234-5678) or a wa.me link."
+			errs["whatsApp"] = "Enter a phone number (like +82-10-1234-5678) or a WhatsApp link."
 		}
 	}
 
@@ -120,14 +122,68 @@ func (r CreateServiceRequest) validate() map[string]string {
 	return errs
 }
 
-func isValidKakaoTalk(v string) bool {
-	return webpagePattern.MatchString(v) || kakaoIDPattern.MatchString(v)
+func hasWhitespace(s string) bool {
+	return strings.IndexFunc(s, unicode.IsSpace) >= 0
 }
 
-func isValidWhatsApp(v string) bool {
-	if whatsAppURLPattern.MatchString(v) {
+func parseHTTPURL(raw string) (*url.URL, bool) {
+	if hasWhitespace(raw) {
+		return nil, false
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if (scheme != "http" && scheme != "https") || u.Host == "" {
+		return nil, false
+	}
+	return u, true
+}
+
+func parseKnownHostURL(raw string, hosts []string) (*url.URL, bool) {
+	lower := strings.ToLower(raw)
+	candidate := raw
+	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+		matched := false
+		for _, host := range hosts {
+			if strings.HasPrefix(lower, host+"/") {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return nil, false
+		}
+		candidate = "https://" + raw
+	}
+	u, ok := parseHTTPURL(candidate)
+	if !ok || !slices.Contains(hosts, strings.ToLower(u.Host)) {
+		return nil, false
+	}
+	return u, true
+}
+
+func pathSegments(p string) []string {
+	trimmed := strings.Trim(p, "/")
+	if trimmed == "" {
+		return nil
+	}
+	return strings.Split(trimmed, "/")
+}
+
+func isValidKakaoTalk(v string) bool {
+	if _, ok := parseHTTPURL(v); ok {
 		return true
 	}
+	if kakaoSchemelessURLPattern.MatchString(v) {
+		_, ok := parseHTTPURL("https://" + v)
+		return ok
+	}
+	return kakaoIDPattern.MatchString(v)
+}
+
+func isValidWhatsAppPhone(v string) bool {
 	if !whatsAppPhonePattern.MatchString(v) {
 		return false
 	}
@@ -140,12 +196,44 @@ func isValidWhatsApp(v string) bool {
 	return digits >= 7 && digits <= 15
 }
 
+func isValidWhatsApp(v string) bool {
+	if u, ok := parseKnownHostURL(v, whatsAppHosts); ok {
+		host := strings.ToLower(u.Host)
+		segments := pathSegments(u.Path)
+		switch host {
+		case "wa.me", "www.wa.me":
+			if len(segments) == 1 {
+				return isValidWhatsAppPhone(segments[0])
+			}
+			return len(segments) == 2 &&
+				(segments[0] == "message" || segments[0] == "qr") &&
+				whatsAppCodePattern.MatchString(segments[1])
+		case "api.whatsapp.com", "web.whatsapp.com", "whatsapp.com", "www.whatsapp.com":
+			return len(segments) == 1 &&
+				strings.EqualFold(segments[0], "send") &&
+				isValidWhatsAppPhone(strings.TrimSpace(u.Query().Get("phone")))
+		case "chat.whatsapp.com":
+			if len(segments) == 1 {
+				return whatsAppCodePattern.MatchString(segments[0])
+			}
+			return len(segments) == 2 &&
+				strings.EqualFold(segments[0], "invite") &&
+				whatsAppCodePattern.MatchString(segments[1])
+		}
+		return false
+	}
+	return isValidWhatsAppPhone(v)
+}
+
 func isValidInstagram(v string) bool {
-	if m := instagramURLPattern.FindStringSubmatch(v); m != nil {
-		return !strings.Contains(m[1], "..")
+	if u, ok := parseKnownHostURL(v, instagramHosts); ok {
+		segments := pathSegments(u.Path)
+		if len(segments) != 1 {
+			return false
+		}
+		handle := strings.TrimPrefix(segments[0], "@")
+		return instagramHandlePattern.MatchString(handle) && !strings.Contains(handle, "..")
 	}
-	if instagramHandlePattern.MatchString(v) {
-		return !strings.Contains(v, "..")
-	}
-	return false
+	handle := strings.TrimPrefix(v, "@")
+	return instagramHandlePattern.MatchString(handle) && !strings.Contains(handle, "..")
 }

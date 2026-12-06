@@ -76,6 +76,7 @@ export function JobDetails() {
           </div>
           <Prose paragraphs={paragraphs} />
           <ContactForm
+            key={job.id}
             actionLabel="Apply"
             extraClass="mt-8"
             email={job.email}
