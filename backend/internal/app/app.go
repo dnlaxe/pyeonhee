@@ -9,6 +9,7 @@ import (
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/botcheck"
 	"github.com/dnlaxe/pyeonhee/backend/internal/mail"
+	"github.com/dnlaxe/pyeonhee/backend/internal/notify"
 	"github.com/dnlaxe/pyeonhee/backend/internal/payment"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
@@ -50,6 +51,7 @@ type Config struct {
 	BotCheck      botcheck.Checker
 	Photos        PhotoStore
 	Mail          mail.Sender
+	Notifier      notify.Notifier
 	Logger        *slog.Logger
 	CORSOrigins   []string
 	MediaBaseURL  string
@@ -65,6 +67,7 @@ type App struct {
 	botCheck      botcheck.Checker
 	photos        PhotoStore
 	mail          mail.Sender
+	notifier      notify.Notifier
 	log           *slog.Logger
 	pinsEnabled   bool
 	postingPaused bool
@@ -81,6 +84,10 @@ func New(cfg Config) (*App, error) {
 	mailer := cfg.Mail
 	if mailer == nil {
 		mailer = mail.Nop{}
+	}
+	notifier := cfg.Notifier
+	if notifier == nil {
+		notifier = notify.Nop{}
 	}
 	checker := cfg.BotCheck
 	if checker == nil {
@@ -99,6 +106,7 @@ func New(cfg Config) (*App, error) {
 		botCheck:      checker,
 		photos:        cfg.Photos,
 		mail:          mailer,
+		notifier:      notifier,
 		log:           logger,
 		pinsEnabled:   cfg.PinsEnabled,
 		postingPaused: cfg.PostingPaused,

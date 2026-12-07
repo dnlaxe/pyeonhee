@@ -9,12 +9,14 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/ses"
+	"github.com/aws/aws-sdk-go-v2/service/sns"
 	"github.com/awslabs/aws-lambda-go-api-proxy/httpadapter"
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/app"
 	"github.com/dnlaxe/pyeonhee/backend/internal/botcheck"
 	"github.com/dnlaxe/pyeonhee/backend/internal/config"
 	"github.com/dnlaxe/pyeonhee/backend/internal/mail"
+	"github.com/dnlaxe/pyeonhee/backend/internal/notify"
 	"github.com/dnlaxe/pyeonhee/backend/internal/payment"
 	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
@@ -70,6 +72,15 @@ func main() {
 		os.Exit(1)
 	}
 
+	notifier, err := notify.New(notify.Config{
+		Client:   sns.NewFromConfig(awsCfg),
+		TopicARN: cfg.AlertsTopicARN,
+	})
+	if err != nil {
+		logger.Error("init notify failed", "err", err)
+		os.Exit(1)
+	}
+
 	var photos app.PhotoStore
 	if cfg.UploadsBucket != "" {
 		photos, err = photo.NewFromAWSConfig(awsCfg, cfg.UploadsBucket)
@@ -85,6 +96,7 @@ func main() {
 		BotCheck:      botCheck,
 		Photos:        photos,
 		Mail:          mailer,
+		Notifier:      notifier,
 		Logger:        logger,
 		CORSOrigins:   cfg.CORSOrigins,
 		MediaBaseURL:  cfg.MediaBaseURL,

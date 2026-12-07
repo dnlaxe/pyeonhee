@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/dnlaxe/pyeonhee/backend/internal/notify"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
@@ -67,6 +68,7 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 
 	var (
 		title     string
+		linkPath  string
 		status    store.Status
 		expiresAt int64
 		err       error
@@ -77,14 +79,17 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 		item, e := a.store.GetJob(r.Context(), req.ID)
 		err = e
 		title, status, expiresAt = item.Title, item.Status, item.ExpiresAt
+		linkPath = "/jobs/" + item.ID
 	case store.EntityMarket:
 		item, e := a.store.GetMarket(r.Context(), req.ID)
 		err = e
 		title, status, expiresAt = item.Title, item.Status, item.ExpiresAt
+		linkPath = "/market/" + item.ID
 	case store.EntityService:
 		item, e := a.store.GetService(r.Context(), req.ID)
 		err = e
 		title, status, expiresAt = item.Company, item.Status, item.ExpiresAt
+		linkPath = "/services/" + item.ID
 	default:
 		http.Error(w, "invalid json body", http.StatusBadRequest)
 		return
@@ -122,6 +127,19 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 	if err := a.store.PutReport(r.Context(), item); err != nil {
 		a.writeInternalError(r.Context(), w, "report: put", err)
 		return
+	}
+
+	listingURL := strings.TrimRight(a.mediaBaseURL, "/") + linkPath
+	if err := a.notifier.NotifyReport(r.Context(), notify.ReportAlert{
+		ReportID:      id,
+		ListingKind:   string(req.Kind),
+		ListingID:     req.ID,
+		ListingTitle:  title,
+		ListingURL:    listingURL,
+		ReporterEmail: req.Email,
+		Message:       req.Message,
+	}); err != nil {
+		a.log.ErrorContext(r.Context(), "notify report failed", "report_id", id, "kind", req.Kind, "listing_id", req.ID, "err", err)
 	}
 
 	a.writeJSON(r.Context(), w, http.StatusCreated, map[string]string{"id": id, "status": "received"})

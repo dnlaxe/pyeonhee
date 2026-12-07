@@ -21,6 +21,7 @@ type Config struct {
 	UploadsBucket        string   `yaml:"uploads_bucket"`
 	SESFromEmail         string   `yaml:"ses_from_email"`
 	MailOverrideTo       string   `yaml:"mail_override_to"`
+	AlertsTopicARN       string   `yaml:"alerts_topic_arn"`
 	PinsEnabled          bool     `yaml:"pins_enabled"`
 	PostingEnabled       bool     `yaml:"posting_enabled"`
 }
@@ -89,6 +90,10 @@ func applyEnv(cfg *Config) error {
 
 	if v := strings.TrimSpace(os.Getenv("MAIL_OVERRIDE_TO")); v != "" {
 		cfg.MailOverrideTo = v
+	}
+
+	if v := strings.TrimSpace(os.Getenv("ALERTS_TOPIC_ARN")); v != "" {
+		cfg.AlertsTopicARN = v
 	}
 
 	if v := strings.TrimSpace(os.Getenv("PINS_ENABLED")); v != "" {

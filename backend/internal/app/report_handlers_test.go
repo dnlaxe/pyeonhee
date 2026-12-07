@@ -1,8 +1,11 @@
 package app
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,8 +13,21 @@ import (
 	"time"
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/botcheck"
+	"github.com/dnlaxe/pyeonhee/backend/internal/notify"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
+
+type fakeNotifier struct {
+	alert notify.ReportAlert
+	calls int
+	err   error
+}
+
+func (f *fakeNotifier) NotifyReport(_ context.Context, alert notify.ReportAlert) error {
+	f.calls++
+	f.alert = alert
+	return f.err
+}
 
 func postReport(t *testing.T, st *fakeStore, body string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -252,4 +268,122 @@ func TestReportErrors(t *testing.T) {
 			t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
 		}
 	})
+}
+
+func TestReportNotifiesAlerts(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		kind      store.EntityType
+		id        string
+		st        *fakeStore
+		wantTitle string
+		wantURL   string
+	}{
+		{
+			name:      "job",
+			kind:      store.EntityJob,
+			id:        "J1",
+			st:        &fakeStore{job: &store.JobItem{ID: "J1", Title: "English Teacher", Status: store.StatusPublished}},
+			wantTitle: "English Teacher",
+			wantURL:   "https://pyeonhee.com/jobs/J1",
+		},
+		{
+			name:      "market",
+			kind:      store.EntityMarket,
+			id:        "M1",
+			st:        &fakeStore{market: &store.MarketItem{ID: "M1", Title: "Used Bike", Status: store.StatusPublished}},
+			wantTitle: "Used Bike",
+			wantURL:   "https://pyeonhee.com/market/M1",
+		},
+		{
+			name:      "service",
+			kind:      store.EntityService,
+			id:        "S1",
+			st:        &fakeStore{service: &store.ServiceItem{ID: "S1", Company: "Visa Help Co", Status: store.StatusPublished}},
+			wantTitle: "Visa Help Co",
+			wantURL:   "https://pyeonhee.com/services/S1",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			n := &fakeNotifier{}
+			a := mustNewApp(t, Config{
+				Store:        tt.st,
+				BotCheck:     botcheck.Mock{Password: "secret"},
+				Notifier:     n,
+				MediaBaseURL: "https://pyeonhee.com/",
+			})
+			body := `{"kind":"` + string(tt.kind) + `","id":"` + tt.id + `","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`
+			req := httptest.NewRequest(http.MethodPost, "/api/report", strings.NewReader(body))
+			rec := httptest.NewRecorder()
+			a.NewRouter().ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusCreated {
+				t.Fatalf("status = %d, want 201", rec.Code)
+			}
+			if n.calls != 1 {
+				t.Fatalf("NotifyReport calls = %d, want 1", n.calls)
+			}
+			if n.alert.ReportID == "" || n.alert.ListingKind != string(tt.kind) || n.alert.ListingID != tt.id ||
+				n.alert.ListingTitle != tt.wantTitle || n.alert.ListingURL != tt.wantURL ||
+				n.alert.ReporterEmail != "alice@example.com" || n.alert.Message != "This listing looks like a scam." {
+				t.Fatalf("alert = %+v", n.alert)
+			}
+		})
+	}
+}
+
+func TestReportNotifierErrorStillReturnsCreated(t *testing.T) {
+	t.Parallel()
+	var logs bytes.Buffer
+	n := &fakeNotifier{err: errors.New("sns down")}
+	st := &fakeStore{job: &store.JobItem{ID: "J1", Title: "Teacher", Status: store.StatusPublished}}
+	a := mustNewApp(t, Config{
+		Store:    st,
+		BotCheck: botcheck.Mock{Password: "secret"},
+		Notifier: n,
+		Logger:   slog.New(slog.NewTextHandler(&logs, nil)),
+	})
+	body := `{"kind":"job","id":"J1","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`
+	req := httptest.NewRequest(http.MethodPost, "/api/report", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	a.NewRouter().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201", rec.Code)
+	}
+	if n.calls != 1 {
+		t.Fatalf("NotifyReport calls = %d, want 1", n.calls)
+	}
+	if !strings.Contains(logs.String(), "notify report failed") {
+		t.Fatalf("expected error log, got %q", logs.String())
+	}
+}
+
+func TestReportStoreErrorSkipsNotify(t *testing.T) {
+	t.Parallel()
+	n := &fakeNotifier{}
+	st := &fakeStore{
+		job:       &store.JobItem{ID: "J1", Title: "Teacher", Status: store.StatusPublished},
+		reportErr: errors.New("ddb down"),
+	}
+	a := mustNewApp(t, Config{
+		Store:    st,
+		BotCheck: botcheck.Mock{Password: "secret"},
+		Notifier: n,
+	})
+	body := `{"kind":"job","id":"J1","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`
+	req := httptest.NewRequest(http.MethodPost, "/api/report", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	a.NewRouter().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+	if n.calls != 0 {
+		t.Fatalf("NotifyReport calls = %d, want 0", n.calls)
+	}
 }

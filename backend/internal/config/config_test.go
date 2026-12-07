@@ -97,6 +97,52 @@ func TestLoadMailOverrideTo(t *testing.T) {
 	})
 }
 
+func TestLoadAlertsTopicARN(t *testing.T) {
+	t.Run("defaults to empty", func(t *testing.T) {
+		t.Setenv("ALERTS_TOPIC_ARN", "")
+
+		cfg, err := Load(filepath.Join(t.TempDir(), "missing.yaml"))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.AlertsTopicARN != "" {
+			t.Fatalf("AlertsTopicARN = %q, want empty", cfg.AlertsTopicARN)
+		}
+	})
+
+	t.Run("loads from YAML", func(t *testing.T) {
+		t.Setenv("ALERTS_TOPIC_ARN", "")
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(path, []byte("alerts_topic_arn: arn:aws:sns:ap-northeast-2:123:yaml\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		cfg, err := Load(path)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.AlertsTopicARN != "arn:aws:sns:ap-northeast-2:123:yaml" {
+			t.Fatalf("AlertsTopicARN = %q, want yaml ARN", cfg.AlertsTopicARN)
+		}
+	})
+
+	t.Run("env overrides YAML and trims whitespace", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(path, []byte("alerts_topic_arn: arn:aws:sns:ap-northeast-2:123:yaml\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("ALERTS_TOPIC_ARN", " arn:aws:sns:ap-northeast-2:123:env ")
+
+		cfg, err := Load(path)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.AlertsTopicARN != "arn:aws:sns:ap-northeast-2:123:env" {
+			t.Fatalf("AlertsTopicARN = %q, want env ARN", cfg.AlertsTopicARN)
+		}
+	})
+}
+
 func FuzzLoadYAML(f *testing.F) {
 	f.Add([]byte("port: \"8080\"\npins_enabled: true\n"))
 	f.Add([]byte(""))
