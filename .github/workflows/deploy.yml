@@ -62,6 +62,8 @@ jobs:
           BOT_CHECK_PROVIDER: ${{ secrets.BOT_CHECK_PROVIDER }}
           PAYMENT_PROVIDER: ${{ secrets.PAYMENT_PROVIDER }}
           SES_FROM_EMAIL: ${{ secrets.SES_FROM_EMAIL }}
+          MAIL_OVERRIDE_TO: ${{ secrets.MAIL_OVERRIDE_TO }}
+          MAIL_RELAY_DOMAIN: ${{ secrets.MAIL_RELAY_DOMAIN }}
           UPLOAD_CORS_ORIGINS: ${{ secrets.UPLOAD_CORS_ORIGINS }}
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
           MONTHLY_BUDGET_USD: ${{ vars.MONTHLY_BUDGET_USD }}
