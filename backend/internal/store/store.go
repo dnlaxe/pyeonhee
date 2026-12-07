@@ -32,6 +32,7 @@ const (
 	EntityMarket  EntityType = "market"
 	EntityService EntityType = "service"
 	EntityReport  EntityType = "report"
+	EntityRelay   EntityType = "relay"
 
 	ReportPartitionKey              = "REPORT"
 	ReportStatusOpen   ReportStatus = "open"
@@ -41,6 +42,7 @@ const (
 
 	PendingTTL             = 24 * time.Hour
 	RemovedTTL             = 30 * 24 * time.Hour
+	RelayTTL               = 30 * 24 * time.Hour
 	JobListingDuration     = 60 * 24 * time.Hour
 	MarketListingDuration  = 14 * 24 * time.Hour
 	ServiceListingDuration = 180 * 24 * time.Hour
@@ -54,10 +56,11 @@ type PublishParams struct {
 }
 
 var (
-	ErrInvalidConfig = errors.New("invalid config")
-	ErrNotFound      = errors.New("not found")
-	ErrNotPending    = errors.New("listing is not awaiting payment")
-	ErrNotPublished  = errors.New("listing is not published")
+	ErrInvalidConfig    = errors.New("invalid config")
+	ErrNotFound         = errors.New("not found")
+	ErrNotPending       = errors.New("listing is not awaiting payment")
+	ErrNotPublished     = errors.New("listing is not published")
+	ErrRelayUnavailable = errors.New("relay is expired, already used, or unauthorized")
 )
 
 type DynamoDB interface {
@@ -91,6 +94,7 @@ func New(cfg Config) (*Store, error) {
 func JobPK(id string) string               { return "JOB#" + id }
 func MarketPK(id string) string            { return "MARKET#" + id }
 func ServicePK(id string) string           { return "SERVICE#" + id }
+func RelayPK(token string) string          { return "RELAY#" + token }
 func ReportSK(createdAt, id string) string { return createdAt + "#" + id }
 
 func metaKey(pk string) map[string]types.AttributeValue {
