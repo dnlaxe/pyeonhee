@@ -74,9 +74,14 @@ func TestExtractPlainText(t *testing.T) {
 			want: "안녕하세요, 아직 판매 중입니다!",
 		},
 		{
-			name: "html-only returns empty",
+			name: "html-only down-converts to plain text",
 			raw:  "From: a@example.com\r\nContent-Type: text/html\r\n\r\n<p>Only HTML</p>",
-			want: "",
+			want: "Only HTML",
+		},
+		{
+			name: "euc-kr Korean body decodes to UTF-8",
+			raw:  "From: a@example.com\r\nContent-Type: text/plain; charset=euc-kr\r\nContent-Transfer-Encoding: base64\r\n\r\n" + base64.StdEncoding.EncodeToString([]byte{0xbe, 0xc8, 0xb3, 0xe7, 0xc7, 0xcf, 0xbc, 0xbc, 0xbf, 0xe4}),
+			want: "안녕하세요",
 		},
 	}
 
