@@ -93,8 +93,9 @@ func main() {
 	}
 
 	mailer, err := mail.New(mail.Config{
-		Client: ses.NewFromConfig(awsCfg),
-		From:   cfg.SESFromEmail,
+		Client:     ses.NewFromConfig(awsCfg),
+		From:       cfg.SESFromEmail,
+		OverrideTo: cfg.MailOverrideTo,
 	})
 	if err != nil {
 		logger.Error("init mail failed", "err", err)

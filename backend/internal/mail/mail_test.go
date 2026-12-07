@@ -45,7 +45,9 @@ func TestNewSES(t *testing.T) {
 		{"missing client", Config{From: "noreply@example.com"}, ErrInvalidConfig},
 		{"empty from", Config{Client: fake}, ErrInvalidConfig},
 		{"whitespace from", Config{Client: fake, From: "   "}, ErrInvalidConfig},
+		{"invalid overrideTo", Config{Client: fake, From: "noreply@example.com", OverrideTo: "not-an-email"}, ErrInvalidConfig},
 		{"valid", Config{Client: fake, From: "noreply@example.com"}, nil},
+		{"valid with overrideTo", Config{Client: fake, From: "noreply@example.com", OverrideTo: " dev@example.com "}, nil},
 	}
 
 	for _, tt := range tests {
@@ -291,4 +293,79 @@ func TestSESSourceFormatting(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSESOverrideTo(t *testing.T) {
+	t.Parallel()
+
+	t.Run("SendPublished redirects recipient and prefixes subject", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeSES{}
+		s, err := NewSES(Config{
+			Client:     fake,
+			From:       "noreply@example.com",
+			OverrideTo: " dev@example.com ",
+		})
+		if err != nil {
+			t.Fatalf("NewSES() unexpected error: %v", err)
+		}
+
+		err = s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1", "https://example.com/manage/job/1?token=abc")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(fake.in.Destination.ToAddresses) != 1 || fake.in.Destination.ToAddresses[0] != "dev@example.com" {
+			t.Fatalf("ToAddresses = %+v, want [dev@example.com]", fake.in.Destination.ToAddresses)
+		}
+		const wantSubject = "[DEV -> poster@example.com] Your post is published"
+		if got := aws.ToString(fake.in.Message.Subject.Data); got != wantSubject {
+			t.Fatalf("Subject = %q, want %q", got, wantSubject)
+		}
+		if body := aws.ToString(fake.in.Message.Body.Text.Data); !strings.Contains(body, "Go Engineer") {
+			t.Fatalf("Body = %q, expected title", body)
+		}
+	})
+
+	t.Run("SendPublished skips empty recipient even with OverrideTo", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeSES{}
+		s, err := NewSES(Config{Client: fake, From: "noreply@example.com", OverrideTo: "dev@example.com"})
+		if err != nil {
+			t.Fatalf("NewSES() unexpected error: %v", err)
+		}
+
+		if err := s.SendPublished(t.Context(), "", "Go Engineer", "https://example.com/jobs/1", ""); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if fake.in != nil {
+			t.Fatal("expected SendEmail not to be called")
+		}
+	})
+
+	t.Run("SendContact redirects recipient and prefixes subject", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeSES{}
+		s, err := NewSES(Config{Client: fake, From: "noreply@example.com", OverrideTo: "dev@example.com"})
+		if err != nil {
+			t.Fatalf("NewSES() unexpected error: %v", err)
+		}
+
+		err = s.SendContact(t.Context(), "poster@example.com", "buyer@example.com", "IKEA Desk", "https://example.com/market/1", "Still available?")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(fake.in.Destination.ToAddresses) != 1 || fake.in.Destination.ToAddresses[0] != "dev@example.com" {
+			t.Fatalf("ToAddresses = %+v, want [dev@example.com]", fake.in.Destination.ToAddresses)
+		}
+		if len(fake.in.ReplyToAddresses) != 1 || fake.in.ReplyToAddresses[0] != "buyer@example.com" {
+			t.Fatalf("ReplyToAddresses = %+v, want [buyer@example.com]", fake.in.ReplyToAddresses)
+		}
+		const wantSubject = "[DEV -> poster@example.com] Message about: IKEA Desk"
+		if got := aws.ToString(fake.in.Message.Subject.Data); got != wantSubject {
+			t.Fatalf("Subject = %q, want %q", got, wantSubject)
+		}
+		if body := aws.ToString(fake.in.Message.Body.Text.Data); !strings.Contains(body, "Still available?") {
+			t.Fatalf("Body = %q, expected message", body)
+		}
+	})
 }

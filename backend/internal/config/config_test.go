@@ -51,6 +51,52 @@ func TestLoadRejectsInvalidBoolEnv(t *testing.T) {
 	}
 }
 
+func TestLoadMailOverrideTo(t *testing.T) {
+	t.Run("defaults to empty", func(t *testing.T) {
+		t.Setenv("MAIL_OVERRIDE_TO", "")
+
+		cfg, err := Load(filepath.Join(t.TempDir(), "missing.yaml"))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.MailOverrideTo != "" {
+			t.Fatalf("MailOverrideTo = %q, want empty", cfg.MailOverrideTo)
+		}
+	})
+
+	t.Run("loads from YAML", func(t *testing.T) {
+		t.Setenv("MAIL_OVERRIDE_TO", "")
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(path, []byte("mail_override_to: yaml@example.com\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		cfg, err := Load(path)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.MailOverrideTo != "yaml@example.com" {
+			t.Fatalf("MailOverrideTo = %q, want yaml@example.com", cfg.MailOverrideTo)
+		}
+	})
+
+	t.Run("env overrides YAML and trims whitespace", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(path, []byte("mail_override_to: yaml@example.com\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("MAIL_OVERRIDE_TO", " dev@example.com ")
+
+		cfg, err := Load(path)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.MailOverrideTo != "dev@example.com" {
+			t.Fatalf("MailOverrideTo = %q, want dev@example.com", cfg.MailOverrideTo)
+		}
+	})
+}
+
 func FuzzLoadYAML(f *testing.F) {
 	f.Add([]byte("port: \"8080\"\npins_enabled: true\n"))
 	f.Add([]byte(""))

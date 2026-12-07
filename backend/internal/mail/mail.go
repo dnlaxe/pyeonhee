@@ -29,13 +29,15 @@ type SESClient interface {
 }
 
 type Config struct {
-	Client SESClient
-	From   string
+	Client     SESClient
+	From       string
+	OverrideTo string
 }
 
 type SES struct {
-	client SESClient
-	from   string
+	client     SESClient
+	from       string
+	overrideTo string
 }
 
 func NewSES(cfg Config) (*SES, error) {
@@ -46,7 +48,15 @@ func NewSES(cfg Config) (*SES, error) {
 	if from == "" {
 		return nil, fmt.Errorf("%w: from address is required", ErrInvalidConfig)
 	}
-	return &SES{client: cfg.Client, from: from}, nil
+	var overrideTo string
+	if raw := strings.TrimSpace(cfg.OverrideTo); raw != "" {
+		addr, err := netmail.ParseAddress(raw)
+		if err != nil {
+			return nil, fmt.Errorf("%w: invalid override_to address: %w", ErrInvalidConfig, err)
+		}
+		overrideTo = addr.Address
+	}
+	return &SES{client: cfg.Client, from: from, overrideTo: overrideTo}, nil
 }
 
 func New(cfg Config) (Sender, error) {
@@ -81,11 +91,19 @@ func (Nop) SendContact(ctx context.Context, to, reply, title, link, message stri
 	return ErrNotConfigured
 }
 
+func (s SES) resolveTarget(to, subject string) (string, string) {
+	if s.overrideTo != "" {
+		return s.overrideTo, fmt.Sprintf("[DEV -> %s] %s", to, subject)
+	}
+	return to, subject
+}
+
 func (s SES) SendPublished(ctx context.Context, to, title, link, manageLink string) error {
 	if to == "" {
 		return nil
 	}
 	subject := "Your post is published"
+	to, subject = s.resolveTarget(to, subject)
 	body := fmt.Sprintf("%s is live.\n\n%s\n", title, link)
 	if manageLink != "" {
 		body += fmt.Sprintf("\nNeed to take this post down later? Use your private link (keep it to yourself — anyone with it can remove your post):\n%s\n", manageLink)
@@ -114,6 +132,7 @@ func (s SES) SendContact(ctx context.Context, to, replyTo, title, link, message 
 		return ErrMissingAddress
 	}
 	subject := fmt.Sprintf("Message about: %s", title)
+	to, subject = s.resolveTarget(to, subject)
 	body := fmt.Sprintf("Someone messaged you on Pyeonhee about: \n%s\n\nFrom: %s\n\n%s\n", link, replyTo, message)
 
 	_, err := s.client.SendEmail(ctx, &ses.SendEmailInput{
