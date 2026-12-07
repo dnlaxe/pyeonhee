@@ -111,6 +111,9 @@ func TestNop(t *testing.T) {
 	if err := n.SendContact(t.Context(), "a@example.com", "b@example.com", "Title", "https://example.com", "hi"); !errors.Is(err, ErrNotConfigured) {
 		t.Fatalf("SendContact err = %v, want %v", err, ErrNotConfigured)
 	}
+	if err := n.SendRelayReply(t.Context(), "a@example.com", "b@example.com", "Title", "https://example.com", "hi"); !errors.Is(err, ErrNotConfigured) {
+		t.Fatalf("SendRelayReply err = %v, want %v", err, ErrNotConfigured)
+	}
 }
 
 func TestSESSendPublished(t *testing.T) {
@@ -196,7 +199,7 @@ func TestSESSendContact(t *testing.T) {
 		fake := &fakeSES{}
 		s := mustNewSES(t, fake, "noreply@example.com")
 
-		err := s.SendContact(t.Context(), "poster@example.com", "buyer@example.com", "IKEA Desk", "https://example.com/market/1", "Still available?")
+		err := s.SendContact(t.Context(), "poster@example.com", "reply+tok123@reply.example.com", "IKEA Desk", "https://example.com/market/1", "Still available?")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -210,7 +213,7 @@ func TestSESSendContact(t *testing.T) {
 		if len(fake.in.Destination.ToAddresses) != 1 || fake.in.Destination.ToAddresses[0] != "poster@example.com" {
 			t.Fatalf("ToAddresses = %+v", fake.in.Destination.ToAddresses)
 		}
-		if len(fake.in.ReplyToAddresses) != 1 || fake.in.ReplyToAddresses[0] != "buyer@example.com" {
+		if len(fake.in.ReplyToAddresses) != 1 || fake.in.ReplyToAddresses[0] != "reply+tok123@reply.example.com" {
 			t.Fatalf("ReplyToAddresses = %+v", fake.in.ReplyToAddresses)
 		}
 		if got := aws.ToString(fake.in.Message.Subject.Data); got != "Message about: IKEA Desk" {
@@ -218,9 +221,11 @@ func TestSESSendContact(t *testing.T) {
 		}
 		body := aws.ToString(fake.in.Message.Body.Text.Data)
 		if !strings.Contains(body, "https://example.com/market/1") ||
-			!strings.Contains(body, "buyer@example.com") ||
 			!strings.Contains(body, "Still available?") {
 			t.Fatalf("Body = %q", body)
+		}
+		if strings.Contains(body, "From:") || strings.Contains(body, "reply+tok123@reply.example.com") {
+			t.Fatalf("Body should not include From line or relay address = %q", body)
 		}
 	})
 
@@ -254,6 +259,75 @@ func TestSESSendContact(t *testing.T) {
 		s := mustNewSES(t, fake, "noreply@example.com")
 
 		err := s.SendContact(t.Context(), "poster@example.com", "buyer@example.com", "IKEA Desk", "https://example.com/market/1", "Still available?")
+		if !errors.Is(err, boom) || err.Error() == boom.Error() {
+			t.Fatalf("err = %v, want wrapped %v", err, boom)
+		}
+	})
+}
+
+func TestSESSendRelayReply(t *testing.T) {
+	t.Parallel()
+	t.Run("sends relay reply exposing poster email", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeSES{}
+		s := mustNewSES(t, fake, "noreply@example.com")
+
+		err := s.SendRelayReply(t.Context(), "buyer@example.com", "poster@example.com", "IKEA Desk", "https://example.com/market/1", "Yes, still available!")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if fake.in == nil {
+			t.Fatal("expected SendEmail to be called")
+		}
+		const wantSource = `"Pyeonhee" <noreply@example.com>`
+		if got := aws.ToString(fake.in.Source); got != wantSource {
+			t.Fatalf("Source = %q, want %q", got, wantSource)
+		}
+		if len(fake.in.Destination.ToAddresses) != 1 || fake.in.Destination.ToAddresses[0] != "buyer@example.com" {
+			t.Fatalf("ToAddresses = %+v", fake.in.Destination.ToAddresses)
+		}
+		if len(fake.in.ReplyToAddresses) != 1 || fake.in.ReplyToAddresses[0] != "poster@example.com" {
+			t.Fatalf("ReplyToAddresses = %+v", fake.in.ReplyToAddresses)
+		}
+		if got := aws.ToString(fake.in.Message.Subject.Data); got != "Reply about: IKEA Desk" {
+			t.Fatalf("Subject = %q", got)
+		}
+		body := aws.ToString(fake.in.Message.Body.Text.Data)
+		if !strings.Contains(body, "https://example.com/market/1") ||
+			!strings.Contains(body, "From: poster@example.com") ||
+			!strings.Contains(body, "Yes, still available!") {
+			t.Fatalf("Body = %q", body)
+		}
+	})
+
+	missing := []struct {
+		name    string
+		to      string
+		replyTo string
+	}{
+		{"missing to", "", "poster@example.com"},
+		{"missing replyTo", "buyer@example.com", ""},
+	}
+	for _, tt := range missing {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			fake := &fakeSES{}
+			s := mustNewSES(t, fake, "noreply@example.com")
+			if err := s.SendRelayReply(t.Context(), tt.to, tt.replyTo, "IKEA Desk", "https://example.com/market/1", "Yes!"); !errors.Is(err, ErrMissingAddress) {
+				t.Fatalf("err = %v, want %v", err, ErrMissingAddress)
+			}
+			if fake.in != nil {
+				t.Fatal("expected SendEmail not to be called")
+			}
+		})
+	}
+
+	t.Run("ses error propagates", func(t *testing.T) {
+		t.Parallel()
+		boom := errors.New("ses down")
+		fake := &fakeSES{err: boom}
+		s := mustNewSES(t, fake, "noreply@example.com")
+		err := s.SendRelayReply(t.Context(), "buyer@example.com", "poster@example.com", "IKEA Desk", "https://example.com/market/1", "Yes!")
 		if !errors.Is(err, boom) || err.Error() == boom.Error() {
 			t.Fatalf("err = %v, want wrapped %v", err, boom)
 		}
@@ -368,4 +442,60 @@ func TestSESOverrideTo(t *testing.T) {
 			t.Fatalf("Body = %q, expected message", body)
 		}
 	})
+
+	t.Run("SendRelayReply redirects recipient and prefixes subject", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeSES{}
+		s, err := NewSES(Config{Client: fake, From: "noreply@example.com", OverrideTo: "dev@example.com"})
+		if err != nil {
+			t.Fatalf("NewSES() unexpected error: %v", err)
+		}
+
+		err = s.SendRelayReply(t.Context(), "buyer@example.com", "poster@example.com", "IKEA Desk", "https://example.com/market/1", "Yes!")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(fake.in.Destination.ToAddresses) != 1 || fake.in.Destination.ToAddresses[0] != "dev@example.com" {
+			t.Fatalf("ToAddresses = %+v, want [dev@example.com]", fake.in.Destination.ToAddresses)
+		}
+		if len(fake.in.ReplyToAddresses) != 1 || fake.in.ReplyToAddresses[0] != "poster@example.com" {
+			t.Fatalf("ReplyToAddresses = %+v, want [poster@example.com]", fake.in.ReplyToAddresses)
+		}
+		const wantSubject = "[DEV -> buyer@example.com] Reply about: IKEA Desk"
+		if got := aws.ToString(fake.in.Message.Subject.Data); got != wantSubject {
+			t.Fatalf("Subject = %q, want %q", got, wantSubject)
+		}
+	})
+}
+
+func TestRelayAddressAndParse(t *testing.T) {
+	t.Parallel()
+	if got := RelayAddress(" TOK123 ", " Reply.Example.COM "); got != "reply+tok123@reply.example.com" {
+		t.Fatalf("RelayAddress() = %q, want reply+tok123@reply.example.com", got)
+	}
+
+	tests := []struct {
+		name      string
+		addr      string
+		domain    string
+		wantToken string
+		wantOK    bool
+	}{
+		{"bare address", "reply+abc123@reply.example.com", "reply.example.com", "abc123", true},
+		{"display name and mixed case", "Pyeonhee <REPLY+AbC123@Reply.Example.COM>", "reply.example.com", "abc123", true},
+		{"wrong domain", "reply+abc123@other.example.com", "reply.example.com", "", false},
+		{"missing prefix", "abc123@reply.example.com", "reply.example.com", "", false},
+		{"empty token", "reply+@reply.example.com", "reply.example.com", "", false},
+		{"empty domain", "reply+abc123@reply.example.com", "", "", false},
+		{"malformed address", "not-an-email", "reply.example.com", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := ParseRelayToken(tt.addr, tt.domain)
+			if ok != tt.wantOK || got != tt.wantToken {
+				t.Fatalf("ParseRelayToken(%q, %q) = (%q, %v), want (%q, %v)", tt.addr, tt.domain, got, ok, tt.wantToken, tt.wantOK)
+			}
+		})
+	}
 }

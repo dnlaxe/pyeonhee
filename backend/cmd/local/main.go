@@ -123,17 +123,18 @@ func main() {
 	}
 
 	a, err := app.New(app.Config{
-		Store:         st,
-		Payments:      payments,
-		BotCheck:      botCheck,
-		Photos:        photos,
-		Mail:          mailer,
-		Notifier:      notifier,
-		Logger:        logger,
-		CORSOrigins:   cfg.CORSOrigins,
-		MediaBaseURL:  cfg.MediaBaseURL,
-		PinsEnabled:   cfg.PinsEnabled,
-		PostingPaused: !cfg.PostingEnabled,
+		Store:           st,
+		Payments:        payments,
+		BotCheck:        botCheck,
+		Photos:          photos,
+		Mail:            mailer,
+		Notifier:        notifier,
+		Logger:          logger,
+		CORSOrigins:     cfg.CORSOrigins,
+		MediaBaseURL:    cfg.MediaBaseURL,
+		MailRelayDomain: cfg.MailRelayDomain,
+		PinsEnabled:     cfg.PinsEnabled,
+		PostingPaused:   !cfg.PostingEnabled,
 	})
 	if err != nil {
 		logger.Error("init app failed", "err", err)

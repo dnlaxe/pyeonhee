@@ -29,6 +29,8 @@ type fakeStore struct {
 	service   *store.ServiceItem
 	report    *store.ReportItem
 	reportErr error
+	relay     *store.RelayItem
+	relayErr  error
 
 	orderErr    error
 	orderJobID  string
@@ -97,6 +99,14 @@ func (f *fakeStore) PutReport(_ context.Context, item store.ReportItem) error {
 		return f.reportErr
 	}
 	f.report = &item
+	return nil
+}
+
+func (f *fakeStore) PutRelay(_ context.Context, item store.RelayItem) error {
+	if f.relayErr != nil {
+		return f.relayErr
+	}
+	f.relay = &item
 	return nil
 }
 

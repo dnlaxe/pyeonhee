@@ -143,6 +143,52 @@ func TestLoadAlertsTopicARN(t *testing.T) {
 	})
 }
 
+func TestLoadMailRelayDomain(t *testing.T) {
+	t.Run("defaults to empty", func(t *testing.T) {
+		t.Setenv("MAIL_RELAY_DOMAIN", "")
+
+		cfg, err := Load(filepath.Join(t.TempDir(), "missing.yaml"))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.MailRelayDomain != "" {
+			t.Fatalf("MailRelayDomain = %q, want empty", cfg.MailRelayDomain)
+		}
+	})
+
+	t.Run("loads from YAML", func(t *testing.T) {
+		t.Setenv("MAIL_RELAY_DOMAIN", "")
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(path, []byte("mail_relay_domain: reply.pyeonhee.com\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		cfg, err := Load(path)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.MailRelayDomain != "reply.pyeonhee.com" {
+			t.Fatalf("MailRelayDomain = %q, want reply.pyeonhee.com", cfg.MailRelayDomain)
+		}
+	})
+
+	t.Run("env overrides YAML, trims, and lowercases", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(path, []byte("mail_relay_domain: yaml.example.com\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("MAIL_RELAY_DOMAIN", " Reply.Pyeonhee.COM ")
+
+		cfg, err := Load(path)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.MailRelayDomain != "reply.pyeonhee.com" {
+			t.Fatalf("MailRelayDomain = %q, want reply.pyeonhee.com", cfg.MailRelayDomain)
+		}
+	})
+}
+
 func FuzzLoadYAML(f *testing.F) {
 	f.Add([]byte("port: \"8080\"\npins_enabled: true\n"))
 	f.Add([]byte(""))

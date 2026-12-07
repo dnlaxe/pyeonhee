@@ -11,7 +11,10 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ses/types"
 )
 
-const senderName = "Pyeonhee"
+const (
+	senderName       = "Pyeonhee"
+	RelayLocalPrefix = "reply+"
+)
 
 var (
 	ErrInvalidConfig  = errors.New("invalid config")
@@ -22,6 +25,7 @@ var (
 type Sender interface {
 	SendPublished(ctx context.Context, to, title, link, manageLink string) error
 	SendContact(ctx context.Context, to, reply, title, link, message string) error
+	SendRelayReply(ctx context.Context, to, replyTo, title, link, message string) error
 }
 
 type SESClient interface {
@@ -91,6 +95,34 @@ func (Nop) SendContact(ctx context.Context, to, reply, title, link, message stri
 	return ErrNotConfigured
 }
 
+func (Nop) SendRelayReply(_ context.Context, _, _, _, _, _ string) error {
+	return ErrNotConfigured
+}
+
+func RelayAddress(token, domain string) string {
+	return RelayLocalPrefix + strings.ToLower(strings.TrimSpace(token)) + "@" + strings.ToLower(strings.TrimSpace(domain))
+}
+
+func ParseRelayToken(addr, domain string) (string, bool) {
+	domain = strings.ToLower(strings.TrimSpace(domain))
+	if domain == "" {
+		return "", false
+	}
+	parsed, err := netmail.ParseAddress(strings.TrimSpace(addr))
+	if err != nil {
+		return "", false
+	}
+	local, host, ok := strings.Cut(strings.ToLower(parsed.Address), "@")
+	if !ok || host != domain {
+		return "", false
+	}
+	token, ok := strings.CutPrefix(local, RelayLocalPrefix)
+	if !ok || token == "" {
+		return "", false
+	}
+	return token, true
+}
+
 func (s SES) resolveTarget(to, subject string) (string, string) {
 	if s.overrideTo != "" {
 		return s.overrideTo, fmt.Sprintf("[DEV -> %s] %s", to, subject)
@@ -133,7 +165,10 @@ func (s SES) SendContact(ctx context.Context, to, replyTo, title, link, message 
 	}
 	subject := fmt.Sprintf("Message about: %s", title)
 	to, subject = s.resolveTarget(to, subject)
-	body := fmt.Sprintf("Someone messaged you on Pyeonhee about: \n%s\n\nFrom: %s\n\n%s\n", link, replyTo, message)
+	body := fmt.Sprintf(
+		"Someone messaged you on Pyeonhee about:\n%s\n\n%s\n\nReply directly to this email to respond once — your email address will be shared with them when you reply, and any further messages will go directly between you two.\n",
+		link, message,
+	)
 
 	_, err := s.client.SendEmail(ctx, &ses.SendEmailInput{
 		Source: new(s.from),
@@ -150,6 +185,36 @@ func (s SES) SendContact(ctx context.Context, to, replyTo, title, link, message 
 	})
 	if err != nil {
 		return fmt.Errorf("send contact email: %w", err)
+	}
+	return nil
+}
+
+func (s SES) SendRelayReply(ctx context.Context, to, replyTo, title, link, message string) error {
+	if to == "" || replyTo == "" {
+		return ErrMissingAddress
+	}
+	subject := fmt.Sprintf("Reply about: %s", title)
+	to, subject = s.resolveTarget(to, subject)
+	body := fmt.Sprintf(
+		"The poster replied to your message on Pyeonhee about:\n%s\n\nFrom: %s\n\n%s\n\nReply directly to this email to continue the conversation — future emails go straight between you two, not through Pyeonhee.\n",
+		link, replyTo, message,
+	)
+
+	_, err := s.client.SendEmail(ctx, &ses.SendEmailInput{
+		Source: new(s.from),
+		Destination: &types.Destination{
+			ToAddresses: []string{to},
+		},
+		ReplyToAddresses: []string{replyTo},
+		Message: &types.Message{
+			Subject: &types.Content{Data: new(subject)},
+			Body: &types.Body{
+				Text: &types.Content{Data: new(body)},
+			},
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("send relay reply email: %w", err)
 	}
 	return nil
 }

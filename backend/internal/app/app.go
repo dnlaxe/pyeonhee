@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/botcheck"
 	"github.com/dnlaxe/pyeonhee/backend/internal/mail"
@@ -30,6 +31,7 @@ type ListingWriter interface {
 	PutMarket(ctx context.Context, item store.MarketItem) error
 	PutService(ctx context.Context, item store.ServiceItem) error
 	PutReport(ctx context.Context, item store.ReportItem) error
+	PutRelay(ctx context.Context, item store.RelayItem) error
 }
 
 type ListingLifecycle interface {
@@ -46,31 +48,33 @@ type Store interface {
 }
 
 type Config struct {
-	Store         Store
-	Payments      payment.Provider
-	BotCheck      botcheck.Checker
-	Photos        PhotoStore
-	Mail          mail.Sender
-	Notifier      notify.Notifier
-	Logger        *slog.Logger
-	CORSOrigins   []string
-	MediaBaseURL  string
-	PinsEnabled   bool
-	PostingPaused bool
+	Store           Store
+	Payments        payment.Provider
+	BotCheck        botcheck.Checker
+	Photos          PhotoStore
+	Mail            mail.Sender
+	Notifier        notify.Notifier
+	Logger          *slog.Logger
+	CORSOrigins     []string
+	MediaBaseURL    string
+	MailRelayDomain string
+	PinsEnabled     bool
+	PostingPaused   bool
 }
 
 type App struct {
-	store         Store
-	corsOrigins   []string
-	mediaBaseURL  string
-	payments      payment.Provider
-	botCheck      botcheck.Checker
-	photos        PhotoStore
-	mail          mail.Sender
-	notifier      notify.Notifier
-	log           *slog.Logger
-	pinsEnabled   bool
-	postingPaused bool
+	store           Store
+	corsOrigins     []string
+	mediaBaseURL    string
+	mailRelayDomain string
+	payments        payment.Provider
+	botCheck        botcheck.Checker
+	photos          PhotoStore
+	mail            mail.Sender
+	notifier        notify.Notifier
+	log             *slog.Logger
+	pinsEnabled     bool
+	postingPaused   bool
 }
 
 func New(cfg Config) (*App, error) {
@@ -99,16 +103,17 @@ func New(cfg Config) (*App, error) {
 	}
 
 	return &App{
-		store:         cfg.Store,
-		corsOrigins:   slices.Clone(cfg.CORSOrigins),
-		mediaBaseURL:  cfg.MediaBaseURL,
-		payments:      cfg.Payments,
-		botCheck:      checker,
-		photos:        cfg.Photos,
-		mail:          mailer,
-		notifier:      notifier,
-		log:           logger,
-		pinsEnabled:   cfg.PinsEnabled,
-		postingPaused: cfg.PostingPaused,
+		store:           cfg.Store,
+		corsOrigins:     slices.Clone(cfg.CORSOrigins),
+		mediaBaseURL:    cfg.MediaBaseURL,
+		mailRelayDomain: strings.ToLower(strings.TrimSpace(cfg.MailRelayDomain)),
+		payments:        cfg.Payments,
+		botCheck:        checker,
+		photos:          cfg.Photos,
+		mail:            mailer,
+		notifier:        notifier,
+		log:             logger,
+		pinsEnabled:     cfg.PinsEnabled,
+		postingPaused:   cfg.PostingPaused,
 	}, nil
 }

@@ -401,6 +401,13 @@ type fakeMail struct {
 	publishedManageLink string
 	publishedCalls      int
 	publishedErr        error
+	contactTo           string
+	contactReplyTo      string
+	contactTitle        string
+	contactLink         string
+	contactMessage      string
+	contactCalls        int
+	contactErr          error
 }
 
 func (f *fakeMail) SendPublished(_ context.Context, to, _, link, manageLink string) error {
@@ -409,6 +416,16 @@ func (f *fakeMail) SendPublished(_ context.Context, to, _, link, manageLink stri
 	f.publishedManageLink = manageLink
 	f.publishedCalls++
 	return f.publishedErr
+}
+
+func (f *fakeMail) SendContact(_ context.Context, to, replyTo, title, link, message string) error {
+	f.contactTo = to
+	f.contactReplyTo = replyTo
+	f.contactTitle = title
+	f.contactLink = link
+	f.contactMessage = message
+	f.contactCalls++
+	return f.contactErr
 }
 
 func TestConfirmServiceSendsReceiptToPosterEmail(t *testing.T) {
