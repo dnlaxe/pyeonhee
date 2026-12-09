@@ -38,6 +38,8 @@ func newAPIResources(stack awscdk.Stack, storage storageResources) apiResources 
 			"BOT_CHECK_PROVIDER":      jsii.String(cmp.Or(os.Getenv("BOT_CHECK_PROVIDER"), "mock")),
 			"PAYMENT_PROVIDER":        jsii.String(cmp.Or(os.Getenv("PAYMENT_PROVIDER"), "mock")),
 			"SES_FROM_EMAIL":          jsii.String(os.Getenv("SES_FROM_EMAIL")),
+			"MAIL_OVERRIDE_TO":        jsii.String(strings.TrimSpace(os.Getenv("MAIL_OVERRIDE_TO"))),
+			"MAIL_RELAY_DOMAIN":       jsii.String(strings.ToLower(strings.TrimSpace(os.Getenv("MAIL_RELAY_DOMAIN")))),
 			"PINS_ENABLED":            jsii.String(cmp.Or(os.Getenv("PINS_ENABLED"), "false")),
 			"POSTING_ENABLED":         jsii.String(cmp.Or(os.Getenv("POSTING_ENABLED"), "true")),
 		},

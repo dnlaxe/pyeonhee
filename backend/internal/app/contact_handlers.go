@@ -1,6 +1,7 @@
 package app
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/dnlaxe/pyeonhee/backend/internal/mail"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
@@ -106,11 +108,37 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "contact not available", http.StatusConflict)
 		return
 	}
+	if a.mailRelayDomain == "" {
+		a.writeInternalError(r.Context(), w, "contact: relay", errors.New("MAIL_RELAY_DOMAIN not set"))
+		return
+	}
 
 	base := strings.TrimRight(a.mediaBaseURL, "/")
 	link := base + linkPath
 
-	if err := a.mail.SendContact(r.Context(), posterEmail, req.Email, title, link, req.Message); err != nil {
+	now := time.Now().UTC()
+	token := strings.ToLower(rand.Text())
+	relayItem := store.RelayItem{
+		PK:           store.RelayPK(token),
+		SK:           store.SortKeyMeta,
+		EntityType:   store.EntityRelay,
+		Token:        token,
+		ListingKind:  req.Kind,
+		ListingID:    req.ID,
+		ListingTitle: title,
+		ListingURL:   link,
+		SenderEmail:  req.Email,
+		PosterEmail:  posterEmail,
+		CreatedAt:    now.Format(time.RFC3339),
+		TTL:          now.Add(store.RelayTTL).Unix(),
+	}
+	if err := a.store.PutRelay(r.Context(), relayItem); err != nil {
+		a.writeInternalError(r.Context(), w, "contact: put relay", err)
+		return
+	}
+
+	relayAddr := mail.RelayAddress(token, a.mailRelayDomain)
+	if err := a.mail.SendContact(r.Context(), posterEmail, relayAddr, title, link, req.Message); err != nil {
 		a.writeInternalError(r.Context(), w, "contact: send", err)
 		return
 	}

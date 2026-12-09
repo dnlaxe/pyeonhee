@@ -29,6 +29,21 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 	siteURL := newSiteResources(stack, storage, api.httpApi, frontendDistPath)
 	api.fn.AddEnvironment(jsii.String("MEDIA_BASE_URL"), jsii.String(siteURL), nil)
 	alertsTopic := newObservabilityResources(stack, api.fn, api.httpApi)
+	api.fn.AddEnvironment(jsii.String("ALERTS_TOPIC_ARN"), alertsTopic.TopicArn(), nil)
+	alertsTopic.GrantPublish(api.fn)
+
+	if ruleSet := newMailRelayResources(
+		stack,
+		storage,
+		alertsTopic,
+		os.Getenv("SES_FROM_EMAIL"),
+		os.Getenv("MAIL_RELAY_DOMAIN"),
+		os.Getenv("MAIL_OVERRIDE_TO"),
+	); ruleSet != nil {
+		awscdk.NewCfnOutput(stack, jsii.String("MailRelayRuleSetName"), &awscdk.CfnOutputProps{
+			Value: ruleSet.ReceiptRuleSetName(),
+		})
+	}
 
 	awscdk.NewCfnOutput(stack, jsii.String("SiteBucketName"), &awscdk.CfnOutputProps{
 		Value: storage.siteBucket.BucketName(),

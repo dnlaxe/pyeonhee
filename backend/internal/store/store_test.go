@@ -19,6 +19,7 @@ type fakeDB struct {
 	scan      *dynamodb.ScanInput
 	items     []map[string]types.AttributeValue
 	update    *dynamodb.UpdateItemInput
+	updateOut map[string]types.AttributeValue
 	updateErr error
 }
 
@@ -39,7 +40,7 @@ func (f *fakeDB) Scan(_ context.Context, in *dynamodb.ScanInput, _ ...func(*dyna
 
 func (f *fakeDB) UpdateItem(_ context.Context, in *dynamodb.UpdateItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.UpdateItemOutput, error) {
 	f.update = in
-	return &dynamodb.UpdateItemOutput{}, f.updateErr
+	return &dynamodb.UpdateItemOutput{Attributes: f.updateOut}, f.updateErr
 }
 
 func str(av types.AttributeValue) string {
@@ -635,6 +636,163 @@ func TestManageFieldsRoundTrip(t *testing.T) {
 		}
 		if got.ManageTokenHash != "h3" || got.RemovedAt != "2026-12-04T00:00:00Z" {
 			t.Fatalf("got service = %+v", got)
+		}
+	})
+}
+
+func TestPutRelay(t *testing.T) {
+	t.Parallel()
+	t.Run("writes normalized relay item with uniqueness guard", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeDB{}
+		item := RelayItem{
+			PK:           RelayPK("tok123"),
+			SK:           SortKeyMeta,
+			EntityType:   EntityRelay,
+			Token:        "tok123",
+			ListingKind:  EntityMarket,
+			ListingID:    "M1",
+			ListingTitle: "Used Bike",
+			ListingURL:   "https://pyeonhee.com/market/M1",
+			SenderEmail:  "alice@example.com",
+			PosterEmail:  " Bob@Example.com ",
+			CreatedAt:    "2026-12-07T00:00:00Z",
+			TTL:          1800000000,
+		}
+
+		if err := mustNewStore(t, db).PutRelay(t.Context(), item); err != nil {
+			t.Fatal(err)
+		}
+		if db.put == nil {
+			t.Fatal("expected PutItem call")
+		}
+		if db.put.ConditionExpression == nil || *db.put.ConditionExpression != "attribute_not_exists(PK)" {
+			t.Fatalf("ConditionExpression = %v, want attribute_not_exists(PK)", db.put.ConditionExpression)
+		}
+		if str(db.put.Item["PK"]) != "RELAY#tok123" ||
+			str(db.put.Item["SK"]) != SortKeyMeta ||
+			str(db.put.Item["entityType"]) != string(EntityRelay) ||
+			str(db.put.Item["posterEmail"]) != "bob@example.com" ||
+			str(db.put.Item["senderEmail"]) != "alice@example.com" ||
+			str(db.put.Item["listingUrl"]) != "https://pyeonhee.com/market/M1" ||
+			str(db.put.Item["ttl"]) != "1800000000" {
+			t.Fatalf("put item = %v", db.put.Item)
+		}
+		if _, hasRepliedAt := db.put.Item["repliedAt"]; hasRepliedAt {
+			t.Fatalf("expected empty repliedAt to be omitted: %v", db.put.Item)
+		}
+	})
+
+	t.Run("propagates dynamo error wrapped", func(t *testing.T) {
+		t.Parallel()
+		want := errors.New("dynamo down")
+		err := mustNewStore(t, &fakeDB{putErr: want}).PutRelay(t.Context(), RelayItem{PK: RelayPK("tok123"), SK: SortKeyMeta})
+		if !errors.Is(err, want) || err.Error() == want.Error() {
+			t.Fatalf("err = %v, want wrapped %v", err, want)
+		}
+	})
+}
+
+func TestClaimRelay(t *testing.T) {
+	t.Parallel()
+	sampleOut, err := attributevalue.MarshalMap(RelayItem{
+		PK:           RelayPK("tok123"),
+		SK:           SortKeyMeta,
+		EntityType:   EntityRelay,
+		Token:        "tok123",
+		ListingKind:  EntityMarket,
+		ListingID:    "M1",
+		ListingTitle: "Used Bike",
+		ListingURL:   "https://pyeonhee.com/market/M1",
+		SenderEmail:  "alice@example.com",
+		PosterEmail:  "bob@example.com",
+		CreatedAt:    "2026-12-07T00:00:00Z",
+		RepliedAt:    "2026-12-07T01:00:00Z",
+		TTL:          1800000000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("claims valid relay with posterEmail verification", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeDB{updateOut: sampleOut}
+		got, err := mustNewStore(t, db).ClaimRelay(t.Context(), "tok123", " Bob@Example.com ", "2026-12-07T01:00:00Z", 1700000000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if db.update == nil {
+			t.Fatal("expected UpdateItem call")
+		}
+		if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "RELAY#tok123" || sk != SortKeyMeta {
+			t.Fatalf("key = (%q, %q)", pk, sk)
+		}
+		if db.update.ReturnValues != types.ReturnValueAllNew {
+			t.Fatalf("ReturnValues = %v, want ALL_NEW", db.update.ReturnValues)
+		}
+		wantUpdate := "SET repliedAt = :repliedAt"
+		if db.update.UpdateExpression == nil || *db.update.UpdateExpression != wantUpdate {
+			t.Fatalf("UpdateExpression = %v, want %q", db.update.UpdateExpression, wantUpdate)
+		}
+		wantCond := "attribute_exists(PK) AND attribute_not_exists(repliedAt) AND #ttl > :now AND posterEmail = :posterEmail"
+		if db.update.ConditionExpression == nil || *db.update.ConditionExpression != wantCond {
+			t.Fatalf("ConditionExpression = %v, want %q", db.update.ConditionExpression, wantCond)
+		}
+		if db.update.ExpressionAttributeNames["#ttl"] != "ttl" {
+			t.Fatalf("ExpressionAttributeNames = %v", db.update.ExpressionAttributeNames)
+		}
+		vals := db.update.ExpressionAttributeValues
+		if str(vals[":repliedAt"]) != "2026-12-07T01:00:00Z" ||
+			str(vals[":now"]) != "1700000000" ||
+			str(vals[":posterEmail"]) != "bob@example.com" {
+			t.Fatalf("ExpressionAttributeValues = %v", vals)
+		}
+		if got.SenderEmail != "alice@example.com" || got.PosterEmail != "bob@example.com" || got.RepliedAt != "2026-12-07T01:00:00Z" {
+			t.Fatalf("got = %+v", got)
+		}
+	})
+
+	t.Run("omits posterEmail clause when posterEmail is empty", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeDB{updateOut: sampleOut}
+		if _, err := mustNewStore(t, db).ClaimRelay(t.Context(), "tok123", "", "2026-12-07T01:00:00Z", 1700000000); err != nil {
+			t.Fatal(err)
+		}
+		wantCond := "attribute_exists(PK) AND attribute_not_exists(repliedAt) AND #ttl > :now"
+		if db.update.ConditionExpression == nil || *db.update.ConditionExpression != wantCond {
+			t.Fatalf("ConditionExpression = %v, want %q", db.update.ConditionExpression, wantCond)
+		}
+		if _, hasPoster := db.update.ExpressionAttributeValues[":posterEmail"]; hasPoster {
+			t.Fatalf("unexpected :posterEmail value: %v", db.update.ExpressionAttributeValues)
+		}
+	})
+
+	t.Run("empty token rejected before calling db", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeDB{}
+		if _, err := mustNewStore(t, db).ClaimRelay(t.Context(), "   ", "bob@example.com", "2026-12-07T01:00:00Z", 1700000000); !errors.Is(err, ErrRelayUnavailable) {
+			t.Fatalf("err = %v, want ErrRelayUnavailable", err)
+		}
+		if db.update != nil {
+			t.Fatal("expected UpdateItem not to be called")
+		}
+	})
+
+	t.Run("condition failure maps to ErrRelayUnavailable", func(t *testing.T) {
+		t.Parallel()
+		db := &fakeDB{updateErr: &types.ConditionalCheckFailedException{}}
+		if _, err := mustNewStore(t, db).ClaimRelay(t.Context(), "tok123", "bob@example.com", "2026-12-07T01:00:00Z", 1700000000); !errors.Is(err, ErrRelayUnavailable) {
+			t.Fatalf("err = %v, want ErrRelayUnavailable", err)
+		}
+	})
+
+	t.Run("other dynamo errors propagate wrapped", func(t *testing.T) {
+		t.Parallel()
+		want := errors.New("dynamo down")
+		db := &fakeDB{updateErr: want}
+		_, err := mustNewStore(t, db).ClaimRelay(t.Context(), "tok123", "bob@example.com", "2026-12-07T01:00:00Z", 1700000000)
+		if !errors.Is(err, want) || errors.Is(err, ErrRelayUnavailable) || err.Error() == want.Error() {
+			t.Fatalf("err = %v, want wrapped %v", err, want)
 		}
 	})
 }

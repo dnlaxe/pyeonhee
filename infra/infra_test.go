@@ -30,6 +30,7 @@ func synthTestTemplate(t *testing.T) assertions.Template {
 func TestObservabilityResources(t *testing.T) {
 	t.Setenv("ALERT_EMAIL", "alerts@example.com")
 	t.Setenv("MONTHLY_BUDGET_USD", "")
+	t.Setenv("MAIL_RELAY_DOMAIN", "")
 
 	template := synthTestTemplate(t)
 
@@ -335,5 +336,119 @@ func TestFeatureGateLambdaEnvVars(t *testing.T) {
 				},
 			},
 		})
+	})
+}
+
+func TestReportAlertWiring(t *testing.T) {
+	t.Setenv("MAIL_RELAY_DOMAIN", "")
+	template := synthTestTemplate(t)
+
+	template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
+		"Environment": map[string]any{
+			"Variables": map[string]any{
+				"ALERTS_TOPIC_ARN": assertions.Match_AnyValue(),
+			},
+		},
+	})
+
+	template.HasResourceProperties(jsii.String("AWS::IAM::Policy"), map[string]any{
+		"PolicyDocument": map[string]any{
+			"Statement": assertions.Match_ArrayWith(&[]any{
+				assertions.Match_ObjectLike(&map[string]any{
+					"Effect": "Allow",
+					"Action": "sns:Publish",
+				}),
+			}),
+		},
+	})
+}
+
+func TestMailRelayResourcesOmittedWhenDomainUnset(t *testing.T) {
+	t.Setenv("MAIL_RELAY_DOMAIN", "")
+	template := synthTestTemplate(t)
+
+	template.ResourceCountIs(jsii.String("AWS::SES::ReceiptRuleSet"), jsii.Number(0))
+	template.ResourceCountIs(jsii.String("AWS::SES::ReceiptRule"), jsii.Number(0))
+}
+
+func TestMailRelayResourcesWhenDomainSet(t *testing.T) {
+	t.Setenv("SES_FROM_EMAIL", "noreply@example.com")
+	t.Setenv("MAIL_RELAY_DOMAIN", " Reply.Example.COM ")
+	t.Setenv("MAIL_OVERRIDE_TO", " dev@example.com ")
+
+	template := synthTestTemplate(t)
+
+	// JobsFunction gets MAIL_RELAY_DOMAIN and MAIL_OVERRIDE_TO
+	template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
+		"Environment": map[string]any{
+			"Variables": map[string]any{
+				"MAIL_RELAY_DOMAIN": "reply.example.com",
+				"MAIL_OVERRIDE_TO":  "dev@example.com",
+				"ALERTS_TOPIC_ARN":  assertions.Match_AnyValue(),
+			},
+		},
+	})
+
+	// MailRelayFunction gets inbound bucket, prefix, SES, relay domain, and override
+	template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
+		"Environment": map[string]any{
+			"Variables": map[string]any{
+				"TABLE_NAME":          assertions.Match_AnyValue(),
+				"INBOUND_MAIL_BUCKET": assertions.Match_AnyValue(),
+				"INBOUND_MAIL_PREFIX": "inbound/",
+				"SES_FROM_EMAIL":      "noreply@example.com",
+				"MAIL_RELAY_DOMAIN":   "reply.example.com",
+				"MAIL_OVERRIDE_TO":    "dev@example.com",
+			},
+		},
+	})
+
+	// InboundMailBucket has 1-day lifecycle rule on inbound/
+	template.HasResourceProperties(jsii.String("AWS::S3::Bucket"), map[string]any{
+		"LifecycleConfiguration": map[string]any{
+			"Rules": assertions.Match_ArrayWith(&[]any{
+				assertions.Match_ObjectLike(&map[string]any{
+					"Prefix":           "inbound/",
+					"ExpirationInDays": 1,
+					"Status":           "Enabled",
+				}),
+			}),
+		},
+	})
+
+	// SES ReceiptRuleSet + ReceiptRule (S3 -> Lambda)
+	template.ResourceCountIs(jsii.String("AWS::SES::ReceiptRuleSet"), jsii.Number(1))
+	template.HasResourceProperties(jsii.String("AWS::SES::ReceiptRuleSet"), map[string]any{
+		"RuleSetName": "pyeonhee-mail-relay",
+	})
+	template.ResourceCountIs(jsii.String("AWS::SES::ReceiptRule"), jsii.Number(1))
+	template.HasResourceProperties(jsii.String("AWS::SES::ReceiptRule"), map[string]any{
+		"Rule": map[string]any{
+			"Enabled":     true,
+			"ScanEnabled": true,
+			"Recipients":  []any{"reply.example.com"},
+			"Actions": []any{
+				map[string]any{
+					"S3Action": map[string]any{
+						"BucketName":      assertions.Match_AnyValue(),
+						"ObjectKeyPrefix": "inbound/",
+					},
+				},
+				map[string]any{
+					"LambdaAction": map[string]any{
+						"FunctionArn":    assertions.Match_AnyValue(),
+						"InvocationType": "Event",
+					},
+				},
+			},
+		},
+	})
+
+	// Extra CloudWatch error alarm for MailRelayFunction (4 base + 1 relay = 5)
+	template.ResourceCountIs(jsii.String("AWS::CloudWatch::Alarm"), jsii.Number(5))
+
+	// Stack output for one-time rule set activation
+	template.HasOutput(jsii.String("MailRelayRuleSetName"), map[string]any{
+		"Value": assertions.Match_AnyValue(),
 	})
 }

@@ -9,12 +9,14 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/ses"
+	"github.com/aws/aws-sdk-go-v2/service/sns"
 	"github.com/awslabs/aws-lambda-go-api-proxy/httpadapter"
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/app"
 	"github.com/dnlaxe/pyeonhee/backend/internal/botcheck"
 	"github.com/dnlaxe/pyeonhee/backend/internal/config"
 	"github.com/dnlaxe/pyeonhee/backend/internal/mail"
+	"github.com/dnlaxe/pyeonhee/backend/internal/notify"
 	"github.com/dnlaxe/pyeonhee/backend/internal/payment"
 	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
@@ -61,11 +63,21 @@ func main() {
 	}
 
 	mailer, err := mail.New(mail.Config{
-		Client: ses.NewFromConfig(awsCfg),
-		From:   cfg.SESFromEmail,
+		Client:     ses.NewFromConfig(awsCfg),
+		From:       cfg.SESFromEmail,
+		OverrideTo: cfg.MailOverrideTo,
 	})
 	if err != nil {
 		logger.Error("init mail failed", "err", err)
+		os.Exit(1)
+	}
+
+	notifier, err := notify.New(notify.Config{
+		Client:   sns.NewFromConfig(awsCfg),
+		TopicARN: cfg.AlertsTopicARN,
+	})
+	if err != nil {
+		logger.Error("init notify failed", "err", err)
 		os.Exit(1)
 	}
 
@@ -79,16 +91,18 @@ func main() {
 	}
 
 	a, err := app.New(app.Config{
-		Store:         st,
-		Payments:      payments,
-		BotCheck:      botCheck,
-		Photos:        photos,
-		Mail:          mailer,
-		Logger:        logger,
-		CORSOrigins:   cfg.CORSOrigins,
-		MediaBaseURL:  cfg.MediaBaseURL,
-		PinsEnabled:   cfg.PinsEnabled,
-		PostingPaused: !cfg.PostingEnabled,
+		Store:           st,
+		Payments:        payments,
+		BotCheck:        botCheck,
+		Photos:          photos,
+		Mail:            mailer,
+		Notifier:        notifier,
+		Logger:          logger,
+		CORSOrigins:     cfg.CORSOrigins,
+		MediaBaseURL:    cfg.MediaBaseURL,
+		MailRelayDomain: cfg.MailRelayDomain,
+		PinsEnabled:     cfg.PinsEnabled,
+		PostingPaused:   !cfg.PostingEnabled,
 	})
 	if err != nil {
 		logger.Error("init app failed", "err", err)
