@@ -150,7 +150,6 @@
 }
 
 .searchInput::placeholder {
-  font-size: 0.875rem;
   color: var(--color-muted);
 }
 
@@ -216,10 +215,6 @@
 
   .searchInput {
     padding: 0 14px;
-  }
-
-  .searchInput::placeholder {
-    font-size: inherit;
   }
 
   .searchBtn {
