@@ -9,7 +9,7 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/aws/aws-sdk-go-v2/service/ses"
+	"github.com/aws/aws-sdk-go-v2/service/sesv2"
 
 	"github.com/dnlaxe/pyeonhee/backend/internal/mail"
 	"github.com/dnlaxe/pyeonhee/backend/internal/relay"
@@ -36,9 +36,10 @@ func main() {
 	}
 
 	mailer, err := mail.NewSES(mail.Config{
-		Client:     ses.NewFromConfig(awsCfg),
-		From:       os.Getenv("SES_FROM_EMAIL"),
-		OverrideTo: os.Getenv("MAIL_OVERRIDE_TO"),
+		Client:           sesv2.NewFromConfig(awsCfg),
+		From:             os.Getenv("SES_FROM_EMAIL"),
+		OverrideTo:       os.Getenv("MAIL_OVERRIDE_TO"),
+		ConfigurationSet: os.Getenv("SES_CONFIGURATION_SET"),
 	})
 	if err != nil {
 		logger.Error("init mail failed", "err", err)
