@@ -20,9 +20,10 @@ const (
 )
 
 type mailRelayConfig struct {
-	sesFromEmail   string
-	relayDomain    string
-	mailOverrideTo string
+	sesFromEmail     string
+	sesConfigSetName *string
+	relayDomain      string
+	mailOverrideTo   string
 }
 
 func newMailRelayResources(
@@ -62,19 +63,20 @@ func newMailRelayResources(
 		Timeout:      awscdk.Duration_Seconds(jsii.Number(15)),
 		LogGroup:     logGroup,
 		Environment: &map[string]*string{
-			"TABLE_NAME":          storage.table.TableName(),
-			"INBOUND_MAIL_BUCKET": inboundBucket.BucketName(),
-			"INBOUND_MAIL_PREFIX": jsii.String(inboundMailPrefix),
-			"SES_FROM_EMAIL":      jsii.String(cfg.sesFromEmail),
-			"MAIL_RELAY_DOMAIN":   jsii.String(cfg.relayDomain),
-			"MAIL_OVERRIDE_TO":    jsii.String(cfg.mailOverrideTo),
+			"TABLE_NAME":            storage.table.TableName(),
+			"INBOUND_MAIL_BUCKET":   inboundBucket.BucketName(),
+			"INBOUND_MAIL_PREFIX":   jsii.String(inboundMailPrefix),
+			"SES_FROM_EMAIL":        jsii.String(cfg.sesFromEmail),
+			"SES_CONFIGURATION_SET": cfg.sesConfigSetName,
+			"MAIL_RELAY_DOMAIN":     jsii.String(cfg.relayDomain),
+			"MAIL_OVERRIDE_TO":      jsii.String(cfg.mailOverrideTo),
 		},
 	})
 
 	storage.table.GrantReadWriteData(relayFn)
 	inboundBucket.GrantRead(relayFn, jsii.String(inboundMailPrefix+"*"))
 	inboundBucket.GrantDelete(relayFn, jsii.String(inboundMailPrefix+"*"))
-	grantSESPolicy(stack, relayFn, cfg.sesFromEmail)
+	grantSESPolicy(stack, relayFn, cfg.sesFromEmail, cfg.sesConfigSetName)
 
 	alarm := awscloudwatch.NewAlarm(stack, jsii.String("MailRelayFunctionErrorsAlarm"), &awscloudwatch.AlarmProps{
 		AlarmDescription:   jsii.String("MailRelayFunction recorded Lambda invocation errors"),

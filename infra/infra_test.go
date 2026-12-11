@@ -242,6 +242,12 @@ func TestSesDomainIdentityPolicy(t *testing.T) {
 								assertions.Match_ArrayWith(&[]any{":identity/example.com"}),
 							},
 						},
+						map[string]any{
+							"Fn::Join": []any{
+								"",
+								assertions.Match_ArrayWith(&[]any{":configuration-set/"}),
+							},
+						},
 					},
 					"Condition": map[string]any{
 						"StringEquals": map[string]any{
@@ -418,9 +424,10 @@ func TestMailRelayResourcesWhenDomainSet(t *testing.T) {
 	template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
 		"Environment": map[string]any{
 			"Variables": map[string]any{
-				"MAIL_RELAY_DOMAIN": "reply.example.com",
-				"MAIL_OVERRIDE_TO":  "dev@example.com",
-				"ALERTS_TOPIC_ARN":  assertions.Match_AnyValue(),
+				"MAIL_RELAY_DOMAIN":     "reply.example.com",
+				"MAIL_OVERRIDE_TO":      "dev@example.com",
+				"ALERTS_TOPIC_ARN":      assertions.Match_AnyValue(),
+				"SES_CONFIGURATION_SET": assertions.Match_AnyValue(),
 			},
 		},
 	})
@@ -429,12 +436,13 @@ func TestMailRelayResourcesWhenDomainSet(t *testing.T) {
 	template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
 		"Environment": map[string]any{
 			"Variables": map[string]any{
-				"TABLE_NAME":          assertions.Match_AnyValue(),
-				"INBOUND_MAIL_BUCKET": assertions.Match_AnyValue(),
-				"INBOUND_MAIL_PREFIX": "inbound/",
-				"SES_FROM_EMAIL":      "noreply@example.com",
-				"MAIL_RELAY_DOMAIN":   "reply.example.com",
-				"MAIL_OVERRIDE_TO":    "dev@example.com",
+				"TABLE_NAME":            assertions.Match_AnyValue(),
+				"INBOUND_MAIL_BUCKET":   assertions.Match_AnyValue(),
+				"INBOUND_MAIL_PREFIX":   "inbound/",
+				"SES_FROM_EMAIL":        "noreply@example.com",
+				"SES_CONFIGURATION_SET": assertions.Match_AnyValue(),
+				"MAIL_RELAY_DOMAIN":     "reply.example.com",
+				"MAIL_OVERRIDE_TO":      "dev@example.com",
 			},
 		},
 	})
@@ -485,6 +493,68 @@ func TestMailRelayResourcesWhenDomainSet(t *testing.T) {
 
 	// Stack output for one-time rule set activation
 	template.HasOutput(jsii.String("MailRelayRuleSetName"), map[string]any{
+		"Value": assertions.Match_AnyValue(),
+	})
+}
+
+func TestMailConfigurationSetAndEventDestination(t *testing.T) {
+	cfg := defaultTestConfig(t)
+	template := synthTestTemplate(t, cfg)
+
+	template.ResourceCountIs(jsii.String("AWS::SES::ConfigurationSet"), jsii.Number(1))
+	template.HasResourceProperties(jsii.String("AWS::SES::ConfigurationSet"), map[string]any{
+		"ReputationOptions": map[string]any{
+			"ReputationMetricsEnabled": true,
+		},
+		"SuppressionOptions": map[string]any{
+			"SuppressedReasons": []any{"BOUNCE", "COMPLAINT"},
+		},
+	})
+
+	template.ResourceCountIs(jsii.String("AWS::SES::ConfigurationSetEventDestination"), jsii.Number(1))
+	template.HasResourceProperties(jsii.String("AWS::SES::ConfigurationSetEventDestination"), map[string]any{
+		"ConfigurationSetName": assertions.Match_AnyValue(),
+		"EventDestination": map[string]any{
+			"Enabled":            true,
+			"MatchingEventTypes": []any{"bounce", "complaint", "reject"},
+			"SnsDestination": map[string]any{
+				"TopicARN": assertions.Match_AnyValue(),
+			},
+		},
+	})
+
+	template.HasResourceProperties(jsii.String("AWS::SNS::TopicPolicy"), map[string]any{
+		"PolicyDocument": map[string]any{
+			"Statement": assertions.Match_ArrayWith(&[]any{
+				assertions.Match_ObjectLike(&map[string]any{
+					"Sid":    "AWSSESSNSPublishingPermissions",
+					"Effect": "Allow",
+					"Action": "sns:Publish",
+					"Principal": map[string]any{
+						"Service": "ses.amazonaws.com",
+					},
+					"Condition": map[string]any{
+						"StringEquals": map[string]any{
+							"aws:SourceAccount": assertions.Match_AnyValue(),
+						},
+						"ArnLike": map[string]any{
+							"aws:SourceArn": assertions.Match_AnyValue(),
+						},
+					},
+				}),
+			}),
+		},
+	})
+
+	template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
+		"Environment": map[string]any{
+			"Variables": map[string]any{
+				"SES_CONFIGURATION_SET": assertions.Match_AnyValue(),
+			},
+		},
+	})
+
+	template.HasOutput(jsii.String("MailConfigurationSetName"), map[string]any{
 		"Value": assertions.Match_AnyValue(),
 	})
 }

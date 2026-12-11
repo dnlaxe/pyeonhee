@@ -8,6 +8,7 @@ import (
 	"github.com/aws/aws-cdk-go/awscdk/v2/awscloudwatchactions"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsiam"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awslambda"
+	"github.com/aws/aws-cdk-go/awscdk/v2/awsses"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awssns"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awssnssubscriptions"
 	"github.com/aws/jsii-runtime-go"
@@ -150,4 +151,49 @@ func newObservabilityResources(stack awscdk.Stack, fn awslambda.IFunction, httpA
 	}
 
 	return alertsTopic
+}
+
+func newMailConfigSet(stack awscdk.Stack, alertsTopic awssns.Topic) awsses.ConfigurationSet {
+	configSet := awsses.NewConfigurationSet(stack, jsii.String("MailConfigurationSet"), &awsses.ConfigurationSetProps{
+		ReputationMetrics:  jsii.Bool(true),
+		SuppressionReasons: awsses.SuppressionReasons_BOUNCES_AND_COMPLAINTS,
+	})
+
+	configSetArn := stack.FormatArn(&awscdk.ArnComponents{
+		Service:      jsii.String("ses"),
+		Resource:     jsii.String("configuration-set"),
+		ResourceName: configSet.ConfigurationSetName(),
+		ArnFormat:    awscdk.ArnFormat_SLASH_RESOURCE_NAME,
+	})
+
+	sesPolicy := alertsTopic.AddToResourcePolicy(awsiam.NewPolicyStatement(&awsiam.PolicyStatementProps{
+		Sid:        jsii.String("AWSSESSNSPublishingPermissions"),
+		Effect:     awsiam.Effect_ALLOW,
+		Principals: &[]awsiam.IPrincipal{awsiam.NewServicePrincipal(jsii.String("ses.amazonaws.com"), nil)},
+		Actions:    jsii.Strings("sns:Publish"),
+		Resources:  &[]*string{alertsTopic.TopicArn()},
+		Conditions: &map[string]any{
+			"StringEquals": map[string]any{
+				"aws:SourceAccount": stack.Account(),
+			},
+			"ArnLike": map[string]any{
+				"aws:SourceArn": configSetArn,
+			},
+		},
+	}))
+
+	eventDest := configSet.AddEventDestination(jsii.String("AlertsSnsDestination"), &awsses.ConfigurationSetEventDestinationOptions{
+		Destination: awsses.EventDestination_SnsTopic(alertsTopic),
+		Events: &[]awsses.EmailSendingEvent{
+			awsses.EmailSendingEvent_BOUNCE,
+			awsses.EmailSendingEvent_COMPLAINT,
+			awsses.EmailSendingEvent_REJECT,
+		},
+	})
+	// SES validates SNS publish permissions when creating the event destination, so the topic policy must exist first.
+	if sesPolicy.PolicyDependable != nil {
+		eventDest.Node().AddDependency(sesPolicy.PolicyDependable)
+	}
+
+	return configSet
 }
