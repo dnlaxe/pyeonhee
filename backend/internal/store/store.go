@@ -122,16 +122,15 @@ func (s *Store) ListPublishedListings(ctx context.Context) (PublishedListings, e
 	}
 
 	var out PublishedListings
-	var startKey map[string]types.AttributeValue
+	paginator := dynamodb.NewScanPaginator(s.db, &dynamodb.ScanInput{
+		TableName:                 &s.table,
+		FilterExpression:          expr.Filter(),
+		ExpressionAttributeNames:  expr.Names(),
+		ExpressionAttributeValues: expr.Values(),
+	})
 
-	for {
-		res, err := s.db.Scan(ctx, &dynamodb.ScanInput{
-			TableName:                 &s.table,
-			FilterExpression:          expr.Filter(),
-			ExpressionAttributeNames:  expr.Names(),
-			ExpressionAttributeValues: expr.Values(),
-			ExclusiveStartKey:         startKey,
-		})
+	for paginator.HasMorePages() {
+		res, err := paginator.NextPage(ctx)
 		if err != nil {
 			return PublishedListings{}, fmt.Errorf("scan listings: %w", err)
 		}
@@ -162,11 +161,6 @@ func (s *Store) ListPublishedListings(ctx context.Context) (PublishedListings, e
 				out.Services = append(out.Services, item)
 			}
 		}
-
-		if len(res.LastEvaluatedKey) == 0 {
-			break
-		}
-		startKey = res.LastEvaluatedKey
 	}
 
 	return out, nil
