@@ -14,7 +14,7 @@ type storageResources struct {
 }
 
 func newStorageResources(stack awscdk.Stack, uploadCORSOrigins []string) storageResources {
-	table := awsdynamodb.NewTable(stack, jsii.String("JobsTable"), &awsdynamodb.TableProps{
+	table := awsdynamodb.NewTable(stack, jsii.String("AppTable"), &awsdynamodb.TableProps{
 		PartitionKey: &awsdynamodb.Attribute{
 			Name: jsii.String("PK"),
 			Type: awsdynamodb.AttributeType_STRING,
