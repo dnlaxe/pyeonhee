@@ -7,7 +7,7 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
-type MarketResponse struct {
+type ForSaleResponse struct {
 	ID          string       `json:"id"`
 	Title       string       `json:"title"`
 	Location    string       `json:"location"`
@@ -21,20 +21,20 @@ type MarketResponse struct {
 	CreatedAt   string       `json:"createdAt"`
 }
 
-type CreateMarketRequest struct {
-	Email       string            `json:"email"`
-	EmailOption store.EmailOption `json:"emailOption"`
-	Title       string            `json:"title"`
-	Location    string            `json:"location"`
-	Category    string            `json:"category"`
-	Price       string            `json:"price"`
-	Description string            `json:"description"`
-	Images      []photo.Spec      `json:"images,omitempty"`
-	Pinned      bool              `json:"pinned"`
-	Password    string            `json:"password"`
+type CreateForSaleRequest struct {
+	Email         string            `json:"email"`
+	EmailOption   store.EmailOption `json:"emailOption"`
+	Title         string            `json:"title"`
+	Location      string            `json:"location"`
+	Category      string            `json:"category"`
+	Price         string            `json:"price"`
+	Description   string            `json:"description"`
+	Images        []photo.Spec      `json:"images,omitempty"`
+	Pinned        bool              `json:"pinned"`
+	BotCheckToken string            `json:"botCheckToken"`
 }
 
-func toMarketResponse(item store.MarketItem, now time.Time) MarketResponse {
+func toForSaleResponse(item store.ForSaleItem, now time.Time) ForSaleResponse {
 	images := item.Images
 	if images == nil {
 		images = []string{}
@@ -43,7 +43,7 @@ func toMarketResponse(item store.MarketItem, now time.Time) MarketResponse {
 	if tags == nil {
 		tags = []string{}
 	}
-	market := MarketResponse{
+	forSale := ForSaleResponse{
 		ID:          item.ID,
 		Title:       item.Title,
 		Location:    item.Location,
@@ -56,16 +56,16 @@ func toMarketResponse(item store.MarketItem, now time.Time) MarketResponse {
 		CreatedAt:   item.CreatedAt,
 	}
 	if item.EmailOption == store.EmailOptionShow {
-		market.Email = item.PosterEmail
+		forSale.Email = item.PosterEmail
 	}
-	return market
+	return forSale
 }
 
-func (r CreateMarketRequest) toMarketItem(id string, images []string, now time.Time) store.MarketItem {
-	return store.MarketItem{
-		PK:          store.MarketPK(id),
+func (r CreateForSaleRequest) toForSaleItem(id string, images []string, now time.Time) store.ForSaleItem {
+	return store.ForSaleItem{
+		PK:          store.ForSalePK(id),
 		SK:          store.SortKeyMeta,
-		EntityType:  store.EntityMarket,
+		EntityType:  store.EntityForSale,
 		ID:          id,
 		Title:       r.Title,
 		Location:    r.Location,

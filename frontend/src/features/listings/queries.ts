@@ -1,6 +1,11 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { throwIfNotOk } from "../../lib/httpError";
-import type { JobItem, ListingsResponse, MarketItem, Service } from "./types";
+import type {
+  ForSaleItem,
+  ListingsResponse,
+  ServiceItem,
+  WorkItem,
+} from "./types";
 
 export const LIST_STALE_TIME = 5 * 60 * 1000;
 
@@ -17,36 +22,36 @@ export const listingsQueryOptions = () =>
     queryFn: ({ signal }) => fetchJson<ListingsResponse>("/listings", signal),
   });
 
-export const jobDetailQueryOptions = (
+export const workDetailQueryOptions = (
   queryClient: QueryClient,
   id: string | undefined,
 ) =>
   queryOptions({
-    queryKey: ["jobs", id] as const,
+    queryKey: ["work", id] as const,
     enabled: Boolean(id),
     staleTime: LIST_STALE_TIME,
-    queryFn: ({ signal }) => fetchJson<JobItem>(`/jobs/${id}`, signal),
+    queryFn: ({ signal }) => fetchJson<WorkItem>(`/work/${id}`, signal),
     initialData: () =>
       queryClient
         .getQueryData(listingsQueryOptions().queryKey)
-        ?.jobs.find((j) => j.id === id),
+        ?.work.find((w) => w.id === id),
     initialDataUpdatedAt: () =>
       queryClient.getQueryState(listingsQueryOptions().queryKey)?.dataUpdatedAt,
   });
 
-export const marketDetailQueryOptions = (
+export const forSaleDetailQueryOptions = (
   queryClient: QueryClient,
   id: string | undefined,
 ) =>
   queryOptions({
-    queryKey: ["market", id] as const,
+    queryKey: ["for-sale", id] as const,
     enabled: Boolean(id),
     staleTime: LIST_STALE_TIME,
-    queryFn: ({ signal }) => fetchJson<MarketItem>(`/market/${id}`, signal),
+    queryFn: ({ signal }) => fetchJson<ForSaleItem>(`/for-sale/${id}`, signal),
     initialData: () =>
       queryClient
         .getQueryData(listingsQueryOptions().queryKey)
-        ?.market.find((m) => m.id === id),
+        ?.forSale.find((m) => m.id === id),
     initialDataUpdatedAt: () =>
       queryClient.getQueryState(listingsQueryOptions().queryKey)?.dataUpdatedAt,
   });
@@ -59,7 +64,7 @@ export const serviceDetailQueryOptions = (
     queryKey: ["services", id] as const,
     enabled: Boolean(id),
     staleTime: LIST_STALE_TIME,
-    queryFn: ({ signal }) => fetchJson<Service>(`/services/${id}`, signal),
+    queryFn: ({ signal }) => fetchJson<ServiceItem>(`/services/${id}`, signal),
     initialData: () =>
       queryClient
         .getQueryData(listingsQueryOptions().queryKey)

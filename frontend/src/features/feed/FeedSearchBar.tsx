@@ -6,8 +6,8 @@ import styles from "./FeedSearchBar.module.css";
 
 const KIND_OPTIONS = [
   { value: "", label: "All" },
-  { value: "job", label: listingKindLabel.job },
-  { value: "market", label: listingKindLabel.market },
+  { value: "work", label: listingKindLabel.work },
+  { value: "for-sale", label: listingKindLabel["for-sale"] },
   { value: "service", label: listingKindLabel.service },
 ] as const;
 

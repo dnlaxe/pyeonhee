@@ -8,8 +8,8 @@ import (
 )
 
 type ListingsResponse struct {
-	Jobs     []JobResponse     `json:"jobs"`
-	Market   []MarketResponse  `json:"market"`
+	Work     []WorkResponse    `json:"work"`
+	ForSale  []ForSaleResponse `json:"forSale"`
 	Services []ServiceResponse `json:"services"`
 }
 
@@ -45,29 +45,29 @@ func (a *App) listListings(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 
-	jobs := make([]JobResponse, 0, len(published.Jobs))
-	for _, item := range published.Jobs {
+	work := make([]WorkResponse, 0, len(published.Work))
+	for _, item := range published.Work {
 		if isListingExpired(item.ExpiresAt, now) {
 			continue
 		}
-		job := toJobResponse(item, now)
-		job.Logo = a.mediaURL(job.Logo)
-		jobs = append(jobs, job)
+		w := toWorkResponse(item, now)
+		w.Logo = a.mediaURL(w.Logo)
+		work = append(work, w)
 	}
-	slices.SortStableFunc(jobs, func(a, b JobResponse) int {
+	slices.SortStableFunc(work, func(a, b WorkResponse) int {
 		return comparePinnedCreatedDesc(a.Pinned, a.CreatedAt, b.Pinned, b.CreatedAt)
 	})
 
-	market := make([]MarketResponse, 0, len(published.Market))
-	for _, item := range published.Market {
+	forSale := make([]ForSaleResponse, 0, len(published.ForSale))
+	for _, item := range published.ForSale {
 		if isListingExpired(item.ExpiresAt, now) {
 			continue
 		}
-		m := toMarketResponse(item, now)
+		m := toForSaleResponse(item, now)
 		m.Images = a.mediaURLs(m.Images)
-		market = append(market, m)
+		forSale = append(forSale, m)
 	}
-	slices.SortStableFunc(market, func(a, b MarketResponse) int {
+	slices.SortStableFunc(forSale, func(a, b ForSaleResponse) int {
 		return comparePinnedCreatedDesc(a.Pinned, a.CreatedAt, b.Pinned, b.CreatedAt)
 	})
 
@@ -85,8 +85,8 @@ func (a *App) listListings(w http.ResponseWriter, r *http.Request) {
 	})
 
 	a.writeJSON(r.Context(), w, http.StatusOK, ListingsResponse{
-		Jobs:     jobs,
-		Market:   market,
+		Work:     work,
+		ForSale:  forSale,
 		Services: services,
 	})
 }

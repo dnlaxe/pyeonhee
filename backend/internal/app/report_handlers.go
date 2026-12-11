@@ -14,11 +14,11 @@ import (
 )
 
 type reportRequest struct {
-	Kind     store.EntityType `json:"kind"`
-	ID       string           `json:"id"`
-	Email    string           `json:"email"`
-	Message  string           `json:"message"`
-	Password string           `json:"password"`
+	Kind          store.EntityType `json:"kind"`
+	ID            string           `json:"id"`
+	Email         string           `json:"email"`
+	Message       string           `json:"message"`
+	BotCheckToken string           `json:"botCheckToken"`
 }
 
 func (a *App) report(w http.ResponseWriter, r *http.Request) {
@@ -32,7 +32,7 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := a.botCheck.Verify(r.Context(), req.Password); err != nil {
+	if err := a.botCheck.Verify(r.Context(), req.BotCheckToken); err != nil {
 		a.writeBotCheckError(r.Context(), w, err)
 		return
 	}
@@ -75,16 +75,16 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 	)
 
 	switch req.Kind {
-	case store.EntityJob:
-		item, e := a.store.GetJob(r.Context(), req.ID)
+	case store.EntityWork:
+		item, e := a.store.GetWork(r.Context(), req.ID)
 		err = e
 		title, status, expiresAt = item.Title, item.Status, item.ExpiresAt
-		linkPath = "/jobs/" + item.ID
-	case store.EntityMarket:
-		item, e := a.store.GetMarket(r.Context(), req.ID)
+		linkPath = "/work/" + item.ID
+	case store.EntityForSale:
+		item, e := a.store.GetForSale(r.Context(), req.ID)
 		err = e
 		title, status, expiresAt = item.Title, item.Status, item.ExpiresAt
-		linkPath = "/market/" + item.ID
+		linkPath = "/for-sale/" + item.ID
 	case store.EntityService:
 		item, e := a.store.GetService(r.Context(), req.ID)
 		err = e
@@ -129,7 +129,7 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	listingURL := strings.TrimRight(a.mediaBaseURL, "/") + linkPath
+	listingURL := strings.TrimRight(a.siteURL, "/") + linkPath
 	if err := a.notifier.NotifyReport(r.Context(), notify.ReportAlert{
 		ReportID:      id,
 		ListingKind:   string(req.Kind),

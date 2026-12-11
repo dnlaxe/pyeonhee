@@ -7,7 +7,7 @@ export const faqSections: FaqSection[] = [
       {
         question: "What is pyeonhee?",
         answer:
-          "pyeonhee is a board for **foreigners living in Korea** — find jobs, buy and sell secondhand items, and browse local posts in one place.",
+          "pyeonhee is a board for **foreigners living in Korea** — find work, buy and sell secondhand items, and browse local services in one place.",
       },
       {
         question: "Who is this for?",
@@ -17,7 +17,7 @@ export const faqSections: FaqSection[] = [
       {
         question: "Is pyeonhee free to use?",
         answer:
-          "Browsing jobs and market posts is free. Posting may have simple rules later; for now you can explore everything without an account wall.",
+          "Browsing work, for-sale, and service posts is free. Posting may have simple rules later; for now you can explore everything without an account wall.",
       },
     ],
   },
@@ -25,9 +25,9 @@ export const faqSections: FaqSection[] = [
     title: "Posting & contact",
     faqs: [
       {
-        question: "How do I post a job or an item?",
+        question: "How do I post work or an item for sale?",
         answer:
-          "Use the **post** link in the menu. You'll be able to share a job opening or something you're selling, giving away, or looking for.",
+          "Use the **post** link in the menu. You'll be able to share a work opening, something you're selling or giving away, or an English service.",
       },
       {
         question: "How to contact a poster?",
@@ -42,7 +42,7 @@ export const faqSections: FaqSection[] = [
       {
         question: "What are the posting rules?",
         answer:
-          "Keep posts civil and useful. No hate, harassment, discrimination, porn, or graphic content. No scams, phishing, or illegal offers. Be honest about jobs, items, and services — don't mislead people.",
+          "Keep posts civil and useful. No hate, harassment, discrimination, porn, or graphic content. No scams, phishing, or illegal offers. Be honest about work, items for sale, and services — don't mislead people.",
       },
       {
         question: "Can pyeonhee remove my post?",

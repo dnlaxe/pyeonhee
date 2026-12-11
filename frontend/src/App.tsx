@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from "react-router";
-import { JobDetails, MarketDetail, ServiceDetail } from "./features/listings";
+import { WorkDetail, ForSaleDetail, ServiceDetail } from "./features/listings";
 import { ScrollToTop } from "./shared/layout/ScrollToTop";
 import { Navbar } from "./shared/layout/Navbar";
 import { ShareCta } from "./shared/layout/ShareCta";
@@ -24,12 +24,12 @@ export function App() {
       <div className="flex flex-1 flex-col">
         <Routes>
           <Route path="/" element={<FeedPage />} />
-          <Route path="/jobs/:id" element={<JobDetails />} />
-          <Route path="/jobs" element={<Navigate to="/?kind=job" replace />} />
-          <Route path="/market/:id" element={<MarketDetail />} />
+          <Route path="/work/:id" element={<WorkDetail />} />
+          <Route path="/work" element={<Navigate to="/?kind=work" replace />} />
+          <Route path="/for-sale/:id" element={<ForSaleDetail />} />
           <Route
-            path="/market"
-            element={<Navigate to="/?kind=market" replace />}
+            path="/for-sale"
+            element={<Navigate to="/?kind=for-sale" replace />}
           />
           <Route path="/services/:id" element={<ServiceDetail />} />
           <Route

@@ -31,16 +31,16 @@ func newObservabilityResources(stack awscdk.Stack, fn awslambda.IFunction, httpA
 	alarmAction := awscloudwatchactions.NewSnsAction(alertsTopic)
 
 	alarms := []awscloudwatch.Alarm{
-		awscloudwatch.NewAlarm(stack, jsii.String("JobsFunctionErrorsAlarm"), &awscloudwatch.AlarmProps{
-			AlarmDescription:   jsii.String("JobsFunction recorded Lambda invocation errors"),
+		awscloudwatch.NewAlarm(stack, jsii.String("ApiFunctionErrorsAlarm"), &awscloudwatch.AlarmProps{
+			AlarmDescription:   jsii.String("ApiFunction recorded Lambda invocation errors"),
 			Metric:             fn.MetricErrors(&awscloudwatch.MetricOptions{Period: awscdk.Duration_Minutes(jsii.Number(5)), Statistic: awscloudwatch.Stats_SUM()}),
 			Threshold:          jsii.Number(1),
 			EvaluationPeriods:  jsii.Number(1),
 			ComparisonOperator: awscloudwatch.ComparisonOperator_GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
 			TreatMissingData:   awscloudwatch.TreatMissingData_NOT_BREACHING,
 		}),
-		awscloudwatch.NewAlarm(stack, jsii.String("JobsApi5xxAlarm"), &awscloudwatch.AlarmProps{
-			AlarmDescription:   jsii.String("JobsApi returned HTTP 5xx server errors"),
+		awscloudwatch.NewAlarm(stack, jsii.String("HttpApi5xxAlarm"), &awscloudwatch.AlarmProps{
+			AlarmDescription:   jsii.String("HttpApi returned HTTP 5xx server errors"),
 			Metric:             httpApi.MetricServerError(&awscloudwatch.MetricOptions{Period: awscdk.Duration_Minutes(jsii.Number(5)), Statistic: awscloudwatch.Stats_SUM()}),
 			Threshold:          jsii.Number(1),
 			EvaluationPeriods:  jsii.Number(1),

@@ -12,12 +12,12 @@ func (a *App) NewRouter() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/listings", a.listListings)
 
-	mux.HandleFunc("GET /api/jobs/{id}", a.getJob)
+	mux.HandleFunc("GET /api/work/{id}", a.getWork)
 	mux.HandleFunc("GET /api/services/{id}", a.getService)
-	mux.HandleFunc("GET /api/market/{id}", a.getMarket)
+	mux.HandleFunc("GET /api/for-sale/{id}", a.getForSale)
 
-	mux.HandleFunc("POST /api/jobs", a.createJob)
-	mux.HandleFunc("POST /api/market", a.createMarket)
+	mux.HandleFunc("POST /api/work", a.createWork)
+	mux.HandleFunc("POST /api/for-sale", a.createForSale)
 	mux.HandleFunc("POST /api/services", a.createService)
 	mux.HandleFunc("POST /api/listings/publish", a.publishListing)
 	mux.HandleFunc("POST /api/listings/manage", a.manageListing)

@@ -10,7 +10,7 @@ export function DetailSkeleton({ kind }: { kind: ListingKind }) {
         aria-label="Loading post"
       >
         <Container narrow>
-          {kind === "market" ? (
+          {kind === "for-sale" ? (
             <>
               <Skeleton media extraClass="aspect-[16/11] w-full" />
               <div className="mt-6 flex flex-col gap-2.5">
@@ -32,7 +32,7 @@ export function DetailSkeleton({ kind }: { kind: ListingKind }) {
               />
               <div className="flex min-w-0 flex-1 flex-col gap-2.5 pt-1">
                 <Skeleton extraClass="h-7 w-4/5" />
-                {kind === "job" ? <Skeleton extraClass="h-7 w-1/2" /> : null}
+                {kind === "work" ? <Skeleton extraClass="h-7 w-1/2" /> : null}
                 <Skeleton extraClass="mt-1 h-3.5 w-16" />
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   <Skeleton extraClass="h-4 w-16" />

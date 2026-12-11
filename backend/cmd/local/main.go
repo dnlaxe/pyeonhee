@@ -132,7 +132,7 @@ func main() {
 		Notifier:        notifier,
 		Logger:          logger,
 		CORSOrigins:     cfg.CORSOrigins,
-		MediaBaseURL:    cfg.MediaBaseURL,
+		SiteURL:         cfg.SiteURL,
 		MailRelayDomain: cfg.MailRelayDomain,
 		PinsEnabled:     cfg.PinsEnabled,
 		PostingPaused:   !cfg.PostingEnabled,

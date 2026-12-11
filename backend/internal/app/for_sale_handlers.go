@@ -10,37 +10,37 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
-func (a *App) getMarket(w http.ResponseWriter, r *http.Request) {
+func (a *App) getForSale(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" {
 		http.Error(w, "missing id", http.StatusBadRequest)
 		return
 	}
 
-	item, err := a.store.GetMarket(r.Context(), id)
+	item, err := a.store.GetForSale(r.Context(), id)
 	now := time.Now()
 	if errors.Is(err, store.ErrNotFound) || (err == nil && (item.Status != store.StatusPublished || isListingExpired(item.ExpiresAt, now))) {
-		http.Error(w, "market not found", http.StatusNotFound)
+		http.Error(w, "for-sale listing not found", http.StatusNotFound)
 		return
 	}
 	if err != nil {
-		a.writeInternalError(r.Context(), w, "getMarket", err)
+		a.writeInternalError(r.Context(), w, "getForSale", err)
 		return
 	}
 
-	market := toMarketResponse(item, now)
-	market.Images = a.mediaURLs(market.Images)
-	a.writeJSON(r.Context(), w, http.StatusOK, market)
+	forSale := toForSaleResponse(item, now)
+	forSale.Images = a.mediaURLs(forSale.Images)
+	a.writeJSON(r.Context(), w, http.StatusOK, forSale)
 }
 
-func (a *App) createMarket(w http.ResponseWriter, r *http.Request) {
+func (a *App) createForSale(w http.ResponseWriter, r *http.Request) {
 	if a.postingPaused {
 		http.Error(w, "posting is temporarily paused", http.StatusServiceUnavailable)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxListingBodyBytes)
 
-	var req CreateMarketRequest
+	var req CreateForSaleRequest
 	data := json.NewDecoder(r.Body)
 	data.DisallowUnknownFields()
 	if err := data.Decode(&req); err != nil {
@@ -52,7 +52,7 @@ func (a *App) createMarket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := a.botCheck.Verify(r.Context(), req.Password); err != nil {
+	if err := a.botCheck.Verify(r.Context(), req.BotCheckToken); err != nil {
 		a.writeBotCheckError(r.Context(), w, err)
 		return
 	}
@@ -65,13 +65,13 @@ func (a *App) createMarket(w http.ResponseWriter, r *http.Request) {
 
 	keys, uploads, err := a.presignPhotos(r.Context(), req.Images)
 	if err != nil {
-		a.writeInternalError(r.Context(), w, "createMarket", err)
+		a.writeInternalError(r.Context(), w, "createForSale", err)
 		return
 	}
 
 	id := rand.Text()
-	if err := a.store.PutMarket(r.Context(), req.toMarketItem(id, keys, time.Now())); err != nil {
-		a.writeInternalError(r.Context(), w, "createMarket", err)
+	if err := a.store.PutForSale(r.Context(), req.toForSaleItem(id, keys, time.Now())); err != nil {
+		a.writeInternalError(r.Context(), w, "createForSale", err)
 		return
 	}
 

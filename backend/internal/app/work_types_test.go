@@ -12,14 +12,14 @@ import (
 
 func TestJobJSONOmitsPosterEmail(t *testing.T) {
 	t.Parallel()
-	item := store.JobItem{
+	item := store.WorkItem{
 		ID:          "job_1",
 		Title:       "Teacher",
 		PosterEmail: "poster@example.com",
 		EmailOption: "hide",
 	}
 
-	job := toJobResponse(item, time.Now())
+	job := toWorkResponse(item, time.Now())
 	if job.Email != "" {
 		t.Fatalf("hide job has email %q", job.Email)
 	}
@@ -36,14 +36,14 @@ func TestJobJSONOmitsPosterEmail(t *testing.T) {
 
 func TestJobJSONIncludesEmailWhenShown(t *testing.T) {
 	t.Parallel()
-	item := store.JobItem{
+	item := store.WorkItem{
 		ID:          "job_1",
 		Title:       "Teacher",
 		PosterEmail: "poster@example.com",
 		EmailOption: "show",
 	}
 
-	job := toJobResponse(item, time.Now())
+	job := toWorkResponse(item, time.Now())
 	if job.Email != "poster@example.com" {
 		t.Fatalf("email = %q", job.Email)
 	}
@@ -57,20 +57,20 @@ func TestJobJSONIncludesEmailWhenShown(t *testing.T) {
 	}
 }
 
-func TestCreateJobRequestToItem(t *testing.T) {
+func TestCreateWorkRequestToItem(t *testing.T) {
 	t.Parallel()
-	req := validCreateJobRequest()
+	req := validCreateWorkRequest()
 	now := time.Date(2026, 10, 13, 12, 0, 0, 0, time.FixedZone("KST", 9*60*60))
 
-	item := req.toJobItem("TESTID", "media/logo.png", now)
+	item := req.toWorkItem("TESTID", "media/logo.png", now)
 
-	if item.PK != "JOB#TESTID" || item.SK != store.SortKeyMeta || item.ID != "TESTID" {
+	if item.PK != "WORK#TESTID" || item.SK != store.SortKeyMeta || item.ID != "TESTID" {
 		t.Fatalf("keys = %q %q %q", item.PK, item.SK, item.ID)
 	}
 	if item.Logo != "media/logo.png" {
 		t.Fatalf("logo = %q", item.Logo)
 	}
-	if item.EntityType != store.EntityJob {
+	if item.EntityType != store.EntityWork {
 		t.Fatalf("entityType = %q", item.EntityType)
 	}
 	if item.Status != store.StatusPending {

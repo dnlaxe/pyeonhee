@@ -25,19 +25,19 @@ type ServiceResponse struct {
 }
 
 type CreateServiceRequest struct {
-	Company      string      `json:"company"`
-	Category     string      `json:"category"`
-	Location     string      `json:"location"`
-	Email        string      `json:"email"`
-	ContactEmail string      `json:"contactEmail,omitempty"`
-	Webpage      string      `json:"webpage,omitempty"`
-	KakaoTalk    string      `json:"kakaoTalk,omitempty"`
-	WhatsApp     string      `json:"whatsApp,omitempty"`
-	Instagram    string      `json:"instagram,omitempty"`
-	Message      string      `json:"message"`
-	Logo         *photo.Spec `json:"logo,omitempty"`
-	Pinned       bool        `json:"pinned"`
-	Password     string      `json:"password"`
+	Company       string      `json:"company"`
+	Category      string      `json:"category"`
+	Location      string      `json:"location"`
+	Email         string      `json:"email"`
+	ContactEmail  string      `json:"contactEmail,omitempty"`
+	Webpage       string      `json:"webpage,omitempty"`
+	KakaoTalk     string      `json:"kakaoTalk,omitempty"`
+	WhatsApp      string      `json:"whatsApp,omitempty"`
+	Instagram     string      `json:"instagram,omitempty"`
+	Message       string      `json:"message"`
+	Logo          *photo.Spec `json:"logo,omitempty"`
+	Pinned        bool        `json:"pinned"`
+	BotCheckToken string      `json:"botCheckToken"`
 }
 
 func toServiceResponse(item store.ServiceItem, now time.Time) ServiceResponse {

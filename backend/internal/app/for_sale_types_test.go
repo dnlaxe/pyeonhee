@@ -12,14 +12,14 @@ import (
 
 func TestMarketJSONOmitsPosterEmail(t *testing.T) {
 	t.Parallel()
-	item := store.MarketItem{
+	item := store.ForSaleItem{
 		ID:          "market_1",
 		Title:       "Sofa",
 		PosterEmail: "poster@example.com",
 		EmailOption: "hide",
 	}
 
-	market := toMarketResponse(item, time.Now())
+	market := toForSaleResponse(item, time.Now())
 	if market.Email != "" {
 		t.Fatalf("hide market item has email %q", market.Email)
 	}
@@ -36,14 +36,14 @@ func TestMarketJSONOmitsPosterEmail(t *testing.T) {
 
 func TestMarketJSONIncludesEmailWhenShown(t *testing.T) {
 	t.Parallel()
-	item := store.MarketItem{
+	item := store.ForSaleItem{
 		ID:          "market_1",
 		Title:       "Sofa",
 		PosterEmail: "poster@example.com",
 		EmailOption: "show",
 	}
 
-	market := toMarketResponse(item, time.Now())
+	market := toForSaleResponse(item, time.Now())
 	if market.Email != "poster@example.com" {
 		t.Fatalf("email = %q", market.Email)
 	}
@@ -57,8 +57,8 @@ func TestMarketJSONIncludesEmailWhenShown(t *testing.T) {
 	}
 }
 
-func validCreateMarketRequest() CreateMarketRequest {
-	return CreateMarketRequest{
+func validCreateForSaleRequest() CreateForSaleRequest {
+	return CreateForSaleRequest{
 		Email:       "seller@example.com",
 		EmailOption: "hide",
 		Title:       "IKEA Desk",
@@ -69,12 +69,12 @@ func validCreateMarketRequest() CreateMarketRequest {
 	}
 }
 
-func TestCreateMarketRequestToItem(t *testing.T) {
+func TestCreateForSaleRequestToItem(t *testing.T) {
 	t.Parallel()
-	req := validCreateMarketRequest()
+	req := validCreateForSaleRequest()
 	now := time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC)
 
-	item := req.toMarketItem("M1", []string{"media/1.jpg"}, now)
+	item := req.toForSaleItem("M1", []string{"media/1.jpg"}, now)
 
 	wantTags := []string{"Furniture"}
 	if !slices.Equal(item.Tags, wantTags) {
@@ -82,7 +82,7 @@ func TestCreateMarketRequestToItem(t *testing.T) {
 	}
 }
 
-func TestCreateMarketRequestValidateCategories(t *testing.T) {
+func TestCreateForSaleRequestValidateCategories(t *testing.T) {
 	t.Parallel()
 	validCategories := []string{
 		"Furniture",
@@ -98,7 +98,7 @@ func TestCreateMarketRequestValidateCategories(t *testing.T) {
 	}
 	for _, cat := range validCategories {
 		t.Run("valid/"+cat, func(t *testing.T) {
-			req := validCreateMarketRequest()
+			req := validCreateForSaleRequest()
 			req.Category = cat
 			if errs := req.validate(); len(errs) != 0 {
 				t.Fatalf("category %q: want no errors, got %v", cat, errs)
@@ -109,7 +109,7 @@ func TestCreateMarketRequestValidateCategories(t *testing.T) {
 	invalidCategories := []string{"", "Kitchen", "Clothing", "Books", "Sports"}
 	for _, cat := range invalidCategories {
 		t.Run("invalid/"+cat, func(t *testing.T) {
-			req := validCreateMarketRequest()
+			req := validCreateForSaleRequest()
 			req.Category = cat
 			errs := req.validate()
 			if _, ok := errs["category"]; !ok || len(errs) != 1 {

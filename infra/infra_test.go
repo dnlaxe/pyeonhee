@@ -181,7 +181,7 @@ func TestCustomDomainAndRedirect(t *testing.T) {
 	template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
 		"Environment": map[string]any{
 			"Variables": map[string]any{
-				"MEDIA_BASE_URL": "https://example.com",
+				"SITE_URL": "https://example.com",
 			},
 		},
 	})
@@ -420,7 +420,7 @@ func TestMailRelayResourcesWhenDomainSet(t *testing.T) {
 
 	template := synthTestTemplate(t, cfg)
 
-	// JobsFunction gets MAIL_RELAY_DOMAIN and MAIL_OVERRIDE_TO
+	// ApiFunction gets MAIL_RELAY_DOMAIN and MAIL_OVERRIDE_TO
 	template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
 		"Environment": map[string]any{
 			"Variables": map[string]any{
@@ -652,11 +652,11 @@ func TestCDKNag(t *testing.T) {
 		// Deferred hardening items — remove each entry as it is implemented.
 		&awscdk.Acknowledgment{
 			Id:     jsii.String("AwsSolutions-DDB3"),
-			Reason: jsii.String("Deferred: enable DynamoDB Point-in-Time Recovery on JobsTable."),
+			Reason: jsii.String("Deferred: enable DynamoDB Point-in-Time Recovery on AppTable."),
 		},
 		&awscdk.Acknowledgment{
 			Id:     jsii.String("AwsSolutions-APIG1"),
-			Reason: jsii.String("Deferred: add CloudWatch access logs to JobsApi DefaultStage."),
+			Reason: jsii.String("Deferred: add CloudWatch access logs to HttpApi DefaultStage."),
 		},
 		&awscdk.Acknowledgment{
 			Id:     jsii.String("AwsSolutions-CFR4"),

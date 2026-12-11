@@ -5,17 +5,16 @@ import { Button, Container, ErrorMessage, useDocumentTitle } from "../../shared"
 import { AppError, throwIfNotOk } from "../../lib/httpError";
 import { formRules } from "../../config";
 import { listingsQueryOptions } from "../listings";
+import type { ListingKind } from "../listings/types";
 import { PaymentStep } from "./PaymentStep";
 import type { Order } from "./types";
-
-type PayKind = "job" | "market" | "service";
 
 function unexpectedKind(kind: never): never {
   throw new Error(`unexpected pay kind: ${String(kind)}`);
 }
 
 type PayDraft = {
-  kind: PayKind;
+  kind: ListingKind;
   title: string;
   id: string;
   cancelTo: string;
@@ -23,8 +22,8 @@ type PayDraft = {
 
 const draftSources = [
   { key: "serviceDraft", kind: "service", titleField: "company", cancelTo: "/post/service" },
-  { key: "marketDraft", kind: "market", titleField: "title", cancelTo: "/post/market" },
-  { key: "jobDraft", kind: "job", titleField: "title", cancelTo: "/post/job" },
+  { key: "forSaleDraft", kind: "for-sale", titleField: "title", cancelTo: "/post/for-sale" },
+  { key: "workDraft", kind: "work", titleField: "title", cancelTo: "/post/work" },
 ] as const;
 
 function readDraft(): PayDraft | null {
@@ -75,7 +74,7 @@ function resolveDraft(kindParam?: string, idParam?: string): PayDraft | null {
   return readDraft();
 }
 
-function payUrl(path: string, kind: PayKind, id: string) {
+function payUrl(path: string, kind: ListingKind, id: string) {
   const q = new URLSearchParams({ kind, id });
   return `${window.location.origin}${path}?${q}`;
 }
@@ -121,19 +120,19 @@ async function checkout(draft: PayDraft): Promise<Order> {
 }
 
 type ConfirmVars = {
-  kind: PayKind;
+  kind: ListingKind;
   id: string;
   orderId: string;
   paymentKey: string;
   amount: number;
 };
 
-function draftKeyFor(kind: PayKind): string {
+function draftKeyFor(kind: ListingKind): string {
   switch (kind) {
-    case "job":
-      return "jobDraft";
-    case "market":
-      return "marketDraft";
+    case "work":
+      return "workDraft";
+    case "for-sale":
+      return "forSaleDraft";
     case "service":
       return "serviceDraft";
     default:
@@ -141,7 +140,7 @@ function draftKeyFor(kind: PayKind): string {
   }
 }
 
-async function confirmPayment(body: ConfirmVars): Promise<PayKind> {
+async function confirmPayment(body: ConfirmVars): Promise<ListingKind> {
   const res = await fetch("/api/payments/confirm", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -158,9 +157,9 @@ async function confirmPayment(body: ConfirmVars): Promise<PayKind> {
   return body.kind;
 }
 
-const inFlightConfirms = new Map<string, Promise<PayKind>>();
+const inFlightConfirms = new Map<string, Promise<ListingKind>>();
 
-function confirmPaymentOnce(body: ConfirmVars): Promise<PayKind> {
+function confirmPaymentOnce(body: ConfirmVars): Promise<ListingKind> {
   const key = `${body.kind}:${body.id}:${body.orderId}:${body.paymentKey}:${body.amount}`;
   const existing = inFlightConfirms.get(key);
   if (existing) return existing;
@@ -210,7 +209,7 @@ export function PayPage() {
     return (
       <PayLayout title="Payment">
         <p className="text-intro m-0">
-          Start from the job, market, or service form.
+          Start from the work, for sale, or service form.
         </p>
       </PayLayout>
     );
@@ -255,8 +254,8 @@ export function PaySuccessPage() {
   const paymentKey = params.get("paymentKey") ?? "";
   const amount = Number(params.get("amount"));
 
-  const kind: PayKind | null =
-    kindParam === "job" || kindParam === "market" || kindParam === "service"
+  const kind: ListingKind | null =
+    kindParam === "work" || kindParam === "for-sale" || kindParam === "service"
       ? kindParam
       : null;
   const complete = Boolean(kind && id && orderId && paymentKey && amount);
@@ -311,12 +310,12 @@ export function PaySuccessPage() {
   let viewTo: string;
   let liveLabel: string;
   switch (kind) {
-    case "job":
-      viewTo = `/jobs/${id}`;
-      liveLabel = "job";
+    case "work":
+      viewTo = `/work/${id}`;
+      liveLabel = "work post";
       break;
-    case "market":
-      viewTo = `/market/${id}`;
+    case "for-sale":
+      viewTo = `/for-sale/${id}`;
       liveLabel = "item";
       break;
     case "service":
@@ -359,7 +358,7 @@ export function PayFailPage() {
   }
 
   const retryTo =
-    (kind === "job" || kind === "market" || kind === "service") && id
+    (kind === "work" || kind === "for-sale" || kind === "service") && id
       ? `/pay/${kind}/${id}`
       : "/pay";
 

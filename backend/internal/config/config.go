@@ -14,7 +14,7 @@ type Config struct {
 	Port                 string   `yaml:"port"`
 	TableName            string   `yaml:"table_name"`
 	CORSOrigins          []string `yaml:"cors_origins"`
-	MediaBaseURL         string   `yaml:"media_base_url"`
+	SiteURL              string   `yaml:"site_url"`
 	BotCheckProvider     string   `yaml:"bot_check_provider"`
 	MockBotCheckPassword string   `yaml:"mock_bot_check_password"`
 	PaymentProvider      string   `yaml:"payment_provider"`
@@ -66,8 +66,8 @@ func applyEnv(cfg *Config) error {
 		cfg.Port = v
 	}
 
-	if v := os.Getenv("MEDIA_BASE_URL"); v != "" {
-		cfg.MediaBaseURL = v
+	if v := os.Getenv("SITE_URL"); v != "" {
+		cfg.SiteURL = v
 	}
 
 	if v := os.Getenv("BOT_CHECK_PROVIDER"); v != "" {

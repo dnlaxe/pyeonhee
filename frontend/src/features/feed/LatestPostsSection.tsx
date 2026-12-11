@@ -5,15 +5,15 @@ import { ListingCard } from "../listings/ListingCard.tsx";
 import { ListingCardSkeletonGrid } from "../listings/ListingCardSkeleton";
 import cardStyles from "../listings/ListingCard.module.css";
 import type { FeedKindFilter } from "../listings/types";
-import type { JobItem, MarketItem, Service } from "../listings";
+import type { ForSaleItem, ServiceItem, WorkItem } from "../listings";
 import { filterFeedItems, latestFirst, toFeedItems } from "./feedFilters";
 import { FeedSearchBar } from "./FeedSearchBar";
 import styles from "./LatestPosts.module.css";
 
 type LatestPostsSectionProps = {
-  jobs: JobItem[];
-  items: MarketItem[];
-  services: Service[];
+  work: WorkItem[];
+  forSale: ForSaleItem[];
+  services: ServiceItem[];
   isPending?: boolean;
   error?: Error | null;
   onRetry?: () => void;
@@ -26,8 +26,8 @@ type LatestPostsSectionProps = {
 };
 
 export function LatestPostsSection({
-  jobs,
-  items,
+  work,
+  forSale,
   services,
   isPending,
   error = null,
@@ -42,8 +42,8 @@ export function LatestPostsSection({
   const deferredQuery = useDeferredValue(query);
 
   const allPosts = useMemo(
-    () => latestFirst(toFeedItems(jobs, items, services)),
-    [jobs, items, services],
+    () => latestFirst(toFeedItems(work, forSale, services)),
+    [work, forSale, services],
   );
 
   const filteredPosts = useMemo(

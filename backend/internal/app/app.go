@@ -21,14 +21,14 @@ var _ Store = (*store.Store)(nil)
 
 type ListingReader interface {
 	ListPublishedListings(ctx context.Context) (store.PublishedListings, error)
-	GetJob(ctx context.Context, id string) (store.JobItem, error)
-	GetMarket(ctx context.Context, id string) (store.MarketItem, error)
+	GetWork(ctx context.Context, id string) (store.WorkItem, error)
+	GetForSale(ctx context.Context, id string) (store.ForSaleItem, error)
 	GetService(ctx context.Context, id string) (store.ServiceItem, error)
 }
 
 type ListingWriter interface {
-	PutJob(ctx context.Context, item store.JobItem) error
-	PutMarket(ctx context.Context, item store.MarketItem) error
+	PutWork(ctx context.Context, item store.WorkItem) error
+	PutForSale(ctx context.Context, item store.ForSaleItem) error
 	PutService(ctx context.Context, item store.ServiceItem) error
 	PutReport(ctx context.Context, item store.ReportItem) error
 	PutRelay(ctx context.Context, item store.RelayItem) error
@@ -56,7 +56,7 @@ type Config struct {
 	Notifier        notify.Notifier
 	Logger          *slog.Logger
 	CORSOrigins     []string
-	MediaBaseURL    string
+	SiteURL         string
 	MailRelayDomain string
 	PinsEnabled     bool
 	PostingPaused   bool
@@ -65,7 +65,7 @@ type Config struct {
 type App struct {
 	store           Store
 	corsOrigins     []string
-	mediaBaseURL    string
+	siteURL         string
 	mailRelayDomain string
 	payments        payment.Provider
 	botCheck        botcheck.Checker
@@ -105,7 +105,7 @@ func New(cfg Config) (*App, error) {
 	return &App{
 		store:           cfg.Store,
 		corsOrigins:     slices.Clone(cfg.CORSOrigins),
-		mediaBaseURL:    cfg.MediaBaseURL,
+		siteURL:         cfg.SiteURL,
 		mailRelayDomain: strings.ToLower(strings.TrimSpace(cfg.MailRelayDomain)),
 		payments:        cfg.Payments,
 		botCheck:        checker,

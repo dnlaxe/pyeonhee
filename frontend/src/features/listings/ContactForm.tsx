@@ -20,7 +20,7 @@ type Props = {
   actionLabel: string;
   extraClass?: string;
   email?: string;
-  kind: "job" | "market";
+  kind: "work" | "for-sale";
   id: string;
 };
 
@@ -71,7 +71,7 @@ export function ContactForm({ actionLabel, extraClass, email, kind, id }: Props)
   const label = revealEmail ? "Contact" : actionLabel;
 
   const send = useMutation({
-    mutationFn: async (password: string) => {
+    mutationFn: async (botCheckToken: string) => {
       if (!fields) throw new Error("missing fields");
       const res = await fetch("/api/contact", {
         method: "POST",
@@ -81,7 +81,7 @@ export function ContactForm({ actionLabel, extraClass, email, kind, id }: Props)
           id,
           email: fields.email,
           message: fields.message,
-          password,
+          botCheckToken,
         }),
       });
       if (res.status === 401) return { kind: "botCheckFailed" as const };
@@ -180,9 +180,9 @@ export function ContactForm({ actionLabel, extraClass, email, kind, id }: Props)
           </Form>
           {ready ? (
             <BotCheck
-              onSubmit={(password) => {
+              onSubmit={(botCheckToken) => {
                 setBotCheckError("");
-                send.mutate(password, {
+                send.mutate(botCheckToken, {
                   onSuccess: (result) => {
                     if (result.kind === "botCheckFailed") {
                       setBotCheckError("That password is wrong.");

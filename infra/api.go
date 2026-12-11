@@ -31,13 +31,13 @@ type apiResources struct {
 }
 
 func newAPIResources(stack awscdk.Stack, storage storageResources, cfg apiConfig) apiResources {
-	fnLogGroup := awslogs.NewLogGroup(stack, jsii.String("JobsFunctionLogGroup"), &awslogs.LogGroupProps{
+	fnLogGroup := awslogs.NewLogGroup(stack, jsii.String("ApiFunctionLogGroup"), &awslogs.LogGroupProps{
 		Retention:     awslogs.RetentionDays_ONE_MONTH,
 		RemovalPolicy: awscdk.RemovalPolicy_DESTROY,
 	})
 
-	fn := awscdklambdagoalpha.NewGoFunction(stack, jsii.String("JobsFunction"), &awscdklambdagoalpha.GoFunctionProps{
-		Entry:        jsii.String("../backend/cmd/lambda"),
+	fn := awscdklambdagoalpha.NewGoFunction(stack, jsii.String("ApiFunction"), &awscdklambdagoalpha.GoFunctionProps{
+		Entry:        jsii.String("../backend/cmd/api"),
 		Runtime:      awslambda.Runtime_PROVIDED_AL2023(),
 		Architecture: awslambda.Architecture_ARM_64(),
 		Timeout:      awscdk.Duration_Seconds(jsii.Number(15)),
@@ -62,21 +62,21 @@ func newAPIResources(stack awscdk.Stack, storage storageResources, cfg apiConfig
 	storage.uploadsBucket.GrantRead(fn, jsii.String("media/*"))
 	fn.AddEnvironment(jsii.String("UPLOADS_BUCKET"), storage.uploadsBucket.BucketName(), nil)
 
-	httpApi := awsapigatewayv2.NewHttpApi(stack, jsii.String("JobsApi"), &awsapigatewayv2.HttpApiProps{
-		ApiName: jsii.String("pyeonhee-jobs"),
+	httpApi := awsapigatewayv2.NewHttpApi(stack, jsii.String("HttpApi"), &awsapigatewayv2.HttpApiProps{
+		ApiName: jsii.String("pyeonhee-api"),
 	})
 
 	integration := awsapigatewayv2integrations.NewHttpLambdaIntegration(
-		jsii.String("JobsIntegration"),
+		jsii.String("ApiIntegration"),
 		fn,
 		nil,
 	)
 
 	readPaths := []string{
 		"/api/listings",
-		"/api/jobs/{id}",
+		"/api/work/{id}",
 		"/api/services/{id}",
-		"/api/market/{id}",
+		"/api/for-sale/{id}",
 	}
 	for _, path := range readPaths {
 		httpApi.AddRoutes(&awsapigatewayv2.AddRoutesOptions{
@@ -87,8 +87,8 @@ func newAPIResources(stack awscdk.Stack, storage storageResources, cfg apiConfig
 	}
 
 	writePaths := []string{
-		"/api/jobs",
-		"/api/market",
+		"/api/work",
+		"/api/for-sale",
 		"/api/services",
 		"/api/listings/publish",
 		"/api/listings/manage",

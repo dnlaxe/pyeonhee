@@ -138,7 +138,7 @@ func TestHandleEventForwardsReply(t *testing.T) {
 	st := &fakeStore{item: store.RelayItem{
 		Token:        "tok123",
 		ListingTitle: "Used Bike",
-		ListingURL:   "https://pyeonhee.com/market/M1",
+		ListingURL:   "https://pyeonhee.com/for-sale/M1",
 		SenderEmail:  "buyer@example.com",
 		PosterEmail:  "poster@example.com",
 	}}
@@ -168,7 +168,7 @@ func TestHandleEventForwardsReply(t *testing.T) {
 		t.Fatalf("ClaimRelay = calls=%d token=%q poster=%q replied=%q now=%d", st.calls, st.gotToken, st.gotPoster, st.gotReplied, st.gotNow)
 	}
 	if ml.calls != 1 || ml.to != "buyer@example.com" || ml.replyTo != "poster@example.com" ||
-		ml.title != "Used Bike" || ml.link != "https://pyeonhee.com/market/M1" || ml.message != "Yes, it is still available!" {
+		ml.title != "Used Bike" || ml.link != "https://pyeonhee.com/for-sale/M1" || ml.message != "Yes, it is still available!" {
 		t.Fatalf("SendRelayReply = %+v", ml)
 	}
 	if len(s3c.deleted) != 1 || s3c.deleted[0] != "inbound/msg-123" {
@@ -180,7 +180,7 @@ func TestHandleEventDevOverride(t *testing.T) {
 	t.Parallel()
 	t.Run("reply from DevOverride relaxes posterEmail match", func(t *testing.T) {
 		t.Parallel()
-		st := &fakeStore{item: store.RelayItem{SenderEmail: "buyer@example.com", PosterEmail: "fake-poster@example.com", ListingTitle: "Bike", ListingURL: "https://pyeonhee.com/market/1"}}
+		st := &fakeStore{item: store.RelayItem{SenderEmail: "buyer@example.com", PosterEmail: "fake-poster@example.com", ListingTitle: "Bike", ListingURL: "https://pyeonhee.com/for-sale/1"}}
 		ml := &fakeMailer{}
 		s3c := &fakeS3{body: sampleRawEmail}
 		p, err := New(Config{Store: st, Mail: ml, S3: s3c, Bucket: "b", RelayDomain: "reply.pyeonhee.com", DevOverride: "dev@example.com"})
@@ -201,7 +201,7 @@ func TestHandleEventDevOverride(t *testing.T) {
 
 	t.Run("reply from other sender still checks posterEmail", func(t *testing.T) {
 		t.Parallel()
-		st := &fakeStore{item: store.RelayItem{SenderEmail: "buyer@example.com", PosterEmail: "poster@example.com", ListingTitle: "Bike", ListingURL: "https://pyeonhee.com/market/1"}}
+		st := &fakeStore{item: store.RelayItem{SenderEmail: "buyer@example.com", PosterEmail: "poster@example.com", ListingTitle: "Bike", ListingURL: "https://pyeonhee.com/for-sale/1"}}
 		ml := &fakeMailer{}
 		s3c := &fakeS3{body: sampleRawEmail}
 		p, err := New(Config{Store: st, Mail: ml, S3: s3c, Bucket: "b", RelayDomain: "reply.pyeonhee.com", DevOverride: "dev@example.com"})
@@ -315,7 +315,7 @@ func TestHandleEventTransientErrorsPropagate(t *testing.T) {
 
 	t.Run("SendRelayReply error propagates", func(t *testing.T) {
 		t.Parallel()
-		st := &fakeStore{item: store.RelayItem{SenderEmail: "buyer@example.com", PosterEmail: "poster@example.com", ListingTitle: "Bike", ListingURL: "https://pyeonhee.com/market/1"}}
+		st := &fakeStore{item: store.RelayItem{SenderEmail: "buyer@example.com", PosterEmail: "poster@example.com", ListingTitle: "Bike", ListingURL: "https://pyeonhee.com/for-sale/1"}}
 		ml, s3c := &fakeMailer{err: boom}, &fakeS3{body: sampleRawEmail}
 		p, _ := New(Config{Store: st, Mail: ml, S3: s3c, Bucket: "b", RelayDomain: "reply.pyeonhee.com"})
 		if err := p.HandleEvent(t.Context(), sampleEvent()); !errors.Is(err, boom) {
@@ -326,7 +326,7 @@ func TestHandleEventTransientErrorsPropagate(t *testing.T) {
 	t.Run("S3 DeleteObject error logs warning and returns nil", func(t *testing.T) {
 		t.Parallel()
 		var logs bytes.Buffer
-		st := &fakeStore{item: store.RelayItem{SenderEmail: "buyer@example.com", PosterEmail: "poster@example.com", ListingTitle: "Bike", ListingURL: "https://pyeonhee.com/market/1"}}
+		st := &fakeStore{item: store.RelayItem{SenderEmail: "buyer@example.com", PosterEmail: "poster@example.com", ListingTitle: "Bike", ListingURL: "https://pyeonhee.com/for-sale/1"}}
 		ml, s3c := &fakeMailer{}, &fakeS3{body: sampleRawEmail, deleteErr: boom}
 		p, _ := New(Config{
 			Store:       st,

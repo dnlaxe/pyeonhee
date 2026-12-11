@@ -8,8 +8,8 @@ import { MenuIsland, MenuOverlay } from "./MenuIsland";
 
 function detailBackTo(pathname: string, state: unknown): string | null {
   const isDetail =
-    /^\/jobs\/[^/]+$/.test(pathname) ||
-    /^\/market\/[^/]+$/.test(pathname) ||
+    /^\/work\/[^/]+$/.test(pathname) ||
+    /^\/for-sale\/[^/]+$/.test(pathname) ||
     /^\/services\/[^/]+$/.test(pathname);
   if (!isDetail) return null;
 
@@ -23,8 +23,8 @@ function detailBackTo(pathname: string, state: unknown): string | null {
     return state.backTo;
   }
 
-  if (/^\/jobs\/[^/]+$/.test(pathname)) return "/?kind=job";
-  if (/^\/market\/[^/]+$/.test(pathname)) return "/?kind=market";
+  if (/^\/work\/[^/]+$/.test(pathname)) return "/?kind=work";
+  if (/^\/for-sale\/[^/]+$/.test(pathname)) return "/?kind=for-sale";
   return "/?kind=service";
 }
 

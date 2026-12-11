@@ -23,7 +23,7 @@ const (
 	minShortMessageLength = 10
 	maxShortMessageLength = 2000
 
-	maxMarketImages = 3
+	maxForSaleImages = 3
 )
 
 var (
@@ -53,13 +53,13 @@ var (
 		"www.instagr.am",
 	}
 
-	emailOptions        = []store.EmailOption{store.EmailOptionHide, store.EmailOptionShow}
-	jobEmploymentTypes  = []string{"Full-Time", "Part-Time", "Contract / Camp", "Freelance / Gig", "Internship"}
-	jobTeachingAreas    = []string{"Hagwon", "Public School", "International & Private School", "University & College", "Adult & Corporate", "Online Teaching", "Tutoring & Test Prep", "Other"}
-	jobNonTeachingAreas = []string{"Tech, IT & Data", "Sales, Trade & Biz Dev", "Marketing & PR", "Translation & Localization", "Design & Creative", "Media, Modeling & Talent", "Hospitality & F&B", "Customer Service & Support", "Operations, Admin & Finance", "Other"}
-	jobKoreanLevels     = []string{"No Korean", "Basic (TOPIK 1–2)", "Conversational (TOPIK 3–4)", "Fluent (TOPIK 5–6)"}
+	emailOptions         = []store.EmailOption{store.EmailOptionHide, store.EmailOptionShow}
+	workEmploymentTypes  = []string{"Full-Time", "Part-Time", "Contract / Camp", "Freelance / Gig", "Internship"}
+	workTeachingAreas    = []string{"Hagwon", "Public School", "International & Private School", "University & College", "Adult & Corporate", "Online Teaching", "Tutoring & Test Prep", "Other"}
+	workNonTeachingAreas = []string{"Tech, IT & Data", "Sales, Trade & Biz Dev", "Marketing & PR", "Translation & Localization", "Design & Creative", "Media, Modeling & Talent", "Hospitality & F&B", "Customer Service & Support", "Operations, Admin & Finance", "Other"}
+	workKoreanLevels     = []string{"No Korean", "Basic (TOPIK 1–2)", "Conversational (TOPIK 3–4)", "Fluent (TOPIK 5–6)"}
 
-	marketCategories = []string{
+	forSaleCategories = []string{
 		"Furniture",
 		"Appliances",
 		"Electronics",

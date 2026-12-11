@@ -28,8 +28,8 @@ const (
 	StatusPublished Status = "published"
 	StatusRemoved   Status = "removed"
 
-	EntityJob     EntityType = "job"
-	EntityMarket  EntityType = "market"
+	EntityWork    EntityType = "work"
+	EntityForSale EntityType = "for-sale"
 	EntityService EntityType = "service"
 	EntityReport  EntityType = "report"
 	EntityRelay   EntityType = "relay"
@@ -43,8 +43,8 @@ const (
 	PendingTTL             = 24 * time.Hour
 	RemovedTTL             = 30 * 24 * time.Hour
 	RelayTTL               = 30 * 24 * time.Hour
-	JobListingDuration     = 60 * 24 * time.Hour
-	MarketListingDuration  = 14 * 24 * time.Hour
+	WorkListingDuration    = 60 * 24 * time.Hour
+	ForSaleListingDuration = 14 * 24 * time.Hour
 	ServiceListingDuration = 180 * 24 * time.Hour
 )
 
@@ -58,7 +58,7 @@ type PublishParams struct {
 var (
 	ErrInvalidConfig    = errors.New("invalid config")
 	ErrNotFound         = errors.New("not found")
-	ErrNotPending       = errors.New("listing is not awaiting payment")
+	ErrNotPending       = errors.New("listing is not pending")
 	ErrNotPublished     = errors.New("listing is not published")
 	ErrRelayUnavailable = errors.New("relay is expired, already used, or unauthorized")
 )
@@ -91,8 +91,8 @@ func New(cfg Config) (*Store, error) {
 	return &Store{db: cfg.DB, table: table}, nil
 }
 
-func JobPK(id string) string               { return "JOB#" + id }
-func MarketPK(id string) string            { return "MARKET#" + id }
+func WorkPK(id string) string              { return "WORK#" + id }
+func ForSalePK(id string) string           { return "FOR_SALE#" + id }
 func ServicePK(id string) string           { return "SERVICE#" + id }
 func RelayPK(token string) string          { return "RELAY#" + token }
 func ReportSK(createdAt, id string) string { return createdAt + "#" + id }
@@ -105,8 +105,8 @@ func metaKey(pk string) map[string]types.AttributeValue {
 }
 
 type PublishedListings struct {
-	Jobs     []JobItem
-	Market   []MarketItem
+	Work     []WorkItem
+	ForSale  []ForSaleItem
 	Services []ServiceItem
 }
 
@@ -141,18 +141,18 @@ func (s *Store) ListPublishedListings(ctx context.Context) (PublishedListings, e
 				continue
 			}
 			switch EntityType(entity.Value) {
-			case EntityJob:
-				var item JobItem
+			case EntityWork:
+				var item WorkItem
 				if err := attributevalue.UnmarshalMap(raw, &item); err != nil {
-					return PublishedListings{}, fmt.Errorf("unmarshal job: %w", err)
+					return PublishedListings{}, fmt.Errorf("unmarshal work: %w", err)
 				}
-				out.Jobs = append(out.Jobs, item)
-			case EntityMarket:
-				var item MarketItem
+				out.Work = append(out.Work, item)
+			case EntityForSale:
+				var item ForSaleItem
 				if err := attributevalue.UnmarshalMap(raw, &item); err != nil {
-					return PublishedListings{}, fmt.Errorf("unmarshal market: %w", err)
+					return PublishedListings{}, fmt.Errorf("unmarshal for-sale: %w", err)
 				}
-				out.Market = append(out.Market, item)
+				out.ForSale = append(out.ForSale, item)
 			case EntityService:
 				var item ServiceItem
 				if err := attributevalue.UnmarshalMap(raw, &item); err != nil {

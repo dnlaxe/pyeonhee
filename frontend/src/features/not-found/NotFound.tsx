@@ -10,10 +10,10 @@ export function NotFound() {
           <p className="heading-404 m-0 mb-3">404</p>
           <h1 className="heading-page m-0 mb-8">Page not found</h1>
           <div className="flex flex-wrap justify-center gap-3">
-            <Button to="/?kind=job" variant="secondary">
+            <Button to="/?kind=work" variant="secondary">
               Work
             </Button>
-            <Button to="/?kind=market" variant="secondary">
+            <Button to="/?kind=for-sale" variant="secondary">
               For Sale
             </Button>
             <Button to="/?kind=service" variant="secondary">

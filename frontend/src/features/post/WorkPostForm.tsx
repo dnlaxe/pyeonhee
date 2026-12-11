@@ -20,27 +20,29 @@ import {
   createListing,
   toPhotoSpec,
   uploadAllPhotos,
-  type MarketFields,
+  type WorkFields,
   type PendingUpload,
 } from "./api";
-import { validateMarket, type MarketErrors } from "./validation";
+import { validateWork, type WorkErrors } from "./validation";
 import { PinField } from "./PinField";
 import { useFinalizeListing } from "./useFinalizeListing";
 
-type MarketDraft = {
+type WorkDraft = {
   email: string;
   emailOption: string;
   title: string;
   location: string;
-  category: string;
-  price: string;
+  employmentType: string;
+  track: "Teaching" | "Non-teaching" | "";
+  area: string;
+  korean: string;
   description: string;
   pinned: boolean;
   method: string;
 };
 
-function readMarketDraft(): MarketDraft | null {
-  const raw = sessionStorage.getItem("marketDraft");
+function readWorkDraft(): WorkDraft | null {
+  const raw = sessionStorage.getItem("workDraft");
   if (!raw) return null;
   try {
     return JSON.parse(raw);
@@ -49,25 +51,20 @@ function readMarketDraft(): MarketDraft | null {
   }
 }
 
-export function MarketPostForm() {
-  const photoRules = formRules.market.photos;
-  const MAX_PHOTOS = photoRules.max;
-  const [draft] = useState(readMarketDraft);
+export function WorkPostForm() {
+  const [draft] = useState(readWorkDraft);
+  const [track, setTrack] = useState<"Teaching" | "Non-teaching" | "">(
+    draft?.track ?? "",
+  );
   const pinsEnabled = formRules.payment.pinsEnabled;
   const [pinned, setPinned] = useState(
     () => pinsEnabled && (draft?.pinned ?? false),
   );
   const paymentMethodId = useId();
-  const { photos, addPhotos, removePhoto } = usePhotoFiles(photoRules);
-  const [errors, setErrors] = useState<MarketErrors>({});
+  const [errors, setErrors] = useState<WorkErrors>({});
   const [submitted, setSubmitted] = useState(false);
-  const [fields, setFields] = useState<MarketDraft | null>(null);
+  const areas = track === "" ? [] : formRules.work.track.options[track];
   const [ready, setReady] = useState(false);
-  const [botCheckError, setBotCheckError] = useState("");
-  const [failedUpload, setFailedUpload] = useState<{
-    id: string;
-    remaining: PendingUpload[];
-  } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const {
     finalize,
@@ -76,45 +73,54 @@ export function MarketPostForm() {
     isPublishing,
     publishError,
     failedPublishId,
-  } = useFinalizeListing("market", "marketDraft");
+  } = useFinalizeListing("work", "workDraft");
+
+  const photoRules = formRules.work.photos;
+  const MAX_PHOTOS = photoRules.max;
+  const { photos, addPhotos, removePhoto } = usePhotoFiles(photoRules);
+
+  const [fields, setFields] = useState<WorkDraft | null>(null);
+  const [botCheckError, setBotCheckError] = useState("");
+  const [failedUpload, setFailedUpload] = useState<{
+    id: string;
+    remaining: PendingUpload[];
+  } | null>(null);
 
   const mutation = useMutation({
     mutationFn: async ({
       fields,
-      password,
-      files,
+      botCheckToken,
+      file,
     }: {
-      fields: MarketFields;
-      password: string;
-      files: File[];
+      fields: WorkFields;
+      botCheckToken: string;
+      file?: File;
     }) => {
-      const created = await createListing<MarketErrors>(
-        "/market",
+      const created = await createListing<WorkErrors>(
+        "/work",
         {
           email: fields.email,
           emailOption: fields.emailOption,
           title: fields.title,
           location: fields.location,
-          category: fields.category,
-          price: fields.price,
+          employmentType: fields.employmentType,
+          track: fields.track,
+          area: fields.area,
+          korean: fields.korean,
           description: fields.description,
           pinned: fields.pinned,
-          images: files.length > 0 ? files.map(toPhotoSpec) : undefined,
+          logo: file ? toPhotoSpec(file) : undefined,
         },
-        password,
+        botCheckToken,
       );
       if (created.kind !== "created") return created;
 
-      if (files.length > 0) {
-        if (created.uploads.length !== files.length) {
-          throw new Error("Missing upload URL.");
-        }
-        const remaining = await uploadAllPhotos(
-          files.map((file, i) => ({
-            file,
-            uploadUrl: created.uploads[i].uploadUrl,
-          })),
-        );
+      if (file) {
+        const upload = created.uploads[0];
+        if (!upload) throw new Error("Missing upload URL.");
+        const remaining = await uploadAllPhotos([
+          { file, uploadUrl: upload.uploadUrl },
+        ]);
         if (remaining.length > 0) {
           return { kind: "uploadFailed" as const, id: created.id, remaining };
         }
@@ -127,17 +133,13 @@ export function MarketPostForm() {
     mutationFn: (remaining: PendingUpload[]) => uploadAllPhotos(remaining),
   });
 
-  function submitMarket(password: string) {
+  function submitWork(botCheckToken: string) {
     if (!fields) return;
     setBotCheckError("");
     setFailedUpload(null);
     resetPublish();
     mutation.mutate(
-      {
-        fields,
-        password,
-        files: photos.map((p) => p.file),
-      },
+      { fields, botCheckToken, file: photos[0]?.file },
       {
         onSuccess: (result) => {
           if (result.kind === "botCheckFailed") {
@@ -179,8 +181,8 @@ export function MarketPostForm() {
     addPhotos(e, (photoError) => {
       setErrors((prev) => {
         const next = { ...prev };
-        if (photoError) next.images = photoError;
-        else delete next.images;
+        if (photoError) next.logo = photoError;
+        else delete next.logo;
         return next;
       });
     });
@@ -193,7 +195,7 @@ export function MarketPostForm() {
         noValidate
         onSubmit={(e) => {
           const data = new FormData(e.currentTarget);
-          const next = validateMarket(data);
+          const next = validateWork(data);
           setSubmitted(true);
           setErrors(next);
           if (Object.keys(next).length > 0) {
@@ -205,8 +207,11 @@ export function MarketPostForm() {
             emailOption: String(data.get("emailOption") ?? ""),
             title: String(data.get("title") ?? ""),
             location: String(data.get("location") ?? ""),
-            category: String(data.get("category") ?? ""),
-            price: String(data.get("price") ?? ""),
+            employmentType: String(data.get("employmentType") ?? ""),
+            track: String(data.get("track") ?? "") as
+              "Teaching" | "Non-teaching" | "",
+            area: String(data.get("area") ?? ""),
+            korean: String(data.get("korean") ?? ""),
             description: String(data.get("description") ?? ""),
             pinned: pinsEnabled && data.get("pinned") === "on",
             method: String(data.get("method") ?? ""),
@@ -216,7 +221,13 @@ export function MarketPostForm() {
         onChange={(e) => {
           if (!submitted) return;
           const data = new FormData(e.currentTarget);
-          setErrors(validateMarket(data));
+          if (
+            e.target instanceof HTMLSelectElement &&
+            e.target.name === "track"
+          ) {
+            data.set("area", "");
+          }
+          setErrors(validateWork(data));
         }}
       >
         <fieldset
@@ -241,7 +252,7 @@ export function MarketPostForm() {
           <RadioGroup
             legend="Email options:"
             name="emailOption"
-            options={formRules.market.emailOption.options}
+            options={formRules.work.emailOption.options}
             defaultValue={draft?.emailOption === "show" ? "show" : "hide"}
             error={errors.emailOption}
           />
@@ -255,6 +266,17 @@ export function MarketPostForm() {
               invalid={Boolean(errors.title)}
             />
           </FormField>
+
+          <PhotoUpload
+            label="Attach photo:"
+            error={errors.logo}
+            photos={photos}
+            max={MAX_PHOTOS}
+            accept={photoRules.allowedTypes.join(",")}
+            onChange={handlePhotosChange}
+            onRemove={removePhoto}
+          />
+
           <FormField label="Location:" error={errors.location}>
             <TextInput
               type="text"
@@ -264,52 +286,86 @@ export function MarketPostForm() {
               invalid={Boolean(errors.location)}
             />
           </FormField>
-          <FormField label="Category:" error={errors.category}>
+
+          <FormField label="Employment type:" error={errors.employmentType}>
             <SelectInput
-              name="category"
+              name="employmentType"
               required
-              defaultValue={
-                draft?.category &&
-                formRules.market.category.options.includes(draft.category)
-                  ? draft.category
-                  : ""
-              }
-              invalid={Boolean(errors.category)}
+              defaultValue={draft?.employmentType ?? ""}
+              invalid={Boolean(errors.employmentType)}
             >
               <option value="" disabled>
                 Select…
               </option>
-              {formRules.market.category.options.map((c) => (
-                <option key={c} value={c}>
-                  {c}
+              {formRules.work.employmentType.options.map((t) => (
+                <option key={t} value={t}>
+                  {t}
                 </option>
               ))}
             </SelectInput>
           </FormField>
 
-          <FormField label="Price:" error={errors.price}>
-            <TextInput
-              type="text"
-              name="price"
+          <FormField label="Teaching / non-teaching:" error={errors.track}>
+            <SelectInput
+              name="track"
               required
-              placeholder="e.g. ₩50,000, Free, or Negotiable"
-              defaultValue={draft?.price ?? ""}
-              invalid={Boolean(errors.price)}
-            />
+              value={track}
+              invalid={Boolean(errors.track)}
+              onChange={(e) =>
+                setTrack(e.target.value as "Teaching" | "Non-teaching" | "")
+              }
+            >
+              <option value="" disabled>
+                Select…
+              </option>
+              {Object.keys(formRules.work.track.options).map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </SelectInput>
           </FormField>
 
-          <PhotoUpload
-            label="Attach photos:"
-            error={errors.images}
-            photos={photos}
-            max={MAX_PHOTOS}
-            accept={photoRules.allowedTypes.join(",")}
-            multiple
-            onChange={handlePhotosChange}
-            onRemove={removePhoto}
-          />
+          <FormField label="Work area:" error={errors.area}>
+            <SelectInput
+              name="area"
+              required
+              disabled={!track}
+              key={track || "none"}
+              defaultValue={draft?.area ?? ""}
+              invalid={Boolean(errors.area)}
+            >
+              <option value="" disabled>
+                {track ? "Select…" : "Select teaching / non-teaching first"}
+              </option>
+              {track &&
+                areas.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+            </SelectInput>
+          </FormField>
 
-          <FormField label="Description:" error={errors.description}>
+          <FormField label="Korean requirement:" error={errors.korean}>
+            <SelectInput
+              name="korean"
+              required
+              defaultValue={draft?.korean ?? ""}
+              invalid={Boolean(errors.korean)}
+            >
+              <option value="" disabled>
+                Select…
+              </option>
+              {formRules.work.korean.options.map((k) => (
+                <option key={k} value={k}>
+                  {k}
+                </option>
+              ))}
+            </SelectInput>
+          </FormField>
+
+          <FormField label="Post description:" error={errors.description}>
             <TextareaInput
               name="description"
               rows={8}
@@ -322,13 +378,12 @@ export function MarketPostForm() {
           {pinsEnabled ? (
             <>
               <PinField
-                label="Show at the top of the market"
-                durationLabel={formRules.market.copy.durationLabel}
+                label="Show at the top of work"
+                durationLabel={formRules.work.copy.durationLabel}
                 checked={pinned}
                 onChange={setPinned}
                 controlsId={paymentMethodId}
               />
-
               {pinned ? (
                 <div id={paymentMethodId}>
                   <RadioGroup
@@ -342,7 +397,6 @@ export function MarketPostForm() {
             </>
           ) : null}
         </fieldset>
-
         {!ready ? (
           <div className="mt-2 flex flex-col gap-2">
             <FormErrorSummary count={Object.keys(errors).length} />
@@ -386,7 +440,7 @@ export function MarketPostForm() {
         </p>
       ) : ready && fields ? (
         <BotCheck
-          onSubmit={submitMarket}
+          onSubmit={submitWork}
           pending={mutation.isPending}
           error={botCheckError || mutation.error?.message || ""}
         />

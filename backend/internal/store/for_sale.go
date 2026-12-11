@@ -8,7 +8,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 )
 
-type MarketItem struct {
+type ForSaleItem struct {
 	PK              string      `dynamodbav:"PK"`
 	SK              string      `dynamodbav:"SK"`
 	EntityType      EntityType  `dynamodbav:"entityType"`
@@ -34,23 +34,23 @@ type MarketItem struct {
 	RemovedAt       string      `dynamodbav:"removedAt,omitempty"`
 }
 
-func (s *Store) GetMarket(ctx context.Context, id string) (MarketItem, error) {
-	var item MarketItem
-	err := s.getMeta(ctx, MarketPK(id), &item)
+func (s *Store) GetForSale(ctx context.Context, id string) (ForSaleItem, error) {
+	var item ForSaleItem
+	err := s.getMeta(ctx, ForSalePK(id), &item)
 	return item, err
 }
 
-func (s *Store) PutMarket(ctx context.Context, item MarketItem) error {
+func (s *Store) PutForSale(ctx context.Context, item ForSaleItem) error {
 	av, err := attributevalue.MarshalMap(item)
 	if err != nil {
-		return fmt.Errorf("marshal item: %w", err)
+		return fmt.Errorf("marshal for-sale: %w", err)
 	}
 	if _, err := s.db.PutItem(ctx, &dynamodb.PutItemInput{
 		TableName:           &s.table,
 		Item:                av,
 		ConditionExpression: new("attribute_not_exists(PK)"),
 	}); err != nil {
-		return fmt.Errorf("put item error: %w", err)
+		return fmt.Errorf("put for-sale: %w", err)
 	}
 	return nil
 }

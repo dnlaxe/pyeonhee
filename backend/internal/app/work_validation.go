@@ -8,7 +8,7 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
-func (r *CreateJobRequest) normalize() {
+func (r *CreateWorkRequest) normalize() {
 	r.Email = strings.TrimSpace(r.Email)
 	r.EmailOption = store.EmailOption(strings.TrimSpace(string(r.EmailOption)))
 	r.Title = strings.TrimSpace(r.Title)
@@ -23,7 +23,7 @@ func (r *CreateJobRequest) normalize() {
 	}
 }
 
-func (r CreateJobRequest) validate() map[string]string {
+func (r CreateWorkRequest) validate() map[string]string {
 	errs := map[string]string{}
 
 	if r.Email == "" {
@@ -58,24 +58,24 @@ func (r CreateJobRequest) validate() map[string]string {
 		errs["location"] = "Shorten the location."
 	}
 
-	if !slices.Contains(jobEmploymentTypes, r.EmploymentType) {
+	if !slices.Contains(workEmploymentTypes, r.EmploymentType) {
 		errs["employmentType"] = "Choose an employment type."
 	}
 
 	switch r.Track {
 	case "Teaching":
-		if !slices.Contains(jobTeachingAreas, r.Area) {
-			errs["area"] = "Choose a job area."
+		if !slices.Contains(workTeachingAreas, r.Area) {
+			errs["area"] = "Choose a work area."
 		}
 	case "Non-teaching":
-		if !slices.Contains(jobNonTeachingAreas, r.Area) {
-			errs["area"] = "Choose a job area."
+		if !slices.Contains(workNonTeachingAreas, r.Area) {
+			errs["area"] = "Choose a work area."
 		}
 	default:
 		errs["track"] = "Choose teaching or non-teaching."
 	}
 
-	if !slices.Contains(jobKoreanLevels, r.Korean) {
+	if !slices.Contains(workKoreanLevels, r.Korean) {
 		errs["korean"] = "Choose a Korean requirement."
 	}
 
@@ -84,7 +84,7 @@ func (r CreateJobRequest) validate() map[string]string {
 	case n == 0:
 		errs["description"] = "Add a description."
 	case n < minBodyLength:
-		errs["description"] = "Add a little more detail about the job."
+		errs["description"] = "Add a little more detail about the work."
 	case n > maxBodyLength:
 		errs["description"] = "Shorten the description."
 	}

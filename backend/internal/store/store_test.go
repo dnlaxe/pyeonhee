@@ -204,22 +204,22 @@ func TestNew(t *testing.T) {
 	}
 }
 
-func TestGetJob(t *testing.T) {
+func TestGetWork(t *testing.T) {
 	t.Parallel()
-	av, err := attributevalue.MarshalMap(JobItem{ID: "JOB1", Status: StatusPending})
+	av, err := attributevalue.MarshalMap(WorkItem{ID: "JOB1", Status: StatusPending})
 	if err != nil {
 		t.Fatal(err)
 	}
 	db := &fakeDB{item: av}
 
-	job, err := mustNewStore(t, db).GetJob(t.Context(), "JOB1")
+	job, err := mustNewStore(t, db).GetWork(t.Context(), "JOB1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if job.ID != "JOB1" || job.Status != StatusPending {
 		t.Fatalf("job = %+v", job)
 	}
-	if pk := str(db.get.Key["PK"]); pk != "JOB#JOB1" {
+	if pk := str(db.get.Key["PK"]); pk != "WORK#JOB1" {
 		t.Fatalf("PK = %q", pk)
 	}
 	if sk := str(db.get.Key["SK"]); sk != SortKeyMeta {
@@ -227,9 +227,9 @@ func TestGetJob(t *testing.T) {
 	}
 }
 
-func TestGetJobNotFound(t *testing.T) {
+func TestGetWorkNotFound(t *testing.T) {
 	t.Parallel()
-	_, err := mustNewStore(t, &fakeDB{}).GetJob(t.Context(), "JOB1")
+	_, err := mustNewStore(t, &fakeDB{}).GetWork(t.Context(), "JOB1")
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
@@ -237,10 +237,10 @@ func TestGetJobNotFound(t *testing.T) {
 
 func TestListPublishedListings(t *testing.T) {
 	t.Parallel()
-	jobAV, err := attributevalue.MarshalMap(JobItem{
-		PK:         JobPK("J1"),
+	jobAV, err := attributevalue.MarshalMap(WorkItem{
+		PK:         WorkPK("J1"),
 		SK:         SortKeyMeta,
-		EntityType: EntityJob,
+		EntityType: EntityWork,
 		ID:         "J1",
 		Title:      "Engineer",
 		Status:     StatusPublished,
@@ -248,10 +248,10 @@ func TestListPublishedListings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	marketAV, err := attributevalue.MarshalMap(MarketItem{
-		PK:         MarketPK("M1"),
+	marketAV, err := attributevalue.MarshalMap(ForSaleItem{
+		PK:         ForSalePK("M1"),
 		SK:         SortKeyMeta,
-		EntityType: EntityMarket,
+		EntityType: EntityForSale,
 		ID:         "M1",
 		Title:      "Desk",
 		Status:     StatusPublished,
@@ -288,11 +288,11 @@ func TestListPublishedListings(t *testing.T) {
 	if gotFilter != wantFilter {
 		t.Fatalf("FilterExpression = %q, want %q", gotFilter, wantFilter)
 	}
-	if len(got.Jobs) != 1 || got.Jobs[0].ID != "J1" {
-		t.Fatalf("jobs = %+v", got.Jobs)
+	if len(got.Work) != 1 || got.Work[0].ID != "J1" {
+		t.Fatalf("jobs = %+v", got.Work)
 	}
-	if len(got.Market) != 1 || got.Market[0].ID != "M1" {
-		t.Fatalf("market = %+v", got.Market)
+	if len(got.ForSale) != 1 || got.ForSale[0].ID != "M1" {
+		t.Fatalf("market = %+v", got.ForSale)
 	}
 	if len(got.Services) != 1 || got.Services[0].ID != "S1" {
 		t.Fatalf("services = %+v", got.Services)
@@ -301,10 +301,10 @@ func TestListPublishedListings(t *testing.T) {
 
 func TestListPublishedListingsPagination(t *testing.T) {
 	t.Parallel()
-	jobAV, err := attributevalue.MarshalMap(JobItem{
-		PK:         JobPK("J1"),
+	jobAV, err := attributevalue.MarshalMap(WorkItem{
+		PK:         WorkPK("J1"),
 		SK:         SortKeyMeta,
-		EntityType: EntityJob,
+		EntityType: EntityWork,
 		ID:         "J1",
 		Title:      "Engineer",
 		Status:     StatusPublished,
@@ -312,10 +312,10 @@ func TestListPublishedListingsPagination(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	marketAV, err := attributevalue.MarshalMap(MarketItem{
-		PK:         MarketPK("M1"),
+	marketAV, err := attributevalue.MarshalMap(ForSaleItem{
+		PK:         ForSalePK("M1"),
 		SK:         SortKeyMeta,
-		EntityType: EntityMarket,
+		EntityType: EntityForSale,
 		ID:         "M1",
 		Title:      "Desk",
 		Status:     StatusPublished,
@@ -326,7 +326,7 @@ func TestListPublishedListingsPagination(t *testing.T) {
 
 	t.Run("collects items across multiple scan pages and forwards cursor", func(t *testing.T) {
 		t.Parallel()
-		cursor := metaKey(JobPK("J1"))
+		cursor := metaKey(WorkPK("J1"))
 		db := &fakeDB{
 			scanPages: []*dynamodb.ScanOutput{
 				{Items: []map[string]types.AttributeValue{jobAV}, LastEvaluatedKey: cursor},
@@ -344,14 +344,14 @@ func TestListPublishedListingsPagination(t *testing.T) {
 		if db.scans[0].ExclusiveStartKey != nil {
 			t.Fatalf("page 1 ExclusiveStartKey = %v, want nil", db.scans[0].ExclusiveStartKey)
 		}
-		if pk := str(db.scans[1].ExclusiveStartKey["PK"]); pk != JobPK("J1") {
-			t.Fatalf("page 2 ExclusiveStartKey PK = %q, want %q", pk, JobPK("J1"))
+		if pk := str(db.scans[1].ExclusiveStartKey["PK"]); pk != WorkPK("J1") {
+			t.Fatalf("page 2 ExclusiveStartKey PK = %q, want %q", pk, WorkPK("J1"))
 		}
-		if len(got.Jobs) != 1 || got.Jobs[0].ID != "J1" {
-			t.Fatalf("jobs = %+v", got.Jobs)
+		if len(got.Work) != 1 || got.Work[0].ID != "J1" {
+			t.Fatalf("jobs = %+v", got.Work)
 		}
-		if len(got.Market) != 1 || got.Market[0].ID != "M1" {
-			t.Fatalf("market = %+v", got.Market)
+		if len(got.ForSale) != 1 || got.ForSale[0].ID != "M1" {
+			t.Fatalf("market = %+v", got.ForSale)
 		}
 	})
 
@@ -360,7 +360,7 @@ func TestListPublishedListingsPagination(t *testing.T) {
 		want := errors.New("dynamo down")
 		db := &fakeDB{
 			scanPages: []*dynamodb.ScanOutput{
-				{Items: []map[string]types.AttributeValue{jobAV}, LastEvaluatedKey: metaKey(JobPK("J1"))},
+				{Items: []map[string]types.AttributeValue{jobAV}, LastEvaluatedKey: metaKey(WorkPK("J1"))},
 			},
 			scanErr: want,
 		}
@@ -378,10 +378,10 @@ func TestListPublishedListingsPagination(t *testing.T) {
 func TestSetOrder(t *testing.T) {
 	t.Parallel()
 	db := &fakeDB{}
-	if err := mustNewStore(t, db).SetOrder(t.Context(), JobPK("JOB1"), "", "ORDER1", 5000); err != nil {
+	if err := mustNewStore(t, db).SetOrder(t.Context(), WorkPK("JOB1"), "", "ORDER1", 5000); err != nil {
 		t.Fatal(err)
 	}
-	if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "JOB#JOB1" || sk != SortKeyMeta {
+	if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "WORK#JOB1" || sk != SortKeyMeta {
 		t.Fatalf("key = (%q, %q)", pk, sk)
 	}
 	gotUpdate := resolveExpr(t, db.update.UpdateExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
@@ -399,10 +399,10 @@ func TestSetOrder(t *testing.T) {
 func TestSetOrderRetry(t *testing.T) {
 	t.Parallel()
 	db := &fakeDB{}
-	if err := mustNewStore(t, db).SetOrder(t.Context(), JobPK("JOB1"), "ORDER1", "ORDER2", 5000); err != nil {
+	if err := mustNewStore(t, db).SetOrder(t.Context(), WorkPK("JOB1"), "ORDER1", "ORDER2", 5000); err != nil {
 		t.Fatal(err)
 	}
-	if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "JOB#JOB1" || sk != SortKeyMeta {
+	if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "WORK#JOB1" || sk != SortKeyMeta {
 		t.Fatalf("key = (%q, %q)", pk, sk)
 	}
 	gotUpdate := resolveExpr(t, db.update.UpdateExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
@@ -421,7 +421,7 @@ func TestPublish(t *testing.T) {
 	t.Parallel()
 	db := &fakeDB{}
 	p := PublishParams{ExpiresAt: 1700000000, PinnedUntil: 1700000000, TTL: 1700000000, ManageTokenHash: "hash123"}
-	if err := mustNewStore(t, db).Publish(t.Context(), JobPK("JOB1"), "ORDER1", "mock_abc", p); err != nil {
+	if err := mustNewStore(t, db).Publish(t.Context(), WorkPK("JOB1"), "ORDER1", "mock_abc", p); err != nil {
 		t.Fatal(err)
 	}
 	gotUpdate := resolveExpr(t, db.update.UpdateExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
@@ -441,10 +441,10 @@ func TestPublishFree(t *testing.T) {
 	db := &fakeDB{}
 	// Pass a non-zero PinnedUntil to prove PublishFree never writes pinnedUntil.
 	p := PublishParams{ExpiresAt: 1700000000, PinnedUntil: 1700000000, TTL: 1700000000, ManageTokenHash: "hash123"}
-	if err := mustNewStore(t, db).PublishFree(t.Context(), JobPK("JOB1"), p); err != nil {
+	if err := mustNewStore(t, db).PublishFree(t.Context(), WorkPK("JOB1"), p); err != nil {
 		t.Fatal(err)
 	}
-	if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "JOB#JOB1" || sk != SortKeyMeta {
+	if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "WORK#JOB1" || sk != SortKeyMeta {
 		t.Fatalf("key = (%q, %q)", pk, sk)
 	}
 	gotUpdate := resolveExpr(t, db.update.UpdateExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
@@ -464,16 +464,16 @@ func TestUpdatesMapConditionFailureToNotPending(t *testing.T) {
 	db := &fakeDB{updateErr: &types.ConditionalCheckFailedException{}}
 	s := mustNewStore(t, db)
 
-	if err := s.SetOrder(t.Context(), JobPK("JOB1"), "", "ORDER1", 5000); !errors.Is(err, ErrNotPending) {
+	if err := s.SetOrder(t.Context(), WorkPK("JOB1"), "", "ORDER1", 5000); !errors.Is(err, ErrNotPending) {
 		t.Fatalf("SetOrder err = %v", err)
 	}
-	if err := s.SetOrder(t.Context(), JobPK("JOB1"), "ORDER1", "ORDER2", 5000); !errors.Is(err, ErrNotPending) {
+	if err := s.SetOrder(t.Context(), WorkPK("JOB1"), "ORDER1", "ORDER2", 5000); !errors.Is(err, ErrNotPending) {
 		t.Fatalf("SetOrder retry err = %v", err)
 	}
-	if err := s.Publish(t.Context(), JobPK("JOB1"), "ORDER1", "k", PublishParams{}); !errors.Is(err, ErrNotPending) {
+	if err := s.Publish(t.Context(), WorkPK("JOB1"), "ORDER1", "k", PublishParams{}); !errors.Is(err, ErrNotPending) {
 		t.Fatalf("Publish err = %v", err)
 	}
-	if err := s.PublishFree(t.Context(), JobPK("JOB1"), PublishParams{}); !errors.Is(err, ErrNotPending) {
+	if err := s.PublishFree(t.Context(), WorkPK("JOB1"), PublishParams{}); !errors.Is(err, ErrNotPending) {
 		t.Fatalf("PublishFree err = %v", err)
 	}
 }
@@ -483,13 +483,13 @@ func TestSetOrderPropagatesOtherErrors(t *testing.T) {
 	want := errors.New("dynamo down")
 	s := mustNewStore(t, &fakeDB{updateErr: want})
 
-	if err := s.SetOrder(t.Context(), JobPK("JOB1"), "ORDER1", "ORDER2", 5000); !errors.Is(err, want) || errors.Is(err, ErrNotPending) || err.Error() == want.Error() {
+	if err := s.SetOrder(t.Context(), WorkPK("JOB1"), "ORDER1", "ORDER2", 5000); !errors.Is(err, want) || errors.Is(err, ErrNotPending) || err.Error() == want.Error() {
 		t.Fatalf("SetOrder err = %v, want wrapped %v", err, want)
 	}
-	if err := s.Publish(t.Context(), JobPK("JOB1"), "ORDER1", "k", PublishParams{}); !errors.Is(err, want) || errors.Is(err, ErrNotPending) || err.Error() == want.Error() {
+	if err := s.Publish(t.Context(), WorkPK("JOB1"), "ORDER1", "k", PublishParams{}); !errors.Is(err, want) || errors.Is(err, ErrNotPending) || err.Error() == want.Error() {
 		t.Fatalf("Publish err = %v, want wrapped %v", err, want)
 	}
-	if err := s.PublishFree(t.Context(), JobPK("JOB1"), PublishParams{}); !errors.Is(err, want) || errors.Is(err, ErrNotPending) || err.Error() == want.Error() {
+	if err := s.PublishFree(t.Context(), WorkPK("JOB1"), PublishParams{}); !errors.Is(err, want) || errors.Is(err, ErrNotPending) || err.Error() == want.Error() {
 		t.Fatalf("PublishFree err = %v, want wrapped %v", err, want)
 	}
 }
@@ -502,7 +502,7 @@ func TestPutReport(t *testing.T) {
 		SK:            ReportSK("2026-01-01T00:00:00Z", "REP1"),
 		EntityType:    EntityReport,
 		ID:            "REP1",
-		ListingKind:   EntityJob,
+		ListingKind:   EntityWork,
 		ListingID:     "JOB1",
 		ListingTitle:  "English Teacher",
 		ReporterEmail: "alice@example.com",
@@ -578,14 +578,14 @@ func TestListingExpiryFieldsRoundTrip(t *testing.T) {
 		t.Parallel()
 		db := &fakeDB{}
 		s := mustNewStore(t, db)
-		if err := s.PutJob(t.Context(), JobItem{ID: "J1", ExpiresAt: 100, PinnedUntil: 200}); err != nil {
+		if err := s.PutWork(t.Context(), WorkItem{ID: "J1", ExpiresAt: 100, PinnedUntil: 200}); err != nil {
 			t.Fatal(err)
 		}
 		if str(db.put.Item["expiresAt"]) != "100" || str(db.put.Item["pinnedUntil"]) != "200" {
 			t.Fatalf("put job attrs = %v", db.put.Item)
 		}
 		db.item = db.put.Item
-		got, err := s.GetJob(t.Context(), "J1")
+		got, err := s.GetWork(t.Context(), "J1")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -593,7 +593,7 @@ func TestListingExpiryFieldsRoundTrip(t *testing.T) {
 			t.Fatalf("got job = %+v", got)
 		}
 
-		if err := s.PutJob(t.Context(), JobItem{ID: "J2"}); err != nil {
+		if err := s.PutWork(t.Context(), WorkItem{ID: "J2"}); err != nil {
 			t.Fatal(err)
 		}
 		if _, ok := db.put.Item["expiresAt"]; ok {
@@ -608,11 +608,11 @@ func TestListingExpiryFieldsRoundTrip(t *testing.T) {
 		t.Parallel()
 		db := &fakeDB{}
 		s := mustNewStore(t, db)
-		if err := s.PutMarket(t.Context(), MarketItem{ID: "M1", ExpiresAt: 300, PinnedUntil: 400}); err != nil {
+		if err := s.PutForSale(t.Context(), ForSaleItem{ID: "M1", ExpiresAt: 300, PinnedUntil: 400}); err != nil {
 			t.Fatal(err)
 		}
 		db.item = db.put.Item
-		got, err := s.GetMarket(t.Context(), "M1")
+		got, err := s.GetForSale(t.Context(), "M1")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -644,14 +644,14 @@ func TestRemove(t *testing.T) {
 	t.Run("removes published listing when token hash matches", func(t *testing.T) {
 		t.Parallel()
 		db := &fakeDB{}
-		err := mustNewStore(t, db).Remove(t.Context(), JobPK("JOB1"), "hash123", "2026-12-04T00:00:00Z", 1700000000)
+		err := mustNewStore(t, db).Remove(t.Context(), WorkPK("JOB1"), "hash123", "2026-12-04T00:00:00Z", 1700000000)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if db.update == nil {
 			t.Fatal("expected UpdateItem call")
 		}
-		if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "JOB#JOB1" || sk != SortKeyMeta {
+		if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "WORK#JOB1" || sk != SortKeyMeta {
 			t.Fatalf("key = (%q, %q)", pk, sk)
 		}
 		gotUpdate := resolveExpr(t, db.update.UpdateExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
@@ -669,7 +669,7 @@ func TestRemove(t *testing.T) {
 	t.Run("empty manageTokenHash rejected before calling db", func(t *testing.T) {
 		t.Parallel()
 		db := &fakeDB{}
-		err := mustNewStore(t, db).Remove(t.Context(), JobPK("JOB1"), "", "2026-12-04T00:00:00Z", 1700000000)
+		err := mustNewStore(t, db).Remove(t.Context(), WorkPK("JOB1"), "", "2026-12-04T00:00:00Z", 1700000000)
 		if !errors.Is(err, ErrNotPublished) {
 			t.Fatalf("err = %v, want ErrNotPublished", err)
 		}
@@ -681,7 +681,7 @@ func TestRemove(t *testing.T) {
 	t.Run("condition failure maps to ErrNotPublished", func(t *testing.T) {
 		t.Parallel()
 		db := &fakeDB{updateErr: &types.ConditionalCheckFailedException{}}
-		err := mustNewStore(t, db).Remove(t.Context(), JobPK("JOB1"), "hash123", "2026-12-04T00:00:00Z", 1700000000)
+		err := mustNewStore(t, db).Remove(t.Context(), WorkPK("JOB1"), "hash123", "2026-12-04T00:00:00Z", 1700000000)
 		if !errors.Is(err, ErrNotPublished) {
 			t.Fatalf("err = %v, want ErrNotPublished", err)
 		}
@@ -691,7 +691,7 @@ func TestRemove(t *testing.T) {
 		t.Parallel()
 		want := errors.New("dynamo down")
 		db := &fakeDB{updateErr: want}
-		err := mustNewStore(t, db).Remove(t.Context(), JobPK("JOB1"), "hash123", "2026-12-04T00:00:00Z", 1700000000)
+		err := mustNewStore(t, db).Remove(t.Context(), WorkPK("JOB1"), "hash123", "2026-12-04T00:00:00Z", 1700000000)
 		if !errors.Is(err, want) || errors.Is(err, ErrNotPublished) || err.Error() == want.Error() {
 			t.Fatalf("err = %v, want wrapped %v", err, want)
 		}
@@ -704,14 +704,14 @@ func TestManageFieldsRoundTrip(t *testing.T) {
 		t.Parallel()
 		db := &fakeDB{}
 		s := mustNewStore(t, db)
-		if err := s.PutJob(t.Context(), JobItem{ID: "J1", ManageTokenHash: "h1", RemovedAt: "2026-12-04T00:00:00Z"}); err != nil {
+		if err := s.PutWork(t.Context(), WorkItem{ID: "J1", ManageTokenHash: "h1", RemovedAt: "2026-12-04T00:00:00Z"}); err != nil {
 			t.Fatal(err)
 		}
 		if str(db.put.Item["manageTokenHash"]) != "h1" || str(db.put.Item["removedAt"]) != "2026-12-04T00:00:00Z" {
 			t.Fatalf("put job attrs = %v", db.put.Item)
 		}
 		db.item = db.put.Item
-		got, err := s.GetJob(t.Context(), "J1")
+		got, err := s.GetWork(t.Context(), "J1")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -719,7 +719,7 @@ func TestManageFieldsRoundTrip(t *testing.T) {
 			t.Fatalf("got job = %+v", got)
 		}
 
-		if err := s.PutJob(t.Context(), JobItem{ID: "J2"}); err != nil {
+		if err := s.PutWork(t.Context(), WorkItem{ID: "J2"}); err != nil {
 			t.Fatal(err)
 		}
 		if _, ok := db.put.Item["manageTokenHash"]; ok {
@@ -734,11 +734,11 @@ func TestManageFieldsRoundTrip(t *testing.T) {
 		t.Parallel()
 		db := &fakeDB{}
 		s := mustNewStore(t, db)
-		if err := s.PutMarket(t.Context(), MarketItem{ID: "M1", ManageTokenHash: "h2", RemovedAt: "2026-12-04T00:00:00Z"}); err != nil {
+		if err := s.PutForSale(t.Context(), ForSaleItem{ID: "M1", ManageTokenHash: "h2", RemovedAt: "2026-12-04T00:00:00Z"}); err != nil {
 			t.Fatal(err)
 		}
 		db.item = db.put.Item
-		got, err := s.GetMarket(t.Context(), "M1")
+		got, err := s.GetForSale(t.Context(), "M1")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -775,7 +775,7 @@ func TestPutRelay(t *testing.T) {
 			SK:           SortKeyMeta,
 			EntityType:   EntityRelay,
 			Token:        "tok123",
-			ListingKind:  EntityMarket,
+			ListingKind:  EntityForSale,
 			ListingID:    "M1",
 			ListingTitle: "Used Bike",
 			ListingURL:   "https://pyeonhee.com/market/M1",
@@ -825,7 +825,7 @@ func TestClaimRelay(t *testing.T) {
 		SK:           SortKeyMeta,
 		EntityType:   EntityRelay,
 		Token:        "tok123",
-		ListingKind:  EntityMarket,
+		ListingKind:  EntityForSale,
 		ListingID:    "M1",
 		ListingTitle: "Used Bike",
 		ListingURL:   "https://pyeonhee.com/market/M1",

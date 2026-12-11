@@ -1,11 +1,10 @@
-export { JobDetails } from "./JobDetail";
-export { MarketDetail } from "./MarketDetail";
+export { WorkDetail } from "./WorkDetail";
+export { ForSaleDetail } from "./ForSaleDetail";
 export { ServiceDetail } from "./ServiceDetail";
 export { LIST_STALE_TIME, listingsQueryOptions } from "./queries";
 export type {
-  JobItem,
+  ForSaleItem,
   ListingsResponse,
-  MarketItem,
-  Service,
   ServiceItem,
+  WorkItem,
 } from "./types";

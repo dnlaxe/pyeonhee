@@ -45,7 +45,7 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 		domain:           cfg.SiteDomain,
 		certificateARN:   cfg.SiteCertificateARN,
 	})
-	api.fn.AddEnvironment(jsii.String("MEDIA_BASE_URL"), jsii.String(siteURL), nil)
+	api.fn.AddEnvironment(jsii.String("SITE_URL"), jsii.String(siteURL), nil)
 	alertsTopic := newObservabilityResources(stack, api.fn, api.httpApi, observabilityConfig{
 		alertEmail:       cfg.AlertEmail,
 		monthlyBudgetUSD: cfg.MonthlyBudgetUSD,

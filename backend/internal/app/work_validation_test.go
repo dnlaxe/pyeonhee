@@ -7,8 +7,8 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
 )
 
-func validCreateJobRequest() CreateJobRequest {
-	return CreateJobRequest{
+func validCreateWorkRequest() CreateWorkRequest {
+	return CreateWorkRequest{
 		Email:          "poster@example.com",
 		EmailOption:    "hide",
 		Title:          "English teacher",
@@ -21,37 +21,37 @@ func validCreateJobRequest() CreateJobRequest {
 	}
 }
 
-func TestCreateJobRequestValidate(t *testing.T) {
+func TestCreateWorkRequestValidate(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name      string
-		modify    func(r *CreateJobRequest)
+		modify    func(r *CreateWorkRequest)
 		wantField string
 	}{
-		{"valid", func(r *CreateJobRequest) {}, ""},
-		{"missing email", func(r *CreateJobRequest) { r.Email = "" }, "email"},
-		{"incomplete email", func(r *CreateJobRequest) { r.Email = "name@" }, "email"},
-		{"email too long", func(r *CreateJobRequest) { r.Email = strings.Repeat("a", maxEmailLength) + "@b.co" }, "email"},
-		{"unknown email option", func(r *CreateJobRequest) { r.EmailOption = "maybe" }, "emailOption"},
-		{"missing title", func(r *CreateJobRequest) { r.Title = "" }, "title"},
-		{"title too short", func(r *CreateJobRequest) { r.Title = "a" }, "title"},
-		{"title too long", func(r *CreateJobRequest) { r.Title = strings.Repeat("a", maxTitleLength+1) }, "title"},
-		{"location too short", func(r *CreateJobRequest) { r.Location = "a" }, "location"},
-		{"unknown employment type", func(r *CreateJobRequest) { r.EmploymentType = "Astronaut" }, "employmentType"},
-		{"old lowercase track", func(r *CreateJobRequest) { r.Track = "teaching" }, "track"},
-		{"area from other track", func(r *CreateJobRequest) { r.Area = "Tech, IT & Data" }, "area"},
-		{"unknown korean level", func(r *CreateJobRequest) { r.Korean = "no korean lol" }, "korean"},
-		{"short description", func(r *CreateJobRequest) { r.Description = "too short" }, "description"},
-		{"korean description counts characters", func(r *CreateJobRequest) { r.Description = strings.Repeat("가", 20) }, "description"},
-		{"bad logo type", func(r *CreateJobRequest) { r.Logo = &photo.Spec{ContentType: "image/gif", ContentLength: 100} }, "logo"},
-		{"oversized logo", func(r *CreateJobRequest) {
+		{"valid", func(r *CreateWorkRequest) {}, ""},
+		{"missing email", func(r *CreateWorkRequest) { r.Email = "" }, "email"},
+		{"incomplete email", func(r *CreateWorkRequest) { r.Email = "name@" }, "email"},
+		{"email too long", func(r *CreateWorkRequest) { r.Email = strings.Repeat("a", maxEmailLength) + "@b.co" }, "email"},
+		{"unknown email option", func(r *CreateWorkRequest) { r.EmailOption = "maybe" }, "emailOption"},
+		{"missing title", func(r *CreateWorkRequest) { r.Title = "" }, "title"},
+		{"title too short", func(r *CreateWorkRequest) { r.Title = "a" }, "title"},
+		{"title too long", func(r *CreateWorkRequest) { r.Title = strings.Repeat("a", maxTitleLength+1) }, "title"},
+		{"location too short", func(r *CreateWorkRequest) { r.Location = "a" }, "location"},
+		{"unknown employment type", func(r *CreateWorkRequest) { r.EmploymentType = "Astronaut" }, "employmentType"},
+		{"old lowercase track", func(r *CreateWorkRequest) { r.Track = "teaching" }, "track"},
+		{"area from other track", func(r *CreateWorkRequest) { r.Area = "Tech, IT & Data" }, "area"},
+		{"unknown korean level", func(r *CreateWorkRequest) { r.Korean = "no korean lol" }, "korean"},
+		{"short description", func(r *CreateWorkRequest) { r.Description = "too short" }, "description"},
+		{"korean description counts characters", func(r *CreateWorkRequest) { r.Description = strings.Repeat("가", 20) }, "description"},
+		{"bad logo type", func(r *CreateWorkRequest) { r.Logo = &photo.Spec{ContentType: "image/gif", ContentLength: 100} }, "logo"},
+		{"oversized logo", func(r *CreateWorkRequest) {
 			r.Logo = &photo.Spec{ContentType: "image/png", ContentLength: photo.MaxBytes + 1}
 		}, "logo"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			req := validCreateJobRequest()
+			req := validCreateWorkRequest()
 			tt.modify(&req)
 			errs := req.validate()
 
@@ -68,9 +68,9 @@ func TestCreateJobRequestValidate(t *testing.T) {
 	}
 }
 
-func TestCreateJobRequestNormalizeTrimsBeforeValidate(t *testing.T) {
+func TestCreateWorkRequestNormalizeTrimsBeforeValidate(t *testing.T) {
 	t.Parallel()
-	req := validCreateJobRequest()
+	req := validCreateWorkRequest()
 	req.Title = "   "
 	req.Email = "  poster@example.com  "
 
@@ -85,7 +85,7 @@ func TestCreateJobRequestNormalizeTrimsBeforeValidate(t *testing.T) {
 	}
 }
 
-func TestCreateJobRequestValidateOptions(t *testing.T) {
+func TestCreateWorkRequestValidateOptions(t *testing.T) {
 	t.Parallel()
 	validEmploymentTypes := []string{
 		"Full-Time",
@@ -96,7 +96,7 @@ func TestCreateJobRequestValidateOptions(t *testing.T) {
 	}
 	for _, emp := range validEmploymentTypes {
 		t.Run("employment/valid/"+emp, func(t *testing.T) {
-			req := validCreateJobRequest()
+			req := validCreateWorkRequest()
 			req.EmploymentType = emp
 			if errs := req.validate(); len(errs) != 0 {
 				t.Fatalf("employmentType %q: want no errors, got %v", emp, errs)
@@ -105,7 +105,7 @@ func TestCreateJobRequestValidateOptions(t *testing.T) {
 	}
 	for _, emp := range []string{"Full Time", "Part Time"} {
 		t.Run("employment/invalid/"+emp, func(t *testing.T) {
-			req := validCreateJobRequest()
+			req := validCreateWorkRequest()
 			req.EmploymentType = emp
 			errs := req.validate()
 			if _, ok := errs["employmentType"]; !ok || len(errs) != 1 {
@@ -126,7 +126,7 @@ func TestCreateJobRequestValidateOptions(t *testing.T) {
 	}
 	for _, area := range validTeachingAreas {
 		t.Run("teaching/valid/"+area, func(t *testing.T) {
-			req := validCreateJobRequest()
+			req := validCreateWorkRequest()
 			req.Track = "Teaching"
 			req.Area = area
 			if errs := req.validate(); len(errs) != 0 {
@@ -136,7 +136,7 @@ func TestCreateJobRequestValidateOptions(t *testing.T) {
 	}
 	for _, area := range []string{"English Teaching", "Kindergarten", "High School", "Private Tutoring"} {
 		t.Run("teaching/invalid/"+area, func(t *testing.T) {
-			req := validCreateJobRequest()
+			req := validCreateWorkRequest()
 			req.Track = "Teaching"
 			req.Area = area
 			errs := req.validate()
@@ -160,7 +160,7 @@ func TestCreateJobRequestValidateOptions(t *testing.T) {
 	}
 	for _, area := range validNonTeachingAreas {
 		t.Run("non-teaching/valid/"+area, func(t *testing.T) {
-			req := validCreateJobRequest()
+			req := validCreateWorkRequest()
 			req.Track = "Non-teaching"
 			req.Area = area
 			if errs := req.validate(); len(errs) != 0 {
@@ -170,7 +170,7 @@ func TestCreateJobRequestValidateOptions(t *testing.T) {
 	}
 	for _, area := range []string{"Front End", "Back End", "Accounting", "Sports"} {
 		t.Run("non-teaching/invalid/"+area, func(t *testing.T) {
-			req := validCreateJobRequest()
+			req := validCreateWorkRequest()
 			req.Track = "Non-teaching"
 			req.Area = area
 			errs := req.validate()
@@ -188,7 +188,7 @@ func TestCreateJobRequestValidateOptions(t *testing.T) {
 	}
 	for _, level := range validKoreanLevels {
 		t.Run("korean/valid/"+level, func(t *testing.T) {
-			req := validCreateJobRequest()
+			req := validCreateWorkRequest()
 			req.Korean = level
 			if errs := req.validate(); len(errs) != 0 {
 				t.Fatalf("korean %q: want no errors, got %v", level, errs)
@@ -197,7 +197,7 @@ func TestCreateJobRequestValidateOptions(t *testing.T) {
 	}
 	for _, level := range []string{"No Korean required", "Fluent Korean required"} {
 		t.Run("korean/invalid/"+level, func(t *testing.T) {
-			req := validCreateJobRequest()
+			req := validCreateWorkRequest()
 			req.Korean = level
 			errs := req.validate()
 			if _, ok := errs["korean"]; !ok || len(errs) != 1 {
