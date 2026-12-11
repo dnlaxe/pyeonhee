@@ -84,11 +84,11 @@ export function ServicePostForm() {
   const mutation = useMutation({
     mutationFn: async ({
       fields,
-      password,
+      botCheckToken,
       file,
     }: {
       fields: ServiceFields;
-      password: string;
+      botCheckToken: string;
       file?: File;
     }) => {
       const created = await createListing<ServiceErrors>(
@@ -107,7 +107,7 @@ export function ServicePostForm() {
           logo: file ? toPhotoSpec(file) : undefined,
           pinned: fields.pinned,
         },
-        password,
+        botCheckToken,
       );
       if (created.kind !== "created") return created;
 
@@ -129,7 +129,7 @@ export function ServicePostForm() {
     mutationFn: (remaining: PendingUpload[]) => uploadAllPhotos(remaining),
   });
 
-  function submitService(password: string) {
+  function submitService(botCheckToken: string) {
     if (!fields) return;
     setBotCheckError("");
     setFailedUpload(null);
@@ -137,7 +137,7 @@ export function ServicePostForm() {
     mutation.mutate(
       {
         fields,
-        password,
+        botCheckToken,
         file: photos[0]?.file,
       },
       {

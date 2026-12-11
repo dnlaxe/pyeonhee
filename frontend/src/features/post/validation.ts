@@ -5,7 +5,7 @@ import {
   formatWhatsApp,
 } from "../listings/serviceContacts";
 
-export type JobErrors = {
+export type WorkErrors = {
   email?: string;
   emailOption?: string;
   title?: string;
@@ -15,12 +15,12 @@ export type JobErrors = {
   area?: string;
   korean?: string;
   description?: string;
-  logo?: string,
+  logo?: string;
 };
 
-export function validateJob(data: FormData): JobErrors {
-  const errors: JobErrors = {};
-  const rules = formRules.jobs;
+export function validateWork(data: FormData): WorkErrors {
+  const errors: WorkErrors = {};
+  const rules = formRules.work;
 
   const email = String(data.get("email") ?? "").trim();
   const emailOption = String(data.get("emailOption") ?? "").trim();
@@ -67,7 +67,7 @@ export function validateJob(data: FormData): JobErrors {
   if (!(track in rules.track.options)) {
     errors.track = "Choose teaching or non-teaching.";
   } else if (!rules.track.options[track].includes(area)) {
-    errors.area = "Choose a job area.";
+    errors.area = "Choose a work area.";
   }
 
   if (!rules.korean.options.includes(korean)) {
@@ -77,7 +77,7 @@ export function validateJob(data: FormData): JobErrors {
   if (description === "") {
     errors.description = "Add a description.";
   } else if (description.length < rules.description.minLength) {
-    errors.description = "Add a little more detail about the job.";
+    errors.description = "Add a little more detail about the work.";
   } else if (description.length > rules.description.maxLength) {
     errors.description = "Shorten the description.";
   }
@@ -85,7 +85,7 @@ export function validateJob(data: FormData): JobErrors {
   return errors;
 }
 
-export type MarketErrors = {
+export type ForSaleErrors = {
   email?: string;
   emailOption?: string;
   title?: string;
@@ -96,9 +96,9 @@ export type MarketErrors = {
   images?: string;
 };
 
-export function validateMarket(data: FormData): MarketErrors {
-  const errors: MarketErrors = {};
-  const rules = formRules.market;
+export function validateForSale(data: FormData): ForSaleErrors {
+  const errors: ForSaleErrors = {};
+  const rules = formRules.forSale;
 
   const email = String(data.get("email") ?? "").trim();
   const emailOption = String(data.get("emailOption") ?? "").trim();

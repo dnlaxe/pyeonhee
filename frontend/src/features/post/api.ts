@@ -20,7 +20,7 @@ export function toPhotoSpec(file: File): PhotoSpec {
   return { contentType: file.type, contentLength: file.size };
 }
 
-export type JobFields = {
+export type WorkFields = {
   email: string;
   emailOption: string;
   title: string;
@@ -34,7 +34,7 @@ export type JobFields = {
   pinned: boolean;
 };
 
-export type MarketFields = {
+export type ForSaleFields = {
   email: string;
   emailOption: string;
   title: string;
@@ -69,12 +69,12 @@ type CreateResult<Errors> =
 export async function createListing<Errors>(
   path: string,
   fields: object,
-  password: string,
+  botCheckToken: string,
 ): Promise<CreateResult<Errors>> {
   const res = await fetch(`/api${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...fields, password }),
+    body: JSON.stringify({ ...fields, botCheckToken }),
   });
 
   if (

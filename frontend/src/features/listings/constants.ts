@@ -1,4 +1,4 @@
-export const marketFilters = [
+export const forSaleCategories = [
   "Furniture",
   "Appliances",
   "Electronics",
@@ -11,9 +11,9 @@ export const marketFilters = [
   "Other",
 ] as const;
 
-export type MarketTag = (typeof marketFilters)[number];
+export type ForSaleTag = (typeof forSaleCategories)[number];
 
-export const serviceFilters = [
+export const serviceCategories = [
   "Visa & Legal",
   "Tax & Accounting",
   "Housing",
@@ -26,4 +26,4 @@ export const serviceFilters = [
   "Other",
 ] as const;
 
-export type ServiceTag = (typeof serviceFilters)[number];
+export type ServiceTag = (typeof serviceCategories)[number];

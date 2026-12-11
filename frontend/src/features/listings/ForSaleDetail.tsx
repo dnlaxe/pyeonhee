@@ -10,27 +10,27 @@ import {
   PinIcon,
   useDocumentTitle,
 } from "../../shared";
-import { marketDetailQueryOptions } from "./queries";
+import { forSaleDetailQueryOptions } from "./queries";
 import { DetailSkeleton } from "./DetailSkeleton";
 import { MediaGallery } from "./MediaGallery";
-import styles from "./MarketDetail.module.css";
+import styles from "./ForSaleDetail.module.css";
 import { SimilarPosts } from "../feed";
 
-export function MarketDetail() {
+export function ForSaleDetail() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
 
   const {
-    data: market,
+    data: item,
     isPending,
     error,
     refetch,
-  } = useQuery(marketDetailQueryOptions(queryClient, id));
+  } = useQuery(forSaleDetailQueryOptions(queryClient, id));
 
-  useDocumentTitle(market?.title);
+  useDocumentTitle(item?.title);
 
   if (isPending) {
-    return <DetailSkeleton kind="market" />;
+    return <DetailSkeleton kind="for-sale" />;
   }
 
   if (error) {
@@ -47,47 +47,47 @@ export function MarketDetail() {
     );
   }
 
-  if (!market) {
-    return <Navigate to="/?kind=market" replace />;
+  if (!item) {
+    return <Navigate to="/?kind=for-sale" replace />;
   }
 
-  const paragraphs = market.description.split("\n").filter(Boolean);
+  const paragraphs = item.description.split("\n").filter(Boolean);
 
   return (
     <main>
       <article className="pt-5 pb-20 md:pt-7">
         <Container narrow>
-          <MediaGallery key={`gallery-${market.id}`} images={market.images} />
+          <MediaGallery key={`gallery-${item.id}`} images={item.images} />
           <h1 className={styles.title}>
-            {market.pinned ? (
+            {item.pinned ? (
               <span className="pin-detail" aria-label="Pinned">
                 <PinIcon />
               </span>
             ) : null}
-            {market.title}
+            {item.title}
           </h1>
           <p className="text-meta m-0 mb-2">
-            {formatTimeSince(market.createdAt)}
+            {formatTimeSince(item.createdAt)}
           </p>
-          {market.price ? <p className={styles.price}>{market.price}</p> : null}
-          <TagList tags={market.tags} extraClass="mb-7" />
+          {item.price ? <p className={styles.price}>{item.price}</p> : null}
+          <TagList tags={item.tags} extraClass="mb-7" />
           <Prose paragraphs={paragraphs} />
           <ContactForm
-            key={`contact-${market.id}`}
+            key={`contact-${item.id}`}
             actionLabel="Contact"
             extraClass="mt-8"
-            email={market.email}
-            kind="market"
-            id={market.id}
+            email={item.email}
+            kind="for-sale"
+            id={item.id}
           />
           <p className="m-0 mt-4">
-            <Link to={`/report/market/${market.id}`} className="link-muted">
+            <Link to={`/report/for-sale/${item.id}`} className="link-muted">
               Report this post
             </Link>
           </p>
         </Container>
       </article>
-      <SimilarPosts kind="market" excludeId={market.id} />
+      <SimilarPosts kind="for-sale" excludeId={item.id} />
     </main>
   );
 }

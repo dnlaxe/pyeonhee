@@ -20,29 +20,27 @@ import {
   createListing,
   toPhotoSpec,
   uploadAllPhotos,
-  type JobFields,
+  type ForSaleFields,
   type PendingUpload,
 } from "./api";
-import { validateJob, type JobErrors } from "./validation";
+import { validateForSale, type ForSaleErrors } from "./validation";
 import { PinField } from "./PinField";
 import { useFinalizeListing } from "./useFinalizeListing";
 
-type JobDraft = {
+type ForSaleDraft = {
   email: string;
   emailOption: string;
   title: string;
   location: string;
-  employmentType: string;
-  track: "Teaching" | "Non-teaching" | "";
-  area: string;
-  korean: string;
+  category: string;
+  price: string;
   description: string;
   pinned: boolean;
   method: string;
 };
 
-function readJobDraft(): JobDraft | null {
-  const raw = sessionStorage.getItem("jobDraft");
+function readForSaleDraft(): ForSaleDraft | null {
+  const raw = sessionStorage.getItem("forSaleDraft");
   if (!raw) return null;
   try {
     return JSON.parse(raw);
@@ -51,20 +49,25 @@ function readJobDraft(): JobDraft | null {
   }
 }
 
-export function JobPostForm() {
-  const [draft] = useState(readJobDraft);
-  const [track, setTrack] = useState<"Teaching" | "Non-teaching" | "">(
-    draft?.track ?? "",
-  );
+export function ForSalePostForm() {
+  const photoRules = formRules.forSale.photos;
+  const MAX_PHOTOS = photoRules.max;
+  const [draft] = useState(readForSaleDraft);
   const pinsEnabled = formRules.payment.pinsEnabled;
   const [pinned, setPinned] = useState(
     () => pinsEnabled && (draft?.pinned ?? false),
   );
   const paymentMethodId = useId();
-  const [errors, setErrors] = useState<JobErrors>({});
+  const { photos, addPhotos, removePhoto } = usePhotoFiles(photoRules);
+  const [errors, setErrors] = useState<ForSaleErrors>({});
   const [submitted, setSubmitted] = useState(false);
-  const areas = track === "" ? [] : formRules.jobs.track.options[track];
+  const [fields, setFields] = useState<ForSaleDraft | null>(null);
   const [ready, setReady] = useState(false);
+  const [botCheckError, setBotCheckError] = useState("");
+  const [failedUpload, setFailedUpload] = useState<{
+    id: string;
+    remaining: PendingUpload[];
+  } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const {
     finalize,
@@ -73,54 +76,45 @@ export function JobPostForm() {
     isPublishing,
     publishError,
     failedPublishId,
-  } = useFinalizeListing("job", "jobDraft");
-
-  const photoRules = formRules.jobs.photos;
-  const MAX_PHOTOS = photoRules.max;
-  const { photos, addPhotos, removePhoto } = usePhotoFiles(photoRules);
-
-  const [fields, setFields] = useState<JobDraft | null>(null);
-  const [botCheckError, setBotCheckError] = useState("");
-  const [failedUpload, setFailedUpload] = useState<{
-    id: string;
-    remaining: PendingUpload[];
-  } | null>(null);
+  } = useFinalizeListing("for-sale", "forSaleDraft");
 
   const mutation = useMutation({
     mutationFn: async ({
       fields,
-      password,
-      file,
+      botCheckToken,
+      files,
     }: {
-      fields: JobFields;
-      password: string;
-      file?: File;
+      fields: ForSaleFields;
+      botCheckToken: string;
+      files: File[];
     }) => {
-      const created = await createListing<JobErrors>(
-        "/jobs",
+      const created = await createListing<ForSaleErrors>(
+        "/for-sale",
         {
           email: fields.email,
           emailOption: fields.emailOption,
           title: fields.title,
           location: fields.location,
-          employmentType: fields.employmentType,
-          track: fields.track,
-          area: fields.area,
-          korean: fields.korean,
+          category: fields.category,
+          price: fields.price,
           description: fields.description,
           pinned: fields.pinned,
-          logo: file ? toPhotoSpec(file) : undefined,
+          images: files.length > 0 ? files.map(toPhotoSpec) : undefined,
         },
-        password,
+        botCheckToken,
       );
       if (created.kind !== "created") return created;
 
-      if (file) {
-        const upload = created.uploads[0];
-        if (!upload) throw new Error("Missing upload URL.");
-        const remaining = await uploadAllPhotos([
-          { file, uploadUrl: upload.uploadUrl },
-        ]);
+      if (files.length > 0) {
+        if (created.uploads.length !== files.length) {
+          throw new Error("Missing upload URL.");
+        }
+        const remaining = await uploadAllPhotos(
+          files.map((file, i) => ({
+            file,
+            uploadUrl: created.uploads[i].uploadUrl,
+          })),
+        );
         if (remaining.length > 0) {
           return { kind: "uploadFailed" as const, id: created.id, remaining };
         }
@@ -133,13 +127,17 @@ export function JobPostForm() {
     mutationFn: (remaining: PendingUpload[]) => uploadAllPhotos(remaining),
   });
 
-  function submitJob(password: string) {
+  function submitForSale(botCheckToken: string) {
     if (!fields) return;
     setBotCheckError("");
     setFailedUpload(null);
     resetPublish();
     mutation.mutate(
-      { fields, password, file: photos[0]?.file },
+      {
+        fields,
+        botCheckToken,
+        files: photos.map((p) => p.file),
+      },
       {
         onSuccess: (result) => {
           if (result.kind === "botCheckFailed") {
@@ -181,8 +179,8 @@ export function JobPostForm() {
     addPhotos(e, (photoError) => {
       setErrors((prev) => {
         const next = { ...prev };
-        if (photoError) next.logo = photoError;
-        else delete next.logo;
+        if (photoError) next.images = photoError;
+        else delete next.images;
         return next;
       });
     });
@@ -195,7 +193,7 @@ export function JobPostForm() {
         noValidate
         onSubmit={(e) => {
           const data = new FormData(e.currentTarget);
-          const next = validateJob(data);
+          const next = validateForSale(data);
           setSubmitted(true);
           setErrors(next);
           if (Object.keys(next).length > 0) {
@@ -207,11 +205,8 @@ export function JobPostForm() {
             emailOption: String(data.get("emailOption") ?? ""),
             title: String(data.get("title") ?? ""),
             location: String(data.get("location") ?? ""),
-            employmentType: String(data.get("employmentType") ?? ""),
-            track: String(data.get("track") ?? "") as
-              "Teaching" | "Non-teaching" | "",
-            area: String(data.get("area") ?? ""),
-            korean: String(data.get("korean") ?? ""),
+            category: String(data.get("category") ?? ""),
+            price: String(data.get("price") ?? ""),
             description: String(data.get("description") ?? ""),
             pinned: pinsEnabled && data.get("pinned") === "on",
             method: String(data.get("method") ?? ""),
@@ -221,13 +216,7 @@ export function JobPostForm() {
         onChange={(e) => {
           if (!submitted) return;
           const data = new FormData(e.currentTarget);
-          if (
-            e.target instanceof HTMLSelectElement &&
-            e.target.name === "track"
-          ) {
-            data.set("area", "");
-          }
-          setErrors(validateJob(data));
+          setErrors(validateForSale(data));
         }}
       >
         <fieldset
@@ -252,7 +241,7 @@ export function JobPostForm() {
           <RadioGroup
             legend="Email options:"
             name="emailOption"
-            options={formRules.jobs.emailOption.options}
+            options={formRules.forSale.emailOption.options}
             defaultValue={draft?.emailOption === "show" ? "show" : "hide"}
             error={errors.emailOption}
           />
@@ -266,17 +255,6 @@ export function JobPostForm() {
               invalid={Boolean(errors.title)}
             />
           </FormField>
-
-          <PhotoUpload
-            label="Attach photo:"
-            error={errors.logo}
-            photos={photos}
-            max={MAX_PHOTOS}
-            accept={photoRules.allowedTypes.join(",")}
-            onChange={handlePhotosChange}
-            onRemove={removePhoto}
-          />
-
           <FormField label="Location:" error={errors.location}>
             <TextInput
               type="text"
@@ -286,86 +264,52 @@ export function JobPostForm() {
               invalid={Boolean(errors.location)}
             />
           </FormField>
-
-          <FormField label="Employment type:" error={errors.employmentType}>
+          <FormField label="Category:" error={errors.category}>
             <SelectInput
-              name="employmentType"
+              name="category"
               required
-              defaultValue={draft?.employmentType ?? ""}
-              invalid={Boolean(errors.employmentType)}
-            >
-              <option value="" disabled>
-                Select…
-              </option>
-              {formRules.jobs.employmentType.options.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </SelectInput>
-          </FormField>
-
-          <FormField label="Teaching / non-teaching:" error={errors.track}>
-            <SelectInput
-              name="track"
-              required
-              value={track}
-              invalid={Boolean(errors.track)}
-              onChange={(e) =>
-                setTrack(e.target.value as "Teaching" | "Non-teaching" | "")
+              defaultValue={
+                draft?.category &&
+                formRules.forSale.category.options.includes(draft.category)
+                  ? draft.category
+                  : ""
               }
+              invalid={Boolean(errors.category)}
             >
               <option value="" disabled>
                 Select…
               </option>
-              {Object.keys(formRules.jobs.track.options).map((t) => (
-                <option key={t} value={t}>
-                  {t}
+              {formRules.forSale.category.options.map((c) => (
+                <option key={c} value={c}>
+                  {c}
                 </option>
               ))}
             </SelectInput>
           </FormField>
 
-          <FormField label="Job area:" error={errors.area}>
-            <SelectInput
-              name="area"
+          <FormField label="Price:" error={errors.price}>
+            <TextInput
+              type="text"
+              name="price"
               required
-              disabled={!track}
-              key={track || "none"}
-              defaultValue={draft?.area ?? ""}
-              invalid={Boolean(errors.area)}
-            >
-              <option value="" disabled>
-                {track ? "Select…" : "Select teaching / non-teaching first"}
-              </option>
-              {track &&
-                areas.map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-            </SelectInput>
+              placeholder="e.g. ₩50,000, Free, or Negotiable"
+              defaultValue={draft?.price ?? ""}
+              invalid={Boolean(errors.price)}
+            />
           </FormField>
 
-          <FormField label="Korean requirement:" error={errors.korean}>
-            <SelectInput
-              name="korean"
-              required
-              defaultValue={draft?.korean ?? ""}
-              invalid={Boolean(errors.korean)}
-            >
-              <option value="" disabled>
-                Select…
-              </option>
-              {formRules.jobs.korean.options.map((k) => (
-                <option key={k} value={k}>
-                  {k}
-                </option>
-              ))}
-            </SelectInput>
-          </FormField>
+          <PhotoUpload
+            label="Attach photos:"
+            error={errors.images}
+            photos={photos}
+            max={MAX_PHOTOS}
+            accept={photoRules.allowedTypes.join(",")}
+            multiple
+            onChange={handlePhotosChange}
+            onRemove={removePhoto}
+          />
 
-          <FormField label="Post description:" error={errors.description}>
+          <FormField label="Description:" error={errors.description}>
             <TextareaInput
               name="description"
               rows={8}
@@ -378,12 +322,13 @@ export function JobPostForm() {
           {pinsEnabled ? (
             <>
               <PinField
-                label="Show at the top of the job board"
-                durationLabel={formRules.jobs.copy.durationLabel}
+                label="Show at the top of for sale"
+                durationLabel={formRules.forSale.copy.durationLabel}
                 checked={pinned}
                 onChange={setPinned}
                 controlsId={paymentMethodId}
               />
+
               {pinned ? (
                 <div id={paymentMethodId}>
                   <RadioGroup
@@ -397,6 +342,7 @@ export function JobPostForm() {
             </>
           ) : null}
         </fieldset>
+
         {!ready ? (
           <div className="mt-2 flex flex-col gap-2">
             <FormErrorSummary count={Object.keys(errors).length} />
@@ -440,7 +386,7 @@ export function JobPostForm() {
         </p>
       ) : ready && fields ? (
         <BotCheck
-          onSubmit={submitJob}
+          onSubmit={submitForSale}
           pending={mutation.isPending}
           error={botCheckError || mutation.error?.message || ""}
         />

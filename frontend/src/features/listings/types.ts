@@ -1,6 +1,6 @@
-import type { MarketTag, ServiceTag } from "./constants";
+import type { ForSaleTag, ServiceTag } from "./constants";
 
-export type JobItem = {
+export type WorkItem = {
   id: string;
   title: string;
   location: string;
@@ -13,13 +13,13 @@ export type JobItem = {
   createdAt: string;
 };
 
-export type MarketItem = {
+export type ForSaleItem = {
   id: string;
   title: string;
   location: string;
   description: string;
   images: string[];
-  tags: MarketTag[];
+  tags: ForSaleTag[];
   price: string;
   email?: string;
   pinned: boolean;
@@ -42,15 +42,13 @@ export type ServiceItem = {
   createdAt: string;
 };
 
-export type Service = ServiceItem;
-
 export type ListingsResponse = {
-  jobs: JobItem[];
-  market: MarketItem[];
-  services: Service[];
+  work: WorkItem[];
+  forSale: ForSaleItem[];
+  services: ServiceItem[];
 };
 
-export type ListingKind = "job" | "market" | "service";
+export type ListingKind = "work" | "for-sale" | "service";
 export type FeedKindFilter = ListingKind | "";
 
 export type FeedItem = {
@@ -67,7 +65,7 @@ export type FeedItem = {
 };
 
 export const listingKindLabel: Record<ListingKind, string> = {
-  job: "Work",
-  market: "For Sale",
+  work: "Work",
+  "for-sale": "For Sale",
   service: "Service",
 };

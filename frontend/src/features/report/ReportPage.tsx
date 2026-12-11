@@ -65,27 +65,27 @@ export function ReportPage() {
   const formRef = useRef<HTMLFormElement>(null);
 
   const path =
-    kind === "job"
-      ? `/jobs/${id}`
-      : kind === "market"
-        ? `/market/${id}`
+    kind === "work"
+      ? `/work/${id}`
+      : kind === "for-sale"
+        ? `/for-sale/${id}`
         : kind === "service"
           ? `/services/${id}`
           : null;
   const queryKey =
-    kind === "job" ? "jobs" : kind === "service" ? "services" : "market";
+    kind === "work" ? "work" : kind === "service" ? "services" : "for-sale";
   const backTo =
-    kind === "job"
-      ? `/jobs/${id}`
+    kind === "work"
+      ? `/work/${id}`
       : kind === "service"
         ? `/services/${id}`
-        : `/market/${id}`;
+        : `/for-sale/${id}`;
   const backLabel =
-    kind === "job"
-      ? "back to job"
+    kind === "work"
+      ? "back to work"
       : kind === "service"
         ? "back to service"
-        : "back to market";
+        : "back to for sale";
 
   const { data, isPending, error, refetch } = useQuery({
     queryKey: [queryKey, id] as const,
@@ -101,8 +101,8 @@ export function ReportPage() {
         listingsQueryOptions().queryKey,
       );
       if (!listings || !id) return undefined;
-      if (kind === "job") return listings.jobs.find((j) => j.id === id);
-      if (kind === "market") return listings.market.find((m) => m.id === id);
+      if (kind === "work") return listings.work.find((w) => w.id === id);
+      if (kind === "for-sale") return listings.forSale.find((m) => m.id === id);
       if (kind === "service") return listings.services.find((s) => s.id === id);
       return undefined;
     },
@@ -111,7 +111,7 @@ export function ReportPage() {
   });
 
   const submit = useMutation({
-    mutationFn: async (password: string) => {
+    mutationFn: async (botCheckToken: string) => {
       if (!fields || !kind || !id) throw new Error("missing fields");
       const res = await fetch("/api/report", {
         method: "POST",
@@ -121,7 +121,7 @@ export function ReportPage() {
           id,
           email: fields.email,
           message: fields.message,
-          password,
+          botCheckToken,
         }),
       });
       if (res.status === 401) return { kind: "botCheckFailed" as const };
@@ -292,9 +292,9 @@ export function ReportPage() {
 
               {ready ? (
                 <BotCheck
-                  onSubmit={(password) => {
+                  onSubmit={(botCheckToken) => {
                     setBotCheckError("");
-                    submit.mutate(password, {
+                    submit.mutate(botCheckToken, {
                       onSuccess: (result) => {
                         if (result.kind === "botCheckFailed") {
                           setBotCheckError("That password is wrong.");

@@ -13,7 +13,7 @@ export type ManageListing = {
 };
 
 export function isListingKind(value: string | undefined): value is ListingKind {
-  return value === "job" || value === "market" || value === "service";
+  return value === "work" || value === "for-sale" || value === "service";
 }
 
 function isManageStatus(value: unknown): value is ManageListingStatus {

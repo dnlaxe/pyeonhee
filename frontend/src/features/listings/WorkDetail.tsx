@@ -11,26 +11,26 @@ import {
   PinIcon,
   useDocumentTitle,
 } from "../../shared";
-import { jobDetailQueryOptions } from "./queries";
+import { workDetailQueryOptions } from "./queries";
 import { DetailSkeleton } from "./DetailSkeleton";
 import { SimilarPosts } from "../feed";
 
-export function JobDetails() {
+export function WorkDetail() {
   const { id } = useParams<{ id: string }>();
 
   const queryClient = useQueryClient();
 
   const {
-    data: job,
+    data: work,
     isPending,
     error,
     refetch,
-  } = useQuery(jobDetailQueryOptions(queryClient, id));
+  } = useQuery(workDetailQueryOptions(queryClient, id));
 
-  useDocumentTitle(job?.title);
+  useDocumentTitle(work?.title);
 
   if (isPending) {
-    return <DetailSkeleton kind="job" />;
+    return <DetailSkeleton kind="work" />;
   }
 
   if (error) {
@@ -47,50 +47,50 @@ export function JobDetails() {
     );
   }
 
-  if (!job) {
-    return <Navigate to="/?kind=job" replace />;
+  if (!work) {
+    return <Navigate to="/?kind=work" replace />;
   }
 
-  const paragraphs = job.description.split("\n").filter(Boolean);
+  const paragraphs = work.description.split("\n").filter(Boolean);
 
   return (
     <main>
       <article className="pt-5 pb-20 md:pt-7">
         <Container narrow>
           <div className="mb-5 flex items-start gap-5">
-            <ListingLogo src={job.logo} />
+            <ListingLogo src={work.logo} />
             <div className="min-w-0 flex-1">
               <h1 className="heading-page m-0">
-                {job.pinned ? (
+                {work.pinned ? (
                   <span className="pin-detail" aria-label="Pinned">
                     <PinIcon />
                   </span>
                 ) : null}
-                {job.title}
+                {work.title}
               </h1>
               <p className="text-meta m-0 mt-2">
-                {formatTimeSince(job.createdAt)}
+                {formatTimeSince(work.createdAt)}
               </p>
-              <TagList tags={job.tags} extraClass="mt-3" />
+              <TagList tags={work.tags} extraClass="mt-3" />
             </div>
           </div>
           <Prose paragraphs={paragraphs} />
           <ContactForm
-            key={job.id}
+            key={work.id}
             actionLabel="Apply"
             extraClass="mt-8"
-            email={job.email}
-            kind="job"
-            id={job.id}
+            email={work.email}
+            kind="work"
+            id={work.id}
           />
           <p className="m-0 mt-4">
-            <Link to={`/report/job/${job.id}`} className="link-muted">
+            <Link to={`/report/work/${work.id}`} className="link-muted">
               Report this post
             </Link>
           </p>
         </Container>
       </article>
-      <SimilarPosts kind="job" excludeId={job.id} />
+      <SimilarPosts kind="work" excludeId={work.id} />
     </main>
   );
 }

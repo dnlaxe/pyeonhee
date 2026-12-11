@@ -1,8 +1,8 @@
 import { Navigate, useParams } from "react-router";
 import { Container, FaqLink, PageHeader, useDocumentTitle } from "../../shared";
 import { config, postCopy } from "../../config";
-import { JobPostForm } from "./JobPostForm";
-import { MarketPostForm } from "./MarketPostForm";
+import { WorkPostForm } from "./WorkPostForm";
+import { ForSalePostForm } from "./ForSalePostForm";
 import { ServicePostForm } from "./ServicePostForm";
 
 export function PostFormPage() {
@@ -30,10 +30,10 @@ export function PostFormPage() {
               </>
             }
           />
-          {kind === "job" ? (
-            <JobPostForm />
-          ) : kind === "market" ? (
-            <MarketPostForm />
+          {kind === "work" ? (
+            <WorkPostForm />
+          ) : kind === "for-sale" ? (
+            <ForSalePostForm />
           ) : (
             <ServicePostForm />
           )}

@@ -12,8 +12,8 @@ import { config, postCopy } from "../../config";
 import styles from "./PostPage.module.css";
 
 const kindIcons = {
-  job: BriefcaseIcon,
-  market: BagIcon,
+  work: BriefcaseIcon,
+  "for-sale": BagIcon,
   service: UsersIcon,
 } as const;
 
@@ -30,10 +30,9 @@ export function PostPage() {
             title="Create a post"
             intro={
               <>
-                Choose what you want to post. Jobs go to the job board, market
-                posts to the marketplace, and services to English Services. See
-                our <FaqLink>FAQs</FaqLink> for posting guidelines and safety
-                tips.
+                Choose what you want to post. Work goes to Work, items to For
+                Sale, and services to English Services. See our{" "}
+                <FaqLink>FAQs</FaqLink> for posting guidelines and safety tips.
               </>
             }
           />

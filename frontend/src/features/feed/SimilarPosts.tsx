@@ -17,10 +17,10 @@ export function SimilarPosts({ kind, excludeId }: Props) {
   const { data: similar } = useQuery({
     ...listingsQueryOptions(),
     select: (data) => {
-      const jobs = kind === "job" ? data.jobs : [];
-      const market = kind === "market" ? data.market : [];
+      const work = kind === "work" ? data.work : [];
+      const forSale = kind === "for-sale" ? data.forSale : [];
       const services = kind === "service" ? data.services : [];
-      return toFeedItems(jobs, market, services)
+      return toFeedItems(work, forSale, services)
         .filter((item) => item.id !== excludeId)
         .slice(0, LIMIT);
     },

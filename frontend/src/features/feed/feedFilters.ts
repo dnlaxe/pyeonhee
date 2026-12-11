@@ -2,13 +2,13 @@ import {
   listingKindLabel,
   type FeedItem,
   type FeedKindFilter,
-  type JobItem,
-  type MarketItem,
-  type Service,
+  type ForSaleItem,
+  type ServiceItem,
+  type WorkItem,
 } from "../listings/types";
 
 export function parseKindParam(value: string | null): FeedKindFilter {
-  if (value === "job" || value === "market" || value === "service") {
+  if (value === "work" || value === "for-sale" || value === "service") {
     return value;
   }
   return "";
@@ -40,25 +40,25 @@ export function buildFeedSearchParams(
 }
 
 export function toFeedItems(
-  jobs: JobItem[],
-  items: MarketItem[],
-  services: Service[],
+  work: WorkItem[],
+  forSale: ForSaleItem[],
+  services: ServiceItem[],
 ): FeedItem[] {
   return [
-    ...jobs.map((job): FeedItem => ({
-      kind: "job",
-      id: job.id,
-      title: job.title,
-      description: job.description,
-      location: job.location ?? "",
-      thumbUrl: job.logo,
-      tags: job.tags,
-      pinned: job.pinned,
-      createdAt: job.createdAt,
-      href: `/jobs/${job.id}`,
+    ...work.map((w): FeedItem => ({
+      kind: "work",
+      id: w.id,
+      title: w.title,
+      description: w.description,
+      location: w.location ?? "",
+      thumbUrl: w.logo,
+      tags: w.tags,
+      pinned: w.pinned,
+      createdAt: w.createdAt,
+      href: `/work/${w.id}`,
     })),
-    ...items.map((item): FeedItem => ({
-      kind: "market",
+    ...forSale.map((item): FeedItem => ({
+      kind: "for-sale",
       id: item.id,
       title: item.title,
       description: item.description,
@@ -67,7 +67,7 @@ export function toFeedItems(
       tags: item.tags,
       pinned: item.pinned,
       createdAt: item.createdAt,
-      href: `/market/${item.id}`,
+      href: `/for-sale/${item.id}`,
     })),
     ...services.map((service): FeedItem => ({
       kind: "service",

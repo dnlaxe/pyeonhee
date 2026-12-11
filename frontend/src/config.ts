@@ -1,5 +1,5 @@
 export const config = {
-  postKinds: ["job", "market", "service"],
+  postKinds: ["work", "for-sale", "service"],
   feed: {
     initialCount: 20,
     batchSize: 20,
@@ -43,13 +43,13 @@ const BODY_RULE = { minLength: 40, maxLength: 5000 } as const;
 const SHORT_MESSAGE_RULE = { minLength: 10, maxLength: 2000 } as const;
 
 export const formRules = {
-  jobs: {
+  work: {
     copy: {
-      label: "Job",
-      title: "Post a job",
+      label: "Work",
+      title: "Post work",
       durationLabel: "2 months",
       privacy:
-        "Your job post may appear on the job board for foreigners living in Korea. Include only details you are comfortable sharing publicly. pyeonhee does not sell your information or use it for ads.",
+        "Your work post may appear on Pyeonhee for foreigners living in Korea. Include only details you are comfortable sharing publicly. pyeonhee does not sell your information or use it for ads.",
     },
     email: EMAIL_RULE,
     emailOption: {
@@ -116,13 +116,13 @@ export const formRules = {
     },
     description: BODY_RULE,
   },
-  market: {
+  forSale: {
     copy: {
-      label: "Market",
-      title: "Post to market",
+      label: "For Sale",
+      title: "Post an item for sale",
       durationLabel: "2 weeks",
       privacy:
-        "Your listing may appear on the market for foreigners living in Korea. Include only details you are comfortable sharing publicly. pyeonhee does not sell your information or use it for ads.",
+        "Your listing may appear on For Sale for foreigners living in Korea. Include only details you are comfortable sharing publicly. pyeonhee does not sell your information or use it for ads.",
     },
     email: EMAIL_RULE,
     emailOption: {
@@ -224,7 +224,7 @@ export const formRules = {
     message: SHORT_MESSAGE_RULE,
   },
   payment: {
-    // Must match backend/internal/app/checkout_handlers.go.
+    // Must match backend/internal/app/payment_handlers.go.
     pinsEnabled: import.meta.env.VITE_PINS_ENABLED === "true",
     pinFeeKRW: 5000,
     pinFeeLabel: "₩5,000",
@@ -233,8 +233,8 @@ export const formRules = {
 } as const;
 
 export const postCopy = {
-  job: formRules.jobs.copy,
-  market: formRules.market.copy,
+  work: formRules.work.copy,
+  "for-sale": formRules.forSale.copy,
   service: formRules.service.copy,
 } as const;
 
@@ -246,8 +246,8 @@ export type NavLink = {
 
 export const navLinks: NavLink[] = [
   { path: "/", label: "Latest posts" },
-  { path: "/?kind=job", label: "Work", accent: true },
-  { path: "/?kind=market", label: "For Sale", accent: true },
+  { path: "/?kind=work", label: "Work", accent: true },
+  { path: "/?kind=for-sale", label: "For Sale", accent: true },
   { path: "/?kind=service", label: "Services", accent: true },
   { path: "/post", label: "Post" },
   { path: "/faq", label: "FAQ" },

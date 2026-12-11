@@ -20,14 +20,14 @@ import {
 } from "./api";
 
 const detailPathPrefix: Record<ListingKind, string> = {
-  job: "/jobs",
-  market: "/market",
+  work: "/work",
+  "for-sale": "/for-sale",
   service: "/services",
 };
 
 const detailQueryPrefix: Record<ListingKind, string> = {
-  job: "jobs",
-  market: "market",
+  work: "work",
+  "for-sale": "for-sale",
   service: "services",
 };
 

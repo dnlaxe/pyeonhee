@@ -2,14 +2,14 @@ import { Navigate, useParams } from "react-router";
 import { Button, Container } from "../../shared";
 
 const liveCopy = {
-  job: { label: "job", path: "/jobs" },
-  market: { label: "item", path: "/market" },
+  work: { label: "work post", path: "/work" },
+  "for-sale": { label: "item", path: "/for-sale" },
   service: { label: "service", path: "/services" },
 } as const;
 
 export function PostPublishedPage() {
   const { kind, id } = useParams<{ kind?: string; id?: string }>();
-  if (!id || (kind !== "job" && kind !== "market" && kind !== "service")) {
+  if (!id || (kind !== "work" && kind !== "for-sale" && kind !== "service")) {
     return <Navigate to="/post" replace />;
   }
 

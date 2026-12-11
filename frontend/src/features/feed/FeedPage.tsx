@@ -43,8 +43,8 @@ export function FeedPage() {
     <main>
       <Hero />
       <LatestPostsSection
-        jobs={listingsQuery.data?.jobs ?? EMPTY}
-        items={listingsQuery.data?.market ?? EMPTY}
+        work={listingsQuery.data?.work ?? EMPTY}
+        forSale={listingsQuery.data?.forSale ?? EMPTY}
         services={listingsQuery.data?.services ?? EMPTY}
         isPending={listingsQuery.isPending}
         error={listingsQuery.error}
