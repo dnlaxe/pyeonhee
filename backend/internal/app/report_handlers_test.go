@@ -311,10 +311,10 @@ func TestReportNotifiesAlerts(t *testing.T) {
 			t.Parallel()
 			n := &fakeNotifier{}
 			a := mustNewApp(t, Config{
-				Store:        tt.st,
-				BotCheck:     botcheck.Mock{Password: "secret"},
-				Notifier:     n,
-				MediaBaseURL: "https://pyeonhee.com/",
+				Store:    tt.st,
+				BotCheck: botcheck.Mock{Password: "secret"},
+				Notifier: n,
+				SiteURL:  "https://pyeonhee.com/",
 			})
 			body := `{"kind":"` + string(tt.kind) + `","id":"` + tt.id + `","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`
 			req := httptest.NewRequest(http.MethodPost, "/api/report", strings.NewReader(body))

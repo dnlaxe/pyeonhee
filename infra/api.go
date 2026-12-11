@@ -37,7 +37,7 @@ func newAPIResources(stack awscdk.Stack, storage storageResources, cfg apiConfig
 	})
 
 	fn := awscdklambdagoalpha.NewGoFunction(stack, jsii.String("JobsFunction"), &awscdklambdagoalpha.GoFunctionProps{
-		Entry:        jsii.String("../backend/cmd/lambda"),
+		Entry:        jsii.String("../backend/cmd/api"),
 		Runtime:      awslambda.Runtime_PROVIDED_AL2023(),
 		Architecture: awslambda.Architecture_ARM_64(),
 		Timeout:      awscdk.Duration_Seconds(jsii.Number(15)),

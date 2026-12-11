@@ -113,7 +113,7 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	base := strings.TrimRight(a.mediaBaseURL, "/")
+	base := strings.TrimRight(a.siteURL, "/")
 	link := base + linkPath
 
 	now := time.Now().UTC()

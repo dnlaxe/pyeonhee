@@ -256,7 +256,7 @@ func TestListListings(t *testing.T) {
 				{ID: "s2", Company: "New Co", Logo: "media/services/s2.png", CreatedAt: "2026-01-03T00:00:00Z", Status: store.StatusPublished},
 			},
 		}},
-		MediaBaseURL: "https://cdn.example",
+		SiteURL: "https://cdn.example",
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/api/listings", nil)
@@ -470,7 +470,7 @@ func TestGetService(t *testing.T) {
 			Status:    store.StatusPublished,
 			CreatedAt: "2026-01-02T00:00:00Z",
 		}},
-		MediaBaseURL: "https://cdn.example",
+		SiteURL: "https://cdn.example",
 	})
 	req := httptest.NewRequest(http.MethodGet, "/api/services/svc1", nil)
 	rec := httptest.NewRecorder()

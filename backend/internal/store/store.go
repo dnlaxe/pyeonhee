@@ -58,7 +58,7 @@ type PublishParams struct {
 var (
 	ErrInvalidConfig    = errors.New("invalid config")
 	ErrNotFound         = errors.New("not found")
-	ErrNotPending       = errors.New("listing is not awaiting payment")
+	ErrNotPending       = errors.New("listing is not pending")
 	ErrNotPublished     = errors.New("listing is not published")
 	ErrRelayUnavailable = errors.New("relay is expired, already used, or unauthorized")
 )

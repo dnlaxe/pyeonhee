@@ -42,11 +42,11 @@ func TestCheckoutSavesOrder(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if resp.OrderID == "" || resp.Amount != jobPriceKRW {
+	if resp.OrderID == "" || resp.Amount != jobPinPriceKRW {
 		t.Fatalf("resp = %+v", resp)
 	}
 
-	if st.orderJobID != store.JobPK("JOB1") || st.orderPrevID != "" || st.orderAmount != jobPriceKRW {
+	if st.orderJobID != store.JobPK("JOB1") || st.orderPrevID != "" || st.orderAmount != jobPinPriceKRW {
 		t.Fatalf("SetOrder(%q, %q, _, %d)", st.orderJobID, st.orderPrevID, st.orderAmount)
 	}
 	if st.orderID != resp.OrderID {
@@ -70,13 +70,13 @@ func TestCheckoutRetryReplacesPendingOrder(t *testing.T) {
 		},
 		{
 			name:   "market",
-			st:     &fakeStore{market: &store.MarketItem{ID: "M1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: marketPriceKRW}},
+			st:     &fakeStore{market: &store.MarketItem{ID: "M1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: marketPinPriceKRW}},
 			body:   `{"kind":"market","id":"M1"}`,
 			wantPK: store.MarketPK("M1"),
 		},
 		{
 			name:   "service",
-			st:     &fakeStore{service: &store.ServiceItem{ID: "S1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: servicePriceKRW}},
+			st:     &fakeStore{service: &store.ServiceItem{ID: "S1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: servicePinPriceKRW}},
 			body:   `{"kind":"service","id":"S1"}`,
 			wantPK: store.ServicePK("S1"),
 		},
@@ -300,7 +300,7 @@ func TestCheckoutRejects(t *testing.T) {
 }
 
 func storedJob(status store.Status, orderID string) *store.JobItem {
-	return &store.JobItem{ID: "JOB1", Pinned: true, Status: status, OrderID: orderID, Amount: jobPriceKRW}
+	return &store.JobItem{ID: "JOB1", Pinned: true, Status: status, OrderID: orderID, Amount: jobPinPriceKRW}
 }
 
 func postConfirm(t *testing.T, st *fakeStore, photos PhotoStore, body string) *httptest.ResponseRecorder {
@@ -450,7 +450,7 @@ func TestConfirmServiceSendsReceiptToPosterEmail(t *testing.T) {
 				Contact:     tt.contact,
 				Status:      store.StatusPending,
 				OrderID:     "ORDER1",
-				Amount:      servicePriceKRW,
+				Amount:      servicePinPriceKRW,
 			}}
 			mailer := &fakeMail{}
 			a := mustNewApp(t, Config{Store: st, Payments: payment.Mock{}, Mail: mailer, PinsEnabled: true})
@@ -626,13 +626,13 @@ func TestConfirmSetsExpiryAndPinDurationByKind(t *testing.T) {
 		},
 		{
 			name:    "market lasts 14 days",
-			st:      &fakeStore{market: &store.MarketItem{ID: "M1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: marketPriceKRW}},
+			st:      &fakeStore{market: &store.MarketItem{ID: "M1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: marketPinPriceKRW}},
 			body:    `{"kind":"market","id":"M1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
 			wantDur: store.MarketListingDuration,
 		},
 		{
 			name:    "service lasts 180 days",
-			st:      &fakeStore{service: &store.ServiceItem{ID: "S1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: servicePriceKRW}},
+			st:      &fakeStore{service: &store.ServiceItem{ID: "S1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: servicePinPriceKRW}},
 			body:    `{"kind":"service","id":"S1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
 			wantDur: store.ServiceListingDuration,
 		},
@@ -775,21 +775,21 @@ func TestConfirmPaymentSavesManageTokenHashAndEmailsLink(t *testing.T) {
 	}{
 		{
 			name:           "job",
-			st:             &fakeStore{job: &store.JobItem{ID: "JOB1", Title: "Dev", PosterEmail: "j@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: jobPriceKRW}},
+			st:             &fakeStore{job: &store.JobItem{ID: "JOB1", Title: "Dev", PosterEmail: "j@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: jobPinPriceKRW}},
 			body:           `{"kind":"job","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
 			wantLink:       "https://pyeonhee.com/jobs/JOB1",
 			wantManagePath: "/manage/job/JOB1",
 		},
 		{
 			name:           "market",
-			st:             &fakeStore{market: &store.MarketItem{ID: "M1", Title: "Desk", PosterEmail: "m@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: marketPriceKRW}},
+			st:             &fakeStore{market: &store.MarketItem{ID: "M1", Title: "Desk", PosterEmail: "m@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: marketPinPriceKRW}},
 			body:           `{"kind":"market","id":"M1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
 			wantLink:       "https://pyeonhee.com/market/M1",
 			wantManagePath: "/manage/market/M1",
 		},
 		{
 			name:           "service",
-			st:             &fakeStore{service: &store.ServiceItem{ID: "S1", Company: "Clinic", PosterEmail: "s@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: servicePriceKRW}},
+			st:             &fakeStore{service: &store.ServiceItem{ID: "S1", Company: "Clinic", PosterEmail: "s@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: servicePinPriceKRW}},
 			body:           `{"kind":"service","id":"S1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
 			wantLink:       "https://pyeonhee.com/services/S1",
 			wantManagePath: "/manage/service/S1",
@@ -799,7 +799,7 @@ func TestConfirmPaymentSavesManageTokenHashAndEmailsLink(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mailer := &fakeMail{}
-			a := mustNewApp(t, Config{Store: tt.st, Payments: payment.Mock{}, Mail: mailer, MediaBaseURL: "https://pyeonhee.com/", PinsEnabled: true})
+			a := mustNewApp(t, Config{Store: tt.st, Payments: payment.Mock{}, Mail: mailer, SiteURL: "https://pyeonhee.com/", PinsEnabled: true})
 			req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(tt.body))
 			rec := httptest.NewRecorder()
 			a.confirmPayment(rec, req)
@@ -850,7 +850,7 @@ func TestPublishFreeSavesManageTokenHashAndEmailsLink(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mailer := &fakeMail{}
-			a := mustNewApp(t, Config{Store: tt.st, Mail: mailer, MediaBaseURL: "https://pyeonhee.com/"})
+			a := mustNewApp(t, Config{Store: tt.st, Mail: mailer, SiteURL: "https://pyeonhee.com/"})
 			req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(tt.body))
 			rec := httptest.NewRecorder()
 			a.publishListing(rec, req)
@@ -871,7 +871,7 @@ func TestPublishRetryDoesNotOverwriteTokenOrResendEmail(t *testing.T) {
 	t.Run("paid confirm retry", func(t *testing.T) {
 		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Pinned: true, Status: store.StatusPublished, OrderID: "ORDER1", ManageTokenHash: "existing-hash"}}
 		mailer := &fakeMail{}
-		a := mustNewApp(t, Config{Store: st, Payments: payment.Mock{}, Mail: mailer, MediaBaseURL: "https://pyeonhee.com", PinsEnabled: true})
+		a := mustNewApp(t, Config{Store: st, Payments: payment.Mock{}, Mail: mailer, SiteURL: "https://pyeonhee.com", PinsEnabled: true})
 
 		req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(`{"kind":"job","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`))
 		rec := httptest.NewRecorder()
@@ -888,7 +888,7 @@ func TestPublishRetryDoesNotOverwriteTokenOrResendEmail(t *testing.T) {
 	t.Run("free publish retry", func(t *testing.T) {
 		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Status: store.StatusPublished, ManageTokenHash: "existing-hash"}}
 		mailer := &fakeMail{}
-		a := mustNewApp(t, Config{Store: st, Mail: mailer, MediaBaseURL: "https://pyeonhee.com"})
+		a := mustNewApp(t, Config{Store: st, Mail: mailer, SiteURL: "https://pyeonhee.com"})
 
 		req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(`{"kind":"job","id":"JOB1"}`))
 		rec := httptest.NewRecorder()
@@ -915,10 +915,10 @@ func TestPublishEmailFailureLogsWithoutSecretsOrPII(t *testing.T) {
 	}}
 	mailer := &fakeMail{publishedErr: errors.New("ses throttled")}
 	a := mustNewApp(t, Config{
-		Store:        st,
-		Mail:         mailer,
-		Logger:       logger,
-		MediaBaseURL: "https://pyeonhee.com",
+		Store:   st,
+		Mail:    mailer,
+		Logger:  logger,
+		SiteURL: "https://pyeonhee.com",
 	})
 
 	req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(`{"kind":"job","id":"JOB1"}`))

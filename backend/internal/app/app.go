@@ -56,7 +56,7 @@ type Config struct {
 	Notifier        notify.Notifier
 	Logger          *slog.Logger
 	CORSOrigins     []string
-	MediaBaseURL    string
+	SiteURL         string
 	MailRelayDomain string
 	PinsEnabled     bool
 	PostingPaused   bool
@@ -65,7 +65,7 @@ type Config struct {
 type App struct {
 	store           Store
 	corsOrigins     []string
-	mediaBaseURL    string
+	siteURL         string
 	mailRelayDomain string
 	payments        payment.Provider
 	botCheck        botcheck.Checker
@@ -105,7 +105,7 @@ func New(cfg Config) (*App, error) {
 	return &App{
 		store:           cfg.Store,
 		corsOrigins:     slices.Clone(cfg.CORSOrigins),
-		mediaBaseURL:    cfg.MediaBaseURL,
+		siteURL:         cfg.SiteURL,
 		mailRelayDomain: strings.ToLower(strings.TrimSpace(cfg.MailRelayDomain)),
 		payments:        cfg.Payments,
 		botCheck:        checker,

@@ -186,7 +186,7 @@ func TestContactCreatesRelayAndSendsAnonymousEmail(t *testing.T) {
 				Store:           tt.st,
 				BotCheck:        botcheck.Mock{Password: "secret"},
 				Mail:            mailer,
-				MediaBaseURL:    "https://pyeonhee.com/",
+				SiteURL:         "https://pyeonhee.com/",
 				MailRelayDomain: "Reply.Pyeonhee.com",
 			})
 			body := `{"kind":"` + string(tt.kind) + `","id":"` + tt.id + `","email":"alice@example.com","message":"Hello, is this still open?","password":"secret"}`

@@ -181,7 +181,7 @@ func TestCustomDomainAndRedirect(t *testing.T) {
 	template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
 		"Environment": map[string]any{
 			"Variables": map[string]any{
-				"MEDIA_BASE_URL": "https://example.com",
+				"SITE_URL": "https://example.com",
 			},
 		},
 	})

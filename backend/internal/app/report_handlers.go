@@ -129,7 +129,7 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	listingURL := strings.TrimRight(a.mediaBaseURL, "/") + linkPath
+	listingURL := strings.TrimRight(a.siteURL, "/") + linkPath
 	if err := a.notifier.NotifyReport(r.Context(), notify.ReportAlert{
 		ReportID:      id,
 		ListingKind:   string(req.Kind),
