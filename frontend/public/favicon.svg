@@ -1,8 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 2 20 20" fill="none">
-  <circle cx="12" cy="12" r="10" fill="#fafafa" stroke="#111" stroke-width="2" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 -1 32 32" fill="none">
+  <style>
+    path {
+      stroke: #111;
+    }
+    @media (prefers-color-scheme: dark) {
+      path {
+        stroke: #fafafa;
+      }
+    }
+  </style>
   <path
-    d="M2 12C2 17.5 12 17.5 12 12C12 6.5 22 6.5 22 12"
-    stroke="#111"
+    d="M1 16.5V26A3 3 0 0 0 7 26V20.165A10 10 0 1 0 1 11"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M1 11C1 16.5 11 16.5 11 11C11 5.5 21 5.5 21 11"
     stroke-width="2"
     stroke-linecap="round"
   />
