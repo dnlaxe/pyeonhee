@@ -189,6 +189,52 @@ func TestLoadMailRelayDomain(t *testing.T) {
 	})
 }
 
+func TestLoadSESConfigurationSet(t *testing.T) {
+	t.Run("defaults to empty", func(t *testing.T) {
+		t.Setenv("SES_CONFIGURATION_SET", "")
+
+		cfg, err := Load(filepath.Join(t.TempDir(), "missing.yaml"))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.SESConfigurationSet != "" {
+			t.Fatalf("SESConfigurationSet = %q, want empty", cfg.SESConfigurationSet)
+		}
+	})
+
+	t.Run("loads from YAML", func(t *testing.T) {
+		t.Setenv("SES_CONFIGURATION_SET", "")
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(path, []byte("ses_configuration_set: pyeonhee-yaml\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		cfg, err := Load(path)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.SESConfigurationSet != "pyeonhee-yaml" {
+			t.Fatalf("SESConfigurationSet = %q, want pyeonhee-yaml", cfg.SESConfigurationSet)
+		}
+	})
+
+	t.Run("env overrides YAML and trims whitespace", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(path, []byte("ses_configuration_set: pyeonhee-yaml\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("SES_CONFIGURATION_SET", " pyeonhee-env ")
+
+		cfg, err := Load(path)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.SESConfigurationSet != "pyeonhee-env" {
+			t.Fatalf("SESConfigurationSet = %q, want pyeonhee-env", cfg.SESConfigurationSet)
+		}
+	})
+}
+
 func FuzzLoadYAML(f *testing.F) {
 	f.Add([]byte("port: \"8080\"\npins_enabled: true\n"))
 	f.Add([]byte(""))

@@ -20,6 +20,7 @@ type Config struct {
 	PaymentProvider      string   `yaml:"payment_provider"`
 	UploadsBucket        string   `yaml:"uploads_bucket"`
 	SESFromEmail         string   `yaml:"ses_from_email"`
+	SESConfigurationSet  string   `yaml:"ses_configuration_set"`
 	MailOverrideTo       string   `yaml:"mail_override_to"`
 	MailRelayDomain      string   `yaml:"mail_relay_domain"`
 	AlertsTopicARN       string   `yaml:"alerts_topic_arn"`
@@ -87,6 +88,10 @@ func applyEnv(cfg *Config) error {
 
 	if v := os.Getenv("SES_FROM_EMAIL"); v != "" {
 		cfg.SESFromEmail = v
+	}
+
+	if v := strings.TrimSpace(os.Getenv("SES_CONFIGURATION_SET")); v != "" {
+		cfg.SESConfigurationSet = v
 	}
 
 	if v := strings.TrimSpace(os.Getenv("MAIL_OVERRIDE_TO")); v != "" {

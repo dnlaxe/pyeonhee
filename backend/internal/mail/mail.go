@@ -7,8 +7,8 @@ import (
 	netmail "net/mail"
 	"strings"
 
-	"github.com/aws/aws-sdk-go-v2/service/ses"
-	"github.com/aws/aws-sdk-go-v2/service/ses/types"
+	"github.com/aws/aws-sdk-go-v2/service/sesv2"
+	"github.com/aws/aws-sdk-go-v2/service/sesv2/types"
 )
 
 const (
@@ -29,19 +29,21 @@ type Sender interface {
 }
 
 type SESClient interface {
-	SendEmail(ctx context.Context, params *ses.SendEmailInput, optFns ...func(*ses.Options)) (*ses.SendEmailOutput, error)
+	SendEmail(ctx context.Context, params *sesv2.SendEmailInput, optFns ...func(*sesv2.Options)) (*sesv2.SendEmailOutput, error)
 }
 
 type Config struct {
-	Client     SESClient
-	From       string
-	OverrideTo string
+	Client           SESClient
+	From             string
+	OverrideTo       string
+	ConfigurationSet string
 }
 
 type SES struct {
-	client     SESClient
-	from       string
-	overrideTo string
+	client           SESClient
+	from             string
+	overrideTo       string
+	configurationSet string
 }
 
 func NewSES(cfg Config) (*SES, error) {
@@ -60,7 +62,12 @@ func NewSES(cfg Config) (*SES, error) {
 		}
 		overrideTo = addr.Address
 	}
-	return &SES{client: cfg.Client, from: from, overrideTo: overrideTo}, nil
+	return &SES{
+		client:           cfg.Client,
+		from:             from,
+		overrideTo:       overrideTo,
+		configurationSet: strings.TrimSpace(cfg.ConfigurationSet),
+	}, nil
 }
 
 func New(cfg Config) (Sender, error) {
@@ -130,30 +137,43 @@ func (s SES) resolveTarget(to, subject string) (string, string) {
 	return to, subject
 }
 
+func (s SES) sendSimple(ctx context.Context, to, replyTo, subject, body string) error {
+	to, subject = s.resolveTarget(to, subject)
+	input := &sesv2.SendEmailInput{
+		FromEmailAddress: new(s.from),
+		Destination: &types.Destination{
+			ToAddresses: []string{to},
+		},
+		Content: &types.EmailContent{
+			Simple: &types.Message{
+				Subject: &types.Content{Data: new(subject), Charset: new("UTF-8")},
+				Body: &types.Body{
+					Text: &types.Content{Data: new(body), Charset: new("UTF-8")},
+				},
+			},
+		},
+	}
+	if replyTo != "" {
+		input.ReplyToAddresses = []string{replyTo}
+	}
+	if s.configurationSet != "" {
+		input.ConfigurationSetName = new(s.configurationSet)
+	}
+	_, err := s.client.SendEmail(ctx, input)
+	return err
+}
+
 func (s SES) SendPublished(ctx context.Context, to, title, link, manageLink string) error {
 	if to == "" {
 		return nil
 	}
 	subject := "Your post is published"
-	to, subject = s.resolveTarget(to, subject)
 	body := fmt.Sprintf("%s is live.\n\n%s\n", title, link)
 	if manageLink != "" {
 		body += fmt.Sprintf("\nNeed to take this post down later? Use your private link (keep it to yourself — anyone with it can remove your post):\n%s\n", manageLink)
 	}
 
-	_, err := s.client.SendEmail(ctx, &ses.SendEmailInput{
-		Source: new(s.from),
-		Destination: &types.Destination{
-			ToAddresses: []string{to},
-		},
-		Message: &types.Message{
-			Subject: &types.Content{Data: new(subject)},
-			Body: &types.Body{
-				Text: &types.Content{Data: new(body)},
-			},
-		},
-	})
-	if err != nil {
+	if err := s.sendSimple(ctx, to, "", subject, body); err != nil {
 		return fmt.Errorf("send published email: %w", err)
 	}
 	return nil
@@ -164,26 +184,12 @@ func (s SES) SendContact(ctx context.Context, to, replyTo, title, link, message 
 		return ErrMissingAddress
 	}
 	subject := fmt.Sprintf("Message about: %s", title)
-	to, subject = s.resolveTarget(to, subject)
 	body := fmt.Sprintf(
 		"Someone messaged you on Pyeonhee about:\n%s\n\n%s\n\nReply directly to this email to respond once — your email address will be shared with them when you reply, and any further messages will go directly between you two.\n",
 		link, message,
 	)
 
-	_, err := s.client.SendEmail(ctx, &ses.SendEmailInput{
-		Source: new(s.from),
-		Destination: &types.Destination{
-			ToAddresses: []string{to},
-		},
-		ReplyToAddresses: []string{replyTo},
-		Message: &types.Message{
-			Subject: &types.Content{Data: new(subject)},
-			Body: &types.Body{
-				Text: &types.Content{Data: new(body)},
-			},
-		},
-	})
-	if err != nil {
+	if err := s.sendSimple(ctx, to, replyTo, subject, body); err != nil {
 		return fmt.Errorf("send contact email: %w", err)
 	}
 	return nil
@@ -194,26 +200,12 @@ func (s SES) SendRelayReply(ctx context.Context, to, replyTo, title, link, messa
 		return ErrMissingAddress
 	}
 	subject := fmt.Sprintf("Reply about: %s", title)
-	to, subject = s.resolveTarget(to, subject)
 	body := fmt.Sprintf(
 		"The poster replied to your message on Pyeonhee about:\n%s\n\nFrom: %s\n\n%s\n\nReply directly to this email to continue the conversation — future emails go straight between you two, not through Pyeonhee.\n",
 		link, replyTo, message,
 	)
 
-	_, err := s.client.SendEmail(ctx, &ses.SendEmailInput{
-		Source: new(s.from),
-		Destination: &types.Destination{
-			ToAddresses: []string{to},
-		},
-		ReplyToAddresses: []string{replyTo},
-		Message: &types.Message{
-			Subject: &types.Content{Data: new(subject)},
-			Body: &types.Body{
-				Text: &types.Content{Data: new(body)},
-			},
-		},
-	})
-	if err != nil {
+	if err := s.sendSimple(ctx, to, replyTo, subject, body); err != nil {
 		return fmt.Errorf("send relay reply email: %w", err)
 	}
 	return nil

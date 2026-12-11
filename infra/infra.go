@@ -53,14 +53,19 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 	api.fn.AddEnvironment(jsii.String("ALERTS_TOPIC_ARN"), alertsTopic.TopicArn(), nil)
 	alertsTopic.GrantPublish(api.fn)
 
+	mailConfigSet := newMailConfigSet(stack, alertsTopic)
+	api.fn.AddEnvironment(jsii.String("SES_CONFIGURATION_SET"), mailConfigSet.ConfigurationSetName(), nil)
+	grantSESPolicy(stack, api.fn, cfg.SESFromEmail, mailConfigSet.ConfigurationSetName())
+
 	if ruleSet := newMailRelayResources(
 		stack,
 		storage,
 		alertsTopic,
 		mailRelayConfig{
-			sesFromEmail:   cfg.SESFromEmail,
-			relayDomain:    cfg.MailRelayDomain,
-			mailOverrideTo: cfg.MailOverrideTo,
+			sesFromEmail:     cfg.SESFromEmail,
+			sesConfigSetName: mailConfigSet.ConfigurationSetName(),
+			relayDomain:      cfg.MailRelayDomain,
+			mailOverrideTo:   cfg.MailOverrideTo,
 		},
 	); ruleSet != nil {
 		awscdk.NewCfnOutput(stack, jsii.String("MailRelayRuleSetName"), &awscdk.CfnOutputProps{
@@ -85,6 +90,9 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 	})
 	awscdk.NewCfnOutput(stack, jsii.String("AlertsTopicArn"), &awscdk.CfnOutputProps{
 		Value: alertsTopic.TopicArn(),
+	})
+	awscdk.NewCfnOutput(stack, jsii.String("MailConfigurationSetName"), &awscdk.CfnOutputProps{
+		Value: mailConfigSet.ConfigurationSetName(),
 	})
 
 	return stack

@@ -8,7 +8,7 @@ import (
 	"github.com/aws/aws-lambda-go/lambda"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
-	"github.com/aws/aws-sdk-go-v2/service/ses"
+	"github.com/aws/aws-sdk-go-v2/service/sesv2"
 	"github.com/aws/aws-sdk-go-v2/service/sns"
 	"github.com/awslabs/aws-lambda-go-api-proxy/httpadapter"
 
@@ -63,9 +63,10 @@ func main() {
 	}
 
 	mailer, err := mail.New(mail.Config{
-		Client:     ses.NewFromConfig(awsCfg),
-		From:       cfg.SESFromEmail,
-		OverrideTo: cfg.MailOverrideTo,
+		Client:           sesv2.NewFromConfig(awsCfg),
+		From:             cfg.SESFromEmail,
+		OverrideTo:       cfg.MailOverrideTo,
+		ConfigurationSet: cfg.SESConfigurationSet,
 	})
 	if err != nil {
 		logger.Error("init mail failed", "err", err)

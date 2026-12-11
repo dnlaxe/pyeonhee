@@ -9,20 +9,20 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/service/ses"
+	"github.com/aws/aws-sdk-go-v2/service/sesv2"
 )
 
 type fakeSES struct {
-	in  *ses.SendEmailInput
+	in  *sesv2.SendEmailInput
 	err error
 }
 
-func (f *fakeSES) SendEmail(_ context.Context, params *ses.SendEmailInput, _ ...func(*ses.Options)) (*ses.SendEmailOutput, error) {
+func (f *fakeSES) SendEmail(_ context.Context, params *sesv2.SendEmailInput, _ ...func(*sesv2.Options)) (*sesv2.SendEmailOutput, error) {
 	f.in = params
 	if f.err != nil {
 		return nil, f.err
 	}
-	return &ses.SendEmailOutput{}, nil
+	return &sesv2.SendEmailOutput{}, nil
 }
 
 func mustNewSES(t *testing.T, client SESClient, from string) *SES {
@@ -48,6 +48,7 @@ func TestNewSES(t *testing.T) {
 		{"invalid overrideTo", Config{Client: fake, From: "noreply@example.com", OverrideTo: "not-an-email"}, ErrInvalidConfig},
 		{"valid", Config{Client: fake, From: "noreply@example.com"}, nil},
 		{"valid with overrideTo", Config{Client: fake, From: "noreply@example.com", OverrideTo: " dev@example.com "}, nil},
+		{"valid with configurationSet", Config{Client: fake, From: "noreply@example.com", ConfigurationSet: " pyeonhee-mail "}, nil},
 	}
 
 	for _, tt := range tests {
@@ -132,8 +133,11 @@ func TestSESSendPublished(t *testing.T) {
 			t.Fatal("expected SendEmail to be called")
 		}
 		const wantSource = `"Pyeonhee" <noreply@example.com>`
-		if got := aws.ToString(fake.in.Source); got != wantSource {
-			t.Fatalf("Source = %q, want %q", got, wantSource)
+		if got := aws.ToString(fake.in.FromEmailAddress); got != wantSource {
+			t.Fatalf("FromEmailAddress = %q, want %q", got, wantSource)
+		}
+		if fake.in.ConfigurationSetName != nil {
+			t.Fatalf("ConfigurationSetName = %q, want nil", aws.ToString(fake.in.ConfigurationSetName))
 		}
 		if len(fake.in.Destination.ToAddresses) != 1 || fake.in.Destination.ToAddresses[0] != "poster@example.com" {
 			t.Fatalf("ToAddresses = %+v", fake.in.Destination.ToAddresses)
@@ -141,10 +145,10 @@ func TestSESSendPublished(t *testing.T) {
 		if len(fake.in.ReplyToAddresses) != 0 {
 			t.Fatalf("ReplyToAddresses = %+v, want empty", fake.in.ReplyToAddresses)
 		}
-		if got := aws.ToString(fake.in.Message.Subject.Data); got != "Your post is published" {
+		if got := aws.ToString(fake.in.Content.Simple.Subject.Data); got != "Your post is published" {
 			t.Fatalf("Subject = %q", got)
 		}
-		body := aws.ToString(fake.in.Message.Body.Text.Data)
+		body := aws.ToString(fake.in.Content.Simple.Body.Text.Data)
 		if !strings.Contains(body, "Go Engineer") ||
 			!strings.Contains(body, "https://example.com/jobs/1") ||
 			!strings.Contains(body, manageURL) {
@@ -160,7 +164,7 @@ func TestSESSendPublished(t *testing.T) {
 		if err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1", ""); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		body := aws.ToString(fake.in.Message.Body.Text.Data)
+		body := aws.ToString(fake.in.Content.Simple.Body.Text.Data)
 		if strings.Contains(body, "take") || strings.Contains(body, "manage") {
 			t.Fatalf("unexpected takedown section in body = %q", body)
 		}
@@ -207,8 +211,11 @@ func TestSESSendContact(t *testing.T) {
 			t.Fatal("expected SendEmail to be called")
 		}
 		const wantSource = `"Pyeonhee" <noreply@example.com>`
-		if got := aws.ToString(fake.in.Source); got != wantSource {
-			t.Fatalf("Source = %q, want %q", got, wantSource)
+		if got := aws.ToString(fake.in.FromEmailAddress); got != wantSource {
+			t.Fatalf("FromEmailAddress = %q, want %q", got, wantSource)
+		}
+		if fake.in.ConfigurationSetName != nil {
+			t.Fatalf("ConfigurationSetName = %q, want nil", aws.ToString(fake.in.ConfigurationSetName))
 		}
 		if len(fake.in.Destination.ToAddresses) != 1 || fake.in.Destination.ToAddresses[0] != "poster@example.com" {
 			t.Fatalf("ToAddresses = %+v", fake.in.Destination.ToAddresses)
@@ -216,10 +223,10 @@ func TestSESSendContact(t *testing.T) {
 		if len(fake.in.ReplyToAddresses) != 1 || fake.in.ReplyToAddresses[0] != "reply+tok123@reply.example.com" {
 			t.Fatalf("ReplyToAddresses = %+v", fake.in.ReplyToAddresses)
 		}
-		if got := aws.ToString(fake.in.Message.Subject.Data); got != "Message about: IKEA Desk" {
+		if got := aws.ToString(fake.in.Content.Simple.Subject.Data); got != "Message about: IKEA Desk" {
 			t.Fatalf("Subject = %q", got)
 		}
-		body := aws.ToString(fake.in.Message.Body.Text.Data)
+		body := aws.ToString(fake.in.Content.Simple.Body.Text.Data)
 		if !strings.Contains(body, "https://example.com/market/1") ||
 			!strings.Contains(body, "Still available?") {
 			t.Fatalf("Body = %q", body)
@@ -280,8 +287,11 @@ func TestSESSendRelayReply(t *testing.T) {
 			t.Fatal("expected SendEmail to be called")
 		}
 		const wantSource = `"Pyeonhee" <noreply@example.com>`
-		if got := aws.ToString(fake.in.Source); got != wantSource {
-			t.Fatalf("Source = %q, want %q", got, wantSource)
+		if got := aws.ToString(fake.in.FromEmailAddress); got != wantSource {
+			t.Fatalf("FromEmailAddress = %q, want %q", got, wantSource)
+		}
+		if fake.in.ConfigurationSetName != nil {
+			t.Fatalf("ConfigurationSetName = %q, want nil", aws.ToString(fake.in.ConfigurationSetName))
 		}
 		if len(fake.in.Destination.ToAddresses) != 1 || fake.in.Destination.ToAddresses[0] != "buyer@example.com" {
 			t.Fatalf("ToAddresses = %+v", fake.in.Destination.ToAddresses)
@@ -289,10 +299,10 @@ func TestSESSendRelayReply(t *testing.T) {
 		if len(fake.in.ReplyToAddresses) != 1 || fake.in.ReplyToAddresses[0] != "poster@example.com" {
 			t.Fatalf("ReplyToAddresses = %+v", fake.in.ReplyToAddresses)
 		}
-		if got := aws.ToString(fake.in.Message.Subject.Data); got != "Reply about: IKEA Desk" {
+		if got := aws.ToString(fake.in.Content.Simple.Subject.Data); got != "Reply about: IKEA Desk" {
 			t.Fatalf("Subject = %q", got)
 		}
-		body := aws.ToString(fake.in.Message.Body.Text.Data)
+		body := aws.ToString(fake.in.Content.Simple.Body.Text.Data)
 		if !strings.Contains(body, "https://example.com/market/1") ||
 			!strings.Contains(body, "From: poster@example.com") ||
 			!strings.Contains(body, "Yes, still available!") {
@@ -362,8 +372,8 @@ func TestSESSourceFormatting(t *testing.T) {
 			if err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1", ""); err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if got := aws.ToString(fake.in.Source); got != tt.want {
-				t.Fatalf("Source = %q, want %q", got, tt.want)
+			if got := aws.ToString(fake.in.FromEmailAddress); got != tt.want {
+				t.Fatalf("FromEmailAddress = %q, want %q", got, tt.want)
 			}
 		})
 	}
@@ -392,10 +402,10 @@ func TestSESOverrideTo(t *testing.T) {
 			t.Fatalf("ToAddresses = %+v, want [dev@example.com]", fake.in.Destination.ToAddresses)
 		}
 		const wantSubject = "[DEV -> poster@example.com] Your post is published"
-		if got := aws.ToString(fake.in.Message.Subject.Data); got != wantSubject {
+		if got := aws.ToString(fake.in.Content.Simple.Subject.Data); got != wantSubject {
 			t.Fatalf("Subject = %q, want %q", got, wantSubject)
 		}
-		if body := aws.ToString(fake.in.Message.Body.Text.Data); !strings.Contains(body, "Go Engineer") {
+		if body := aws.ToString(fake.in.Content.Simple.Body.Text.Data); !strings.Contains(body, "Go Engineer") {
 			t.Fatalf("Body = %q, expected title", body)
 		}
 	})
@@ -435,10 +445,10 @@ func TestSESOverrideTo(t *testing.T) {
 			t.Fatalf("ReplyToAddresses = %+v, want [buyer@example.com]", fake.in.ReplyToAddresses)
 		}
 		const wantSubject = "[DEV -> poster@example.com] Message about: IKEA Desk"
-		if got := aws.ToString(fake.in.Message.Subject.Data); got != wantSubject {
+		if got := aws.ToString(fake.in.Content.Simple.Subject.Data); got != wantSubject {
 			t.Fatalf("Subject = %q, want %q", got, wantSubject)
 		}
-		if body := aws.ToString(fake.in.Message.Body.Text.Data); !strings.Contains(body, "Still available?") {
+		if body := aws.ToString(fake.in.Content.Simple.Body.Text.Data); !strings.Contains(body, "Still available?") {
 			t.Fatalf("Body = %q, expected message", body)
 		}
 	})
@@ -462,8 +472,76 @@ func TestSESOverrideTo(t *testing.T) {
 			t.Fatalf("ReplyToAddresses = %+v, want [poster@example.com]", fake.in.ReplyToAddresses)
 		}
 		const wantSubject = "[DEV -> buyer@example.com] Reply about: IKEA Desk"
-		if got := aws.ToString(fake.in.Message.Subject.Data); got != wantSubject {
+		if got := aws.ToString(fake.in.Content.Simple.Subject.Data); got != wantSubject {
 			t.Fatalf("Subject = %q, want %q", got, wantSubject)
+		}
+	})
+}
+
+func TestSESConfigurationSet(t *testing.T) {
+	t.Parallel()
+
+	t.Run("SendPublished sets trimmed ConfigurationSetName", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeSES{}
+		s, err := NewSES(Config{Client: fake, From: "noreply@example.com", ConfigurationSet: " pyeonhee-mail "})
+		if err != nil {
+			t.Fatalf("NewSES() unexpected error: %v", err)
+		}
+
+		if err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1", ""); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got := aws.ToString(fake.in.ConfigurationSetName); got != "pyeonhee-mail" {
+			t.Fatalf("ConfigurationSetName = %q, want %q", got, "pyeonhee-mail")
+		}
+	})
+
+	t.Run("SendContact sets trimmed ConfigurationSetName", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeSES{}
+		s, err := NewSES(Config{Client: fake, From: "noreply@example.com", ConfigurationSet: " pyeonhee-mail "})
+		if err != nil {
+			t.Fatalf("NewSES() unexpected error: %v", err)
+		}
+
+		if err := s.SendContact(t.Context(), "poster@example.com", "reply+tok@reply.example.com", "IKEA Desk", "https://example.com/market/1", "Still available?"); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got := aws.ToString(fake.in.ConfigurationSetName); got != "pyeonhee-mail" {
+			t.Fatalf("ConfigurationSetName = %q, want %q", got, "pyeonhee-mail")
+		}
+	})
+
+	t.Run("SendRelayReply sets trimmed ConfigurationSetName", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeSES{}
+		s, err := NewSES(Config{Client: fake, From: "noreply@example.com", ConfigurationSet: " pyeonhee-mail "})
+		if err != nil {
+			t.Fatalf("NewSES() unexpected error: %v", err)
+		}
+
+		if err := s.SendRelayReply(t.Context(), "buyer@example.com", "poster@example.com", "IKEA Desk", "https://example.com/market/1", "Yes!"); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got := aws.ToString(fake.in.ConfigurationSetName); got != "pyeonhee-mail" {
+			t.Fatalf("ConfigurationSetName = %q, want %q", got, "pyeonhee-mail")
+		}
+	})
+
+	t.Run("whitespace-only ConfigurationSet omits ConfigurationSetName", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeSES{}
+		s, err := NewSES(Config{Client: fake, From: "noreply@example.com", ConfigurationSet: "   "})
+		if err != nil {
+			t.Fatalf("NewSES() unexpected error: %v", err)
+		}
+
+		if err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1", ""); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if fake.in.ConfigurationSetName != nil {
+			t.Fatalf("ConfigurationSetName = %q, want nil", aws.ToString(fake.in.ConfigurationSetName))
 		}
 	})
 }

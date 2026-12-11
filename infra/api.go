@@ -62,8 +62,6 @@ func newAPIResources(stack awscdk.Stack, storage storageResources, cfg apiConfig
 	storage.uploadsBucket.GrantRead(fn, jsii.String("media/*"))
 	fn.AddEnvironment(jsii.String("UPLOADS_BUCKET"), storage.uploadsBucket.BucketName(), nil)
 
-	grantSESPolicy(stack, fn, cfg.sesFromEmail)
-
 	httpApi := awsapigatewayv2.NewHttpApi(stack, jsii.String("JobsApi"), &awsapigatewayv2.HttpApiProps{
 		ApiName: jsii.String("pyeonhee-jobs"),
 	})
@@ -117,7 +115,7 @@ func newAPIResources(stack awscdk.Stack, storage storageResources, cfg apiConfig
 	return apiResources{fn: fn, httpApi: httpApi}
 }
 
-func grantSESPolicy(stack awscdk.Stack, fn awslambda.IFunction, sesFrom string) {
+func grantSESPolicy(stack awscdk.Stack, fn awslambda.IFunction, sesFrom string, configSetName *string) {
 	if sesFrom == "" {
 		return
 	}
@@ -137,9 +135,17 @@ func grantSESPolicy(stack awscdk.Stack, fn awslambda.IFunction, sesFrom string) 
 			ArnFormat:    awscdk.ArnFormat_SLASH_RESOURCE_NAME,
 		}))
 	}
+	if configSetName != nil {
+		sesResources = append(sesResources, stack.FormatArn(&awscdk.ArnComponents{
+			Service:      jsii.String("ses"),
+			Resource:     jsii.String("configuration-set"),
+			ResourceName: configSetName,
+			ArnFormat:    awscdk.ArnFormat_SLASH_RESOURCE_NAME,
+		}))
+	}
 	fn.AddToRolePolicy(awsiam.NewPolicyStatement(&awsiam.PolicyStatementProps{
 		Effect:    awsiam.Effect_ALLOW,
-		Actions:   jsii.Strings("ses:SendEmail", "ses:SendRawEmail"),
+		Actions:   jsii.Strings("ses:SendEmail"),
 		Resources: &sesResources,
 		Conditions: &map[string]any{
 			"StringEquals": map[string]any{
