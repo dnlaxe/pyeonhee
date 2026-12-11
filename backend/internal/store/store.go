@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
+	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/expression"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 )
@@ -111,21 +111,26 @@ type PublishedListings struct {
 }
 
 func (s *Store) ListPublishedListings(ctx context.Context) (PublishedListings, error) {
+	expr, err := expression.NewBuilder().
+		WithFilter(expression.And(
+			expression.Name("SK").Equal(expression.Value(SortKeyMeta)),
+			expression.Name("status").Equal(expression.Value(StatusPublished)),
+		)).
+		Build()
+	if err != nil {
+		return PublishedListings{}, fmt.Errorf("build scan listings expression: %w", err)
+	}
+
 	var out PublishedListings
 	var startKey map[string]types.AttributeValue
 
 	for {
 		res, err := s.db.Scan(ctx, &dynamodb.ScanInput{
-			TableName:        &s.table,
-			FilterExpression: new("SK = :meta AND #status = :published"),
-			ExpressionAttributeNames: map[string]string{
-				"#status": "status",
-			},
-			ExpressionAttributeValues: map[string]types.AttributeValue{
-				":meta":      &types.AttributeValueMemberS{Value: SortKeyMeta},
-				":published": &types.AttributeValueMemberS{Value: string(StatusPublished)},
-			},
-			ExclusiveStartKey: startKey,
+			TableName:                 &s.table,
+			FilterExpression:          expr.Filter(),
+			ExpressionAttributeNames:  expr.Names(),
+			ExpressionAttributeValues: expr.Values(),
+			ExclusiveStartKey:         startKey,
 		})
 		if err != nil {
 			return PublishedListings{}, fmt.Errorf("scan listings: %w", err)
@@ -184,99 +189,103 @@ func (s *Store) getMeta(ctx context.Context, pk string, out any) error {
 	return nil
 }
 
-func (s *Store) SetOrder(ctx context.Context, pk, prevOrderID, orderID string, amount int64) error {
-	cond := "attribute_exists(PK) AND #status = :pending AND pinned = :pinned AND attribute_not_exists(orderId)"
-	values := map[string]types.AttributeValue{
-		":orderId": &types.AttributeValueMemberS{Value: orderID},
-		":amount":  &types.AttributeValueMemberN{Value: strconv.FormatInt(amount, 10)},
-		":pending": &types.AttributeValueMemberS{Value: string(StatusPending)},
-		":pinned":  &types.AttributeValueMemberBOOL{Value: true},
+func (s *Store) updateMeta(
+	ctx context.Context,
+	pk string,
+	update expression.UpdateBuilder,
+	cond expression.ConditionBuilder,
+	op string,
+	condErr error,
+) error {
+	expr, err := expression.NewBuilder().
+		WithUpdate(update).
+		WithCondition(cond).
+		Build()
+	if err != nil {
+		return fmt.Errorf("build %s expression: %w", op, err)
 	}
-	if prevOrderID != "" {
-		cond = "attribute_exists(PK) AND #status = :pending AND pinned = :pinned AND orderId = :prevOrderId"
-		values[":prevOrderId"] = &types.AttributeValueMemberS{Value: prevOrderID}
-	}
-	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName:           &s.table,
-		Key:                 metaKey(pk),
-		UpdateExpression:    new("SET orderId = :orderId, amount = :amount"),
-		ConditionExpression: &cond,
-		ExpressionAttributeNames: map[string]string{
-			"#status": "status",
-		},
-		ExpressionAttributeValues: values,
+	_, err = s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 &s.table,
+		Key:                       metaKey(pk),
+		UpdateExpression:          expr.Update(),
+		ConditionExpression:       expr.Condition(),
+		ExpressionAttributeNames:  expr.Names(),
+		ExpressionAttributeValues: expr.Values(),
 	})
-	return mapCondErr("set order", err, ErrNotPending)
+	return mapCondErr(op, err, condErr)
+}
+
+func (s *Store) SetOrder(ctx context.Context, pk, prevOrderID, orderID string, amount int64) error {
+	update := expression.
+		Set(expression.Name("orderId"), expression.Value(orderID)).
+		Set(expression.Name("amount"), expression.Value(amount))
+
+	orderCond := expression.AttributeNotExists(expression.Name("orderId"))
+	if prevOrderID != "" {
+		orderCond = expression.Name("orderId").Equal(expression.Value(prevOrderID))
+	}
+	cond := expression.And(
+		expression.AttributeExists(expression.Name("PK")),
+		expression.Name("status").Equal(expression.Value(StatusPending)),
+		expression.Name("pinned").Equal(expression.Value(true)),
+		orderCond,
+	)
+
+	return s.updateMeta(ctx, pk, update, cond, "set order", ErrNotPending)
 }
 
 func (s *Store) Publish(ctx context.Context, pk, orderID, paymentKey string, p PublishParams) error {
-	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName:        &s.table,
-		Key:              metaKey(pk),
-		UpdateExpression: new("SET #status = :published, paymentKey = :paymentKey, expiresAt = :expiresAt, pinnedUntil = :pinnedUntil, #ttl = :ttl, manageTokenHash = :manageTokenHash"),
-		ExpressionAttributeNames: map[string]string{
-			"#status": "status",
-			"#ttl":    "ttl",
-		},
-		ConditionExpression: new("#status = :pending AND orderId = :orderId"),
-		ExpressionAttributeValues: map[string]types.AttributeValue{
-			":published":       &types.AttributeValueMemberS{Value: string(StatusPublished)},
-			":pending":         &types.AttributeValueMemberS{Value: string(StatusPending)},
-			":orderId":         &types.AttributeValueMemberS{Value: orderID},
-			":paymentKey":      &types.AttributeValueMemberS{Value: paymentKey},
-			":expiresAt":       &types.AttributeValueMemberN{Value: strconv.FormatInt(p.ExpiresAt, 10)},
-			":pinnedUntil":     &types.AttributeValueMemberN{Value: strconv.FormatInt(p.PinnedUntil, 10)},
-			":ttl":             &types.AttributeValueMemberN{Value: strconv.FormatInt(p.TTL, 10)},
-			":manageTokenHash": &types.AttributeValueMemberS{Value: p.ManageTokenHash},
-		},
-	})
-	return mapCondErr("publish", err, ErrNotPending)
+	update := expression.
+		Set(expression.Name("status"), expression.Value(StatusPublished)).
+		Set(expression.Name("paymentKey"), expression.Value(paymentKey)).
+		Set(expression.Name("expiresAt"), expression.Value(p.ExpiresAt)).
+		Set(expression.Name("pinnedUntil"), expression.Value(p.PinnedUntil)).
+		Set(expression.Name("ttl"), expression.Value(p.TTL)).
+		Set(expression.Name("manageTokenHash"), expression.Value(p.ManageTokenHash))
+
+	cond := expression.And(
+		expression.Name("status").Equal(expression.Value(StatusPending)),
+		expression.Name("orderId").Equal(expression.Value(orderID)),
+	)
+
+	return s.updateMeta(ctx, pk, update, cond, "publish", ErrNotPending)
 }
 
 func (s *Store) PublishFree(ctx context.Context, pk string, p PublishParams) error {
-	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName:        &s.table,
-		Key:              metaKey(pk),
-		UpdateExpression: new("SET #status = :published, expiresAt = :expiresAt, #ttl = :ttl, manageTokenHash = :manageTokenHash"),
-		ExpressionAttributeNames: map[string]string{
-			"#status": "status",
-			"#ttl":    "ttl",
-		},
-		ConditionExpression: new("attribute_exists(PK) AND #status = :pending AND (attribute_not_exists(pinned) OR pinned = :false)"),
-		ExpressionAttributeValues: map[string]types.AttributeValue{
-			":published":       &types.AttributeValueMemberS{Value: string(StatusPublished)},
-			":pending":         &types.AttributeValueMemberS{Value: string(StatusPending)},
-			":false":           &types.AttributeValueMemberBOOL{Value: false},
-			":expiresAt":       &types.AttributeValueMemberN{Value: strconv.FormatInt(p.ExpiresAt, 10)},
-			":ttl":             &types.AttributeValueMemberN{Value: strconv.FormatInt(p.TTL, 10)},
-			":manageTokenHash": &types.AttributeValueMemberS{Value: p.ManageTokenHash},
-		},
-	})
-	return mapCondErr("publish free", err, ErrNotPending)
+	update := expression.
+		Set(expression.Name("status"), expression.Value(StatusPublished)).
+		Set(expression.Name("expiresAt"), expression.Value(p.ExpiresAt)).
+		Set(expression.Name("ttl"), expression.Value(p.TTL)).
+		Set(expression.Name("manageTokenHash"), expression.Value(p.ManageTokenHash))
+
+	cond := expression.And(
+		expression.AttributeExists(expression.Name("PK")),
+		expression.Name("status").Equal(expression.Value(StatusPending)),
+		expression.Or(
+			expression.AttributeNotExists(expression.Name("pinned")),
+			expression.Name("pinned").Equal(expression.Value(false)),
+		),
+	)
+
+	return s.updateMeta(ctx, pk, update, cond, "publish free", ErrNotPending)
 }
 
 func (s *Store) Remove(ctx context.Context, pk, manageTokenHash, removedAt string, ttl int64) error {
 	if manageTokenHash == "" {
 		return ErrNotPublished
 	}
-	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName:        &s.table,
-		Key:              metaKey(pk),
-		UpdateExpression: new("SET #status = :removed, removedAt = :removedAt, #ttl = :ttl"),
-		ExpressionAttributeNames: map[string]string{
-			"#status": "status",
-			"#ttl":    "ttl",
-		},
-		ConditionExpression: new("attribute_exists(PK) AND #status = :published AND manageTokenHash = :manageTokenHash"),
-		ExpressionAttributeValues: map[string]types.AttributeValue{
-			":removed":         &types.AttributeValueMemberS{Value: string(StatusRemoved)},
-			":published":       &types.AttributeValueMemberS{Value: string(StatusPublished)},
-			":manageTokenHash": &types.AttributeValueMemberS{Value: manageTokenHash},
-			":removedAt":       &types.AttributeValueMemberS{Value: removedAt},
-			":ttl":             &types.AttributeValueMemberN{Value: strconv.FormatInt(ttl, 10)},
-		},
-	})
-	return mapCondErr("remove", err, ErrNotPublished)
+	update := expression.
+		Set(expression.Name("status"), expression.Value(StatusRemoved)).
+		Set(expression.Name("removedAt"), expression.Value(removedAt)).
+		Set(expression.Name("ttl"), expression.Value(ttl))
+
+	cond := expression.And(
+		expression.AttributeExists(expression.Name("PK")),
+		expression.Name("status").Equal(expression.Value(StatusPublished)),
+		expression.Name("manageTokenHash").Equal(expression.Value(manageTokenHash)),
+	)
+
+	return s.updateMeta(ctx, pk, update, cond, "remove", ErrNotPublished)
 }
 
 func mapCondErr(op string, err, target error) error {
