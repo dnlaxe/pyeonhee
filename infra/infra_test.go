@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"github.com/aws/aws-cdk-go/awscdk/v2"
 	"github.com/aws/aws-cdk-go/awscdk/v2/assertions"
 	"github.com/aws/jsii-runtime-go"
+	"github.com/cdklabs/cdk-nag-go/cdknag/v3"
 )
 
 func defaultTestConfig(t *testing.T) StackConfig {
@@ -525,5 +527,110 @@ func TestNewInfraStackPanicsOnInvalidProps(t *testing.T) {
 			app := awscdk.NewApp(nil)
 			NewInfraStack(app, "BadStack", tt.props)
 		})
+	}
+}
+
+func TestCDKNag(t *testing.T) {
+	cfg := defaultTestConfig(t)
+	cfg.AlertEmail = "alerts@example.com"
+	cfg.SESFromEmail = "noreply@example.com"
+	cfg.MailRelayDomain = "reply.example.com"
+
+	app := awscdk.NewApp(nil)
+	stack := NewInfraStack(app, "TestStack", &InfraStackProps{
+		Config: cfg,
+	})
+	awscdk.Validations_Of(app).AddPlugins(cdknag.NewAwsSolutionsChecks(app, &cdknag.NagPackProps{
+		Verbose: jsii.Bool(true),
+	}))
+
+	awscdk.Validations_Of(stack).Acknowledge(
+		// Intentionally skipped for this public, low-traffic classifieds stack.
+		&awscdk.Acknowledgment{
+			Id:     jsii.String("AwsSolutions-S1"),
+			Reason: jsii.String("S3 server access logging omitted for a small site; buckets are private behind CloudFront OAC or presigned URLs."),
+		},
+		&awscdk.Acknowledgment{
+			Id:     jsii.String("AwsSolutions-IAM4"),
+			Reason: jsii.String("Lambdas use standard AWSLambdaBasicExecutionRole for CloudWatch Logs."),
+		},
+		&awscdk.Acknowledgment{
+			Id:     jsii.String("AwsSolutions-IAM5"),
+			Reason: jsii.String("Wildcards come from CDK Grant* helpers on scoped prefixes (tmp/*, media/*, inbound/*) and CDK BucketDeployment."),
+		},
+		&awscdk.Acknowledgment{
+			Id:     jsii.String("AwsSolutions-L1"),
+			Reason: jsii.String("Custom::CDKBucketDeployment Lambda runtime is managed internally by aws-cdk-lib."),
+		},
+		&awscdk.Acknowledgment{
+			Id:     jsii.String("AwsSolutions-APIG4"),
+			Reason: jsii.String("Public classifieds API without user accounts; writes are protected by bot-check, manage tokens, and API throttling."),
+		},
+		&awscdk.Acknowledgment{
+			Id:     jsii.String("AwsSolutions-CFR1"),
+			Reason: jsii.String("Site is intentionally accessible worldwide."),
+		},
+		&awscdk.Acknowledgment{
+			Id:     jsii.String("AwsSolutions-CFR2"),
+			Reason: jsii.String("AWS WAF omitted to avoid fixed monthly cost; API Gateway per-route throttling is configured."),
+		},
+		&awscdk.Acknowledgment{
+			Id:     jsii.String("AwsSolutions-CFR3"),
+			Reason: jsii.String("CloudFront standard access logging omitted for a small site."),
+		},
+
+		// Deferred hardening items — remove each entry as it is implemented.
+		&awscdk.Acknowledgment{
+			Id:     jsii.String("AwsSolutions-DDB3"),
+			Reason: jsii.String("Deferred: enable DynamoDB Point-in-Time Recovery on JobsTable."),
+		},
+		&awscdk.Acknowledgment{
+			Id:     jsii.String("AwsSolutions-APIG1"),
+			Reason: jsii.String("Deferred: add CloudWatch access logs to JobsApi DefaultStage."),
+		},
+		&awscdk.Acknowledgment{
+			Id:     jsii.String("AwsSolutions-CFR4"),
+			Reason: jsii.String("Deferred: enforce TLS_V1_2_2021 on SiteDistribution when custom domain is set."),
+		},
+	)
+
+	app.Synth(nil)
+
+	reportPath := filepath.Join(*app.Outdir(), "validation-report.json")
+	data, err := os.ReadFile(reportPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	if err != nil {
+		t.Fatalf("read cdk-nag validation report: %v", err)
+	}
+
+	var report struct {
+		PluginReports []struct {
+			PluginName string `json:"pluginName"`
+			Conclusion string `json:"conclusion"`
+			Violations []struct {
+				RuleName            string `json:"ruleName"`
+				Severity            string `json:"severity"`
+				ViolatingConstructs []struct {
+					ConstructPath string `json:"constructPath"`
+				} `json:"violatingConstructs"`
+			} `json:"violations"`
+		} `json:"pluginReports"`
+	}
+	if err := json.Unmarshal(data, &report); err != nil {
+		t.Fatalf("parse cdk-nag validation report: %v", err)
+	}
+
+	var failures []string
+	for _, pr := range report.PluginReports {
+		for _, v := range pr.Violations {
+			for _, c := range v.ViolatingConstructs {
+				failures = append(failures, pr.PluginName+": ["+v.Severity+"] "+v.RuleName+" at "+c.ConstructPath)
+			}
+		}
+	}
+	if len(failures) > 0 {
+		t.Fatalf("unacknowledged cdk-nag violations:\n%s", strings.Join(failures, "\n"))
 	}
 }

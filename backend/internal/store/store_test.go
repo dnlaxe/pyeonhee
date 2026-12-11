@@ -22,6 +22,9 @@ type fakeDB struct {
 	put       *dynamodb.PutItemInput
 	putErr    error
 	scan      *dynamodb.ScanInput
+	scans     []*dynamodb.ScanInput
+	scanPages []*dynamodb.ScanOutput
+	scanErr   error
 	items     []map[string]types.AttributeValue
 	update    *dynamodb.UpdateItemInput
 	updateOut map[string]types.AttributeValue
@@ -40,6 +43,15 @@ func (f *fakeDB) PutItem(_ context.Context, in *dynamodb.PutItemInput, _ ...func
 
 func (f *fakeDB) Scan(_ context.Context, in *dynamodb.ScanInput, _ ...func(*dynamodb.Options)) (*dynamodb.ScanOutput, error) {
 	f.scan = in
+	f.scans = append(f.scans, in)
+	if len(f.scanPages) > 0 {
+		out := f.scanPages[0]
+		f.scanPages = f.scanPages[1:]
+		return out, nil
+	}
+	if f.scanErr != nil {
+		return nil, f.scanErr
+	}
 	return &dynamodb.ScanOutput{Items: f.items}, nil
 }
 
@@ -285,6 +297,82 @@ func TestListPublishedListings(t *testing.T) {
 	if len(got.Services) != 1 || got.Services[0].ID != "S1" {
 		t.Fatalf("services = %+v", got.Services)
 	}
+}
+
+func TestListPublishedListingsPagination(t *testing.T) {
+	t.Parallel()
+	jobAV, err := attributevalue.MarshalMap(JobItem{
+		PK:         JobPK("J1"),
+		SK:         SortKeyMeta,
+		EntityType: EntityJob,
+		ID:         "J1",
+		Title:      "Engineer",
+		Status:     StatusPublished,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	marketAV, err := attributevalue.MarshalMap(MarketItem{
+		PK:         MarketPK("M1"),
+		SK:         SortKeyMeta,
+		EntityType: EntityMarket,
+		ID:         "M1",
+		Title:      "Desk",
+		Status:     StatusPublished,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("collects items across multiple scan pages and forwards cursor", func(t *testing.T) {
+		t.Parallel()
+		cursor := metaKey(JobPK("J1"))
+		db := &fakeDB{
+			scanPages: []*dynamodb.ScanOutput{
+				{Items: []map[string]types.AttributeValue{jobAV}, LastEvaluatedKey: cursor},
+				{Items: []map[string]types.AttributeValue{marketAV}},
+			},
+		}
+
+		got, err := mustNewStore(t, db).ListPublishedListings(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(db.scans) != 2 {
+			t.Fatalf("scan calls = %d, want 2", len(db.scans))
+		}
+		if db.scans[0].ExclusiveStartKey != nil {
+			t.Fatalf("page 1 ExclusiveStartKey = %v, want nil", db.scans[0].ExclusiveStartKey)
+		}
+		if pk := str(db.scans[1].ExclusiveStartKey["PK"]); pk != JobPK("J1") {
+			t.Fatalf("page 2 ExclusiveStartKey PK = %q, want %q", pk, JobPK("J1"))
+		}
+		if len(got.Jobs) != 1 || got.Jobs[0].ID != "J1" {
+			t.Fatalf("jobs = %+v", got.Jobs)
+		}
+		if len(got.Market) != 1 || got.Market[0].ID != "M1" {
+			t.Fatalf("market = %+v", got.Market)
+		}
+	})
+
+	t.Run("propagates wrapped error on subsequent page", func(t *testing.T) {
+		t.Parallel()
+		want := errors.New("dynamo down")
+		db := &fakeDB{
+			scanPages: []*dynamodb.ScanOutput{
+				{Items: []map[string]types.AttributeValue{jobAV}, LastEvaluatedKey: metaKey(JobPK("J1"))},
+			},
+			scanErr: want,
+		}
+
+		_, err := mustNewStore(t, db).ListPublishedListings(t.Context())
+		if !errors.Is(err, want) || err.Error() == want.Error() {
+			t.Fatalf("err = %v, want wrapped %v", err, want)
+		}
+		if len(db.scans) != 2 {
+			t.Fatalf("scan calls = %d, want 2", len(db.scans))
+		}
+	})
 }
 
 func TestSetOrder(t *testing.T) {
