@@ -1,8 +1,6 @@
 package main
 
 import (
-	"strings"
-
 	"github.com/aws/aws-cdk-go/awscdk/v2"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsdynamodb"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awss3"
@@ -15,7 +13,7 @@ type storageResources struct {
 	uploadsBucket awss3.Bucket
 }
 
-func newStorageResources(stack awscdk.Stack, uploadCorsOrigins []*string) storageResources {
+func newStorageResources(stack awscdk.Stack, uploadCORSOrigins []string) storageResources {
 	table := awsdynamodb.NewTable(stack, jsii.String("JobsTable"), &awsdynamodb.TableProps{
 		PartitionKey: &awsdynamodb.Attribute{
 			Name: jsii.String("PK"),
@@ -54,7 +52,7 @@ func newStorageResources(stack awscdk.Stack, uploadCorsOrigins []*string) storag
 		Cors: &[]*awss3.CorsRule{
 			{
 				AllowedMethods: &[]awss3.HttpMethods{awss3.HttpMethods_PUT},
-				AllowedOrigins: &uploadCorsOrigins,
+				AllowedOrigins: jsii.Strings(uploadCORSOrigins...),
 				AllowedHeaders: jsii.Strings("Content-Type"),
 				MaxAge:         jsii.Number(3000),
 			},
@@ -66,18 +64,4 @@ func newStorageResources(stack awscdk.Stack, uploadCorsOrigins []*string) storag
 		siteBucket:    siteBucket,
 		uploadsBucket: uploadsBucket,
 	}
-}
-
-func parseOrigins(raw string) []*string {
-	var origins []*string
-	for part := range strings.SplitSeq(raw, ",") {
-		o := strings.TrimRight(strings.TrimSpace(part), "/")
-		if o != "" {
-			origins = append(origins, jsii.String(o))
-		}
-	}
-	if len(origins) == 0 {
-		panic("UPLOAD_CORS_ORIGINS must be set (e.g. https://yourdomain.com)")
-	}
-	return origins
 }

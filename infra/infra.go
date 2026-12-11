@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 
 	"github.com/aws/aws-cdk-go/awscdk/v2"
@@ -8,27 +9,47 @@ import (
 	"github.com/aws/jsii-runtime-go"
 )
 
+// InfraStackProps configures InfraStack synthesis.
+// Config must pass Validate before calling NewInfraStack (main validates via LoadConfigFromEnv).
 type InfraStackProps struct {
 	awscdk.StackProps
-	FrontendDistPath string
+	Config StackConfig
 }
 
+// NewInfraStack defines all AWS resources for the Pyeonhee stack using props.Config.
 func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps) awscdk.Stack {
-	var sprops awscdk.StackProps
-	frontendDistPath := "../frontend/dist"
-	if props != nil {
-		sprops = props.StackProps
-		if props.FrontendDistPath != "" {
-			frontendDistPath = props.FrontendDistPath
-		}
+	if props == nil {
+		panic("InfraStackProps is required")
 	}
+	if err := props.Config.Validate(); err != nil {
+		panic(err)
+	}
+
+	cfg := props.Config
+	sprops := props.StackProps
 	stack := awscdk.NewStack(scope, &id, &sprops)
 
-	storage := newStorageResources(stack, parseOrigins(os.Getenv("UPLOAD_CORS_ORIGINS")))
-	api := newAPIResources(stack, storage)
-	siteURL := newSiteResources(stack, storage, api.httpApi, frontendDistPath)
+	storage := newStorageResources(stack, cfg.UploadCORSOrigins)
+	api := newAPIResources(stack, storage, apiConfig{
+		botCheckProvider:     cfg.BotCheckProvider,
+		mockBotCheckPassword: cfg.MockBotCheckPassword,
+		paymentProvider:      cfg.PaymentProvider,
+		sesFromEmail:         cfg.SESFromEmail,
+		mailOverrideTo:       cfg.MailOverrideTo,
+		mailRelayDomain:      cfg.MailRelayDomain,
+		pinsEnabled:          cfg.PinsEnabled,
+		postingEnabled:       cfg.PostingEnabled,
+	})
+	siteURL := newSiteResources(stack, storage, api.httpApi, siteConfig{
+		frontendDistPath: cfg.FrontendDistPath,
+		domain:           cfg.SiteDomain,
+		certificateARN:   cfg.SiteCertificateARN,
+	})
 	api.fn.AddEnvironment(jsii.String("MEDIA_BASE_URL"), jsii.String(siteURL), nil)
-	alertsTopic := newObservabilityResources(stack, api.fn, api.httpApi)
+	alertsTopic := newObservabilityResources(stack, api.fn, api.httpApi, observabilityConfig{
+		alertEmail:       cfg.AlertEmail,
+		monthlyBudgetUSD: cfg.MonthlyBudgetUSD,
+	})
 	api.fn.AddEnvironment(jsii.String("ALERTS_TOPIC_ARN"), alertsTopic.TopicArn(), nil)
 	alertsTopic.GrantPublish(api.fn)
 
@@ -36,9 +57,11 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 		stack,
 		storage,
 		alertsTopic,
-		os.Getenv("SES_FROM_EMAIL"),
-		os.Getenv("MAIL_RELAY_DOMAIN"),
-		os.Getenv("MAIL_OVERRIDE_TO"),
+		mailRelayConfig{
+			sesFromEmail:   cfg.SESFromEmail,
+			relayDomain:    cfg.MailRelayDomain,
+			mailOverrideTo: cfg.MailOverrideTo,
+		},
 	); ruleSet != nil {
 		awscdk.NewCfnOutput(stack, jsii.String("MailRelayRuleSetName"), &awscdk.CfnOutputProps{
 			Value: ruleSet.ReceiptRuleSetName(),
@@ -68,6 +91,18 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 }
 
 func main() {
+	if err := run(); err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := LoadConfigFromEnv()
+	if err != nil {
+		return err
+	}
+
 	defer jsii.Close()
 
 	app := awscdk.NewApp(nil)
@@ -76,9 +111,11 @@ func main() {
 		StackProps: awscdk.StackProps{
 			Env: env(),
 		},
+		Config: cfg,
 	})
 
 	app.Synth(nil)
+	return nil
 }
 
 func env() *awscdk.Environment {

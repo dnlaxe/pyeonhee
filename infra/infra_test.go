@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,28 +12,38 @@ import (
 	"github.com/aws/jsii-runtime-go"
 )
 
-func synthTestTemplate(t *testing.T) assertions.Template {
+func defaultTestConfig(t *testing.T) StackConfig {
 	t.Helper()
-	t.Setenv("UPLOAD_CORS_ORIGINS", "https://example.com")
 
 	distDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(distDir, "index.html"), []byte("<html></html>"), 0o600); err != nil {
 		t.Fatalf("write dummy frontend asset: %v", err)
 	}
 
+	cfg := DefaultStackConfig()
+	cfg.UploadCORSOrigins = []string{"https://example.com"}
+	cfg.FrontendDistPath = distDir
+	return cfg
+}
+
+// synthTestTemplate synthesizes InfraStack directly from cfg without touching os.Getenv.
+// Tests calling this helper must not use t.Parallel(): jsii-runtime-go's singleton
+// kernel process is not safe for concurrent use.
+func synthTestTemplate(t *testing.T, cfg StackConfig) assertions.Template {
+	t.Helper()
+
 	app := awscdk.NewApp(nil)
 	stack := NewInfraStack(app, "TestStack", &InfraStackProps{
-		FrontendDistPath: distDir,
+		Config: cfg,
 	})
 	return assertions.Template_FromStack(stack, nil)
 }
 
 func TestObservabilityResources(t *testing.T) {
-	t.Setenv("ALERT_EMAIL", "alerts@example.com")
-	t.Setenv("MONTHLY_BUDGET_USD", "")
-	t.Setenv("MAIL_RELAY_DOMAIN", "")
+	cfg := defaultTestConfig(t)
+	cfg.AlertEmail = "alerts@example.com"
 
-	template := synthTestTemplate(t)
+	template := synthTestTemplate(t, cfg)
 
 	// Log retention policies
 	template.ResourceCountIs(jsii.String("AWS::Logs::LogGroup"), jsii.Number(2))
@@ -133,9 +144,10 @@ func TestObservabilityResources(t *testing.T) {
 }
 
 func TestBudgetCustomLimit(t *testing.T) {
-	t.Setenv("MONTHLY_BUDGET_USD", "15")
+	cfg := defaultTestConfig(t)
+	cfg.MonthlyBudgetUSD = 15
 
-	template := synthTestTemplate(t)
+	template := synthTestTemplate(t, cfg)
 
 	template.HasResourceProperties(jsii.String("AWS::Budgets::Budget"), map[string]any{
 		"Budget": map[string]any{
@@ -149,10 +161,11 @@ func TestBudgetCustomLimit(t *testing.T) {
 
 func TestCustomDomainAndRedirect(t *testing.T) {
 	certArn := "arn:aws:acm:us-east-1:123456789012:certificate/test-cert"
-	t.Setenv("SITE_DOMAIN", "example.com")
-	t.Setenv("SITE_CERTIFICATE_ARN", certArn)
+	cfg := defaultTestConfig(t)
+	cfg.SiteDomain = "example.com"
+	cfg.SiteCertificateARN = certArn
 
-	template := synthTestTemplate(t)
+	template := synthTestTemplate(t, cfg)
 
 	template.HasResourceProperties(jsii.String("AWS::CloudFront::Distribution"), map[string]any{
 		"DistributionConfig": map[string]any{
@@ -180,8 +193,14 @@ func TestCustomDomainAndRedirect(t *testing.T) {
 		t.Fatalf("expected 1 CloudFront Function, got %d", len(*fns))
 	}
 	for _, raw := range *fns {
-		props := (*raw)["Properties"].(map[string]any)
-		code := props["FunctionCode"].(string)
+		props, ok := (*raw)["Properties"].(map[string]any)
+		if !ok {
+			t.Fatalf("expected Properties map, got %T", (*raw)["Properties"])
+		}
+		code, ok := props["FunctionCode"].(string)
+		if !ok {
+			t.Fatalf("expected FunctionCode string, got %T", props["FunctionCode"])
+		}
 		if !strings.Contains(code, `var canonical = "example.com";`) || !strings.Contains(code, "statusCode: 301") {
 			t.Fatalf("expected canonical redirect in FunctionCode, got:\n%s", code)
 		}
@@ -189,9 +208,18 @@ func TestCustomDomainAndRedirect(t *testing.T) {
 }
 
 func TestSesDomainIdentityPolicy(t *testing.T) {
-	t.Setenv("SES_FROM_EMAIL", "noreply@example.com")
+	cfg := defaultTestConfig(t)
+	cfg.SESFromEmail = "noreply@example.com"
 
-	template := synthTestTemplate(t)
+	template := synthTestTemplate(t, cfg)
+
+	template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
+		"Environment": map[string]any{
+			"Variables": map[string]any{
+				"SES_FROM_EMAIL": "noreply@example.com",
+			},
+		},
+	})
 
 	template.HasResourceProperties(jsii.String("AWS::IAM::Policy"), map[string]any{
 		"PolicyDocument": map[string]any{
@@ -225,7 +253,7 @@ func TestSesDomainIdentityPolicy(t *testing.T) {
 }
 
 func TestPublishListingRouteAndThrottle(t *testing.T) {
-	template := synthTestTemplate(t)
+	template := synthTestTemplate(t, defaultTestConfig(t))
 
 	template.HasResourceProperties(jsii.String("AWS::ApiGatewayV2::Route"), map[string]any{
 		"RouteKey": "POST /api/listings/publish",
@@ -242,7 +270,7 @@ func TestPublishListingRouteAndThrottle(t *testing.T) {
 }
 
 func TestManageAndTakedownRoutesAndThrottle(t *testing.T) {
-	template := synthTestTemplate(t)
+	template := synthTestTemplate(t, defaultTestConfig(t))
 
 	for _, routeKey := range []string{"POST /api/listings/manage", "POST /api/listings/takedown"} {
 		template.HasResourceProperties(jsii.String("AWS::ApiGatewayV2::Route"), map[string]any{
@@ -260,13 +288,19 @@ func TestManageAndTakedownRoutesAndThrottle(t *testing.T) {
 }
 
 func TestStageRouteSettingsDependOnRoutes(t *testing.T) {
-	template := synthTestTemplate(t)
+	template := synthTestTemplate(t, defaultTestConfig(t))
 
 	routeLogicalIDs := map[string]string{}
 	routes := template.FindResources(jsii.String("AWS::ApiGatewayV2::Route"), nil)
 	for logicalID, raw := range *routes {
-		props := (*raw)["Properties"].(map[string]any)
-		routeKey := props["RouteKey"].(string)
+		props, ok := (*raw)["Properties"].(map[string]any)
+		if !ok {
+			t.Fatalf("route %s: expected Properties map, got %T", logicalID, (*raw)["Properties"])
+		}
+		routeKey, ok := props["RouteKey"].(string)
+		if !ok {
+			t.Fatalf("route %s: expected RouteKey string, got %T", logicalID, props["RouteKey"])
+		}
 		routeLogicalIDs[routeKey] = logicalID
 	}
 
@@ -277,7 +311,10 @@ func TestStageRouteSettingsDependOnRoutes(t *testing.T) {
 
 	for _, raw := range *stages {
 		res := *raw
-		props := res["Properties"].(map[string]any)
+		props, ok := res["Properties"].(map[string]any)
+		if !ok {
+			t.Fatalf("stage: expected Properties map, got %T", res["Properties"])
+		}
 		routeSettings, ok := props["RouteSettings"].(map[string]any)
 		if !ok || len(routeSettings) == 0 {
 			t.Fatalf("expected non-empty RouteSettings on stage, got %v", props["RouteSettings"])
@@ -309,10 +346,7 @@ func TestStageRouteSettingsDependOnRoutes(t *testing.T) {
 
 func TestFeatureGateLambdaEnvVars(t *testing.T) {
 	t.Run("defaults", func(t *testing.T) {
-		t.Setenv("PINS_ENABLED", "")
-		t.Setenv("POSTING_ENABLED", "")
-
-		template := synthTestTemplate(t)
+		template := synthTestTemplate(t, defaultTestConfig(t))
 		template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
 			"Environment": map[string]any{
 				"Variables": map[string]any{
@@ -324,10 +358,11 @@ func TestFeatureGateLambdaEnvVars(t *testing.T) {
 	})
 
 	t.Run("overrides", func(t *testing.T) {
-		t.Setenv("PINS_ENABLED", "true")
-		t.Setenv("POSTING_ENABLED", "false")
+		cfg := defaultTestConfig(t)
+		cfg.PinsEnabled = true
+		cfg.PostingEnabled = false
 
-		template := synthTestTemplate(t)
+		template := synthTestTemplate(t, cfg)
 		template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
 			"Environment": map[string]any{
 				"Variables": map[string]any{
@@ -340,8 +375,7 @@ func TestFeatureGateLambdaEnvVars(t *testing.T) {
 }
 
 func TestReportAlertWiring(t *testing.T) {
-	t.Setenv("MAIL_RELAY_DOMAIN", "")
-	template := synthTestTemplate(t)
+	template := synthTestTemplate(t, defaultTestConfig(t))
 
 	template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
 		"Environment": map[string]any{
@@ -364,19 +398,19 @@ func TestReportAlertWiring(t *testing.T) {
 }
 
 func TestMailRelayResourcesOmittedWhenDomainUnset(t *testing.T) {
-	t.Setenv("MAIL_RELAY_DOMAIN", "")
-	template := synthTestTemplate(t)
+	template := synthTestTemplate(t, defaultTestConfig(t))
 
 	template.ResourceCountIs(jsii.String("AWS::SES::ReceiptRuleSet"), jsii.Number(0))
 	template.ResourceCountIs(jsii.String("AWS::SES::ReceiptRule"), jsii.Number(0))
 }
 
 func TestMailRelayResourcesWhenDomainSet(t *testing.T) {
-	t.Setenv("SES_FROM_EMAIL", "noreply@example.com")
-	t.Setenv("MAIL_RELAY_DOMAIN", " Reply.Example.COM ")
-	t.Setenv("MAIL_OVERRIDE_TO", " dev@example.com ")
+	cfg := defaultTestConfig(t)
+	cfg.SESFromEmail = "noreply@example.com"
+	cfg.MailRelayDomain = "reply.example.com"
+	cfg.MailOverrideTo = "dev@example.com"
 
-	template := synthTestTemplate(t)
+	template := synthTestTemplate(t, cfg)
 
 	// JobsFunction gets MAIL_RELAY_DOMAIN and MAIL_OVERRIDE_TO
 	template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
@@ -451,4 +485,45 @@ func TestMailRelayResourcesWhenDomainSet(t *testing.T) {
 	template.HasOutput(jsii.String("MailRelayRuleSetName"), map[string]any{
 		"Value": assertions.Match_AnyValue(),
 	})
+}
+
+func TestRunReturnsErrorOnInvalidConfig(t *testing.T) {
+	t.Setenv("UPLOAD_CORS_ORIGINS", "")
+
+	if err := run(); !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("run() err = %v, want %v", err, ErrInvalidConfig)
+	}
+}
+
+func TestSpaRewriteCodeWithoutCanonicalHost(t *testing.T) {
+	t.Parallel()
+	code := spaRewriteCode("")
+	if !strings.Contains(code, "request.uri = '/index.html';") {
+		t.Errorf("expected SPA rewrite to /index.html, got:\n%s", code)
+	}
+	if strings.Contains(code, "statusCode: 301") || strings.Contains(code, "var canonical") {
+		t.Errorf("expected no canonical redirect when host is empty, got:\n%s", code)
+	}
+}
+
+func TestNewInfraStackPanicsOnInvalidProps(t *testing.T) {
+	tests := []struct {
+		name  string
+		props *InfraStackProps
+	}{
+		{"nil props", nil},
+		{"invalid config", &InfraStackProps{Config: StackConfig{}}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			defer func() {
+				if rec := recover(); rec == nil {
+					t.Fatalf("expected NewInfraStack to panic for %s", tt.name)
+				}
+			}()
+			app := awscdk.NewApp(nil)
+			NewInfraStack(app, "BadStack", tt.props)
+		})
+	}
 }

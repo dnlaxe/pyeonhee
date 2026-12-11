@@ -1,8 +1,7 @@
 package main
 
 import (
-	"cmp"
-	"os"
+	"strconv"
 	"strings"
 
 	"github.com/aws/aws-cdk-go/awscdk/v2"
@@ -15,12 +14,23 @@ import (
 	"github.com/aws/jsii-runtime-go"
 )
 
+type apiConfig struct {
+	botCheckProvider     string
+	mockBotCheckPassword string
+	paymentProvider      string
+	sesFromEmail         string
+	mailOverrideTo       string
+	mailRelayDomain      string
+	pinsEnabled          bool
+	postingEnabled       bool
+}
+
 type apiResources struct {
 	fn      awscdklambdagoalpha.GoFunction
 	httpApi awsapigatewayv2.HttpApi
 }
 
-func newAPIResources(stack awscdk.Stack, storage storageResources) apiResources {
+func newAPIResources(stack awscdk.Stack, storage storageResources, cfg apiConfig) apiResources {
 	fnLogGroup := awslogs.NewLogGroup(stack, jsii.String("JobsFunctionLogGroup"), &awslogs.LogGroupProps{
 		Retention:     awslogs.RetentionDays_ONE_MONTH,
 		RemovalPolicy: awscdk.RemovalPolicy_DESTROY,
@@ -34,14 +44,14 @@ func newAPIResources(stack awscdk.Stack, storage storageResources) apiResources 
 		LogGroup:     fnLogGroup,
 		Environment: &map[string]*string{
 			"TABLE_NAME":              storage.table.TableName(),
-			"MOCK_BOT_CHECK_PASSWORD": jsii.String(os.Getenv("MOCK_BOT_CHECK_PASSWORD")),
-			"BOT_CHECK_PROVIDER":      jsii.String(cmp.Or(os.Getenv("BOT_CHECK_PROVIDER"), "mock")),
-			"PAYMENT_PROVIDER":        jsii.String(cmp.Or(os.Getenv("PAYMENT_PROVIDER"), "mock")),
-			"SES_FROM_EMAIL":          jsii.String(os.Getenv("SES_FROM_EMAIL")),
-			"MAIL_OVERRIDE_TO":        jsii.String(strings.TrimSpace(os.Getenv("MAIL_OVERRIDE_TO"))),
-			"MAIL_RELAY_DOMAIN":       jsii.String(strings.ToLower(strings.TrimSpace(os.Getenv("MAIL_RELAY_DOMAIN")))),
-			"PINS_ENABLED":            jsii.String(cmp.Or(os.Getenv("PINS_ENABLED"), "false")),
-			"POSTING_ENABLED":         jsii.String(cmp.Or(os.Getenv("POSTING_ENABLED"), "true")),
+			"MOCK_BOT_CHECK_PASSWORD": jsii.String(cfg.mockBotCheckPassword),
+			"BOT_CHECK_PROVIDER":      jsii.String(cfg.botCheckProvider),
+			"PAYMENT_PROVIDER":        jsii.String(cfg.paymentProvider),
+			"SES_FROM_EMAIL":          jsii.String(cfg.sesFromEmail),
+			"MAIL_OVERRIDE_TO":        jsii.String(cfg.mailOverrideTo),
+			"MAIL_RELAY_DOMAIN":       jsii.String(cfg.mailRelayDomain),
+			"PINS_ENABLED":            jsii.String(strconv.FormatBool(cfg.pinsEnabled)),
+			"POSTING_ENABLED":         jsii.String(strconv.FormatBool(cfg.postingEnabled)),
 		},
 	})
 
@@ -52,7 +62,7 @@ func newAPIResources(stack awscdk.Stack, storage storageResources) apiResources 
 	storage.uploadsBucket.GrantRead(fn, jsii.String("media/*"))
 	fn.AddEnvironment(jsii.String("UPLOADS_BUCKET"), storage.uploadsBucket.BucketName(), nil)
 
-	grantSESPolicy(stack, fn, strings.TrimSpace(os.Getenv("SES_FROM_EMAIL")))
+	grantSESPolicy(stack, fn, cfg.sesFromEmail)
 
 	httpApi := awsapigatewayv2.NewHttpApi(stack, jsii.String("JobsApi"), &awsapigatewayv2.HttpApiProps{
 		ApiName: jsii.String("pyeonhee-jobs"),
@@ -139,6 +149,8 @@ func grantSESPolicy(stack awscdk.Stack, fn awslambda.IFunction, sesFrom string) 
 	}))
 }
 
+// configureAPIThrottling sets per-route write throttles on the default stage and
+// adds explicit route dependencies so CloudFormation creates routes before applying RouteSettings.
 func configureAPIThrottling(httpApi awsapigatewayv2.HttpApi, writePaths []string, writeRoutes []awsapigatewayv2.HttpRoute) {
 	cfnStage, ok := httpApi.DefaultStage().Node().DefaultChild().(awsapigatewayv2.CfnStage)
 	if !ok {

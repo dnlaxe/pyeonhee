@@ -1,8 +1,6 @@
 package main
 
 import (
-	"strings"
-
 	"github.com/aws/aws-cdk-go/awscdk/v2"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awscloudwatch"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awscloudwatchactions"
@@ -21,16 +19,19 @@ const (
 	mailRelayRuleSetName = "pyeonhee-mail-relay"
 )
 
+type mailRelayConfig struct {
+	sesFromEmail   string
+	relayDomain    string
+	mailOverrideTo string
+}
+
 func newMailRelayResources(
 	stack awscdk.Stack,
 	storage storageResources,
 	alertsTopic awssns.Topic,
-	sesFrom string,
-	relayDomain string,
-	mailOverrideTo string,
+	cfg mailRelayConfig,
 ) awsses.ReceiptRuleSet {
-	relayDomain = strings.ToLower(strings.TrimSpace(relayDomain))
-	if relayDomain == "" {
+	if cfg.relayDomain == "" {
 		return nil
 	}
 
@@ -64,16 +65,16 @@ func newMailRelayResources(
 			"TABLE_NAME":          storage.table.TableName(),
 			"INBOUND_MAIL_BUCKET": inboundBucket.BucketName(),
 			"INBOUND_MAIL_PREFIX": jsii.String(inboundMailPrefix),
-			"SES_FROM_EMAIL":      jsii.String(strings.TrimSpace(sesFrom)),
-			"MAIL_RELAY_DOMAIN":   jsii.String(relayDomain),
-			"MAIL_OVERRIDE_TO":    jsii.String(strings.TrimSpace(mailOverrideTo)),
+			"SES_FROM_EMAIL":      jsii.String(cfg.sesFromEmail),
+			"MAIL_RELAY_DOMAIN":   jsii.String(cfg.relayDomain),
+			"MAIL_OVERRIDE_TO":    jsii.String(cfg.mailOverrideTo),
 		},
 	})
 
 	storage.table.GrantReadWriteData(relayFn)
 	inboundBucket.GrantRead(relayFn, jsii.String(inboundMailPrefix+"*"))
 	inboundBucket.GrantDelete(relayFn, jsii.String(inboundMailPrefix+"*"))
-	grantSESPolicy(stack, relayFn, strings.TrimSpace(sesFrom))
+	grantSESPolicy(stack, relayFn, cfg.sesFromEmail)
 
 	alarm := awscloudwatch.NewAlarm(stack, jsii.String("MailRelayFunctionErrorsAlarm"), &awscloudwatch.AlarmProps{
 		AlarmDescription:   jsii.String("MailRelayFunction recorded Lambda invocation errors"),
@@ -92,7 +93,7 @@ func newMailRelayResources(
 				ReceiptRuleName: jsii.String("pyeonhee-reply-relay"),
 				Enabled:         jsii.Bool(true),
 				ScanEnabled:     jsii.Bool(true),
-				Recipients:      jsii.Strings(relayDomain),
+				Recipients:      jsii.Strings(cfg.relayDomain),
 				Actions: &[]awsses.IReceiptRuleAction{
 					awssesactions.NewS3(&awssesactions.S3Props{
 						Bucket:          inboundBucket,
