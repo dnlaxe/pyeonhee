@@ -155,10 +155,6 @@
     color: var(--color-danger);
   }
 
-  .text-tone-warning {
-    color: var(--color-warning);
-  }
-
   .text-tone-success {
     color: var(--color-success);
   }

@@ -110,8 +110,8 @@
   border: 0;
   border-radius: var(--radius-pill) 0 0 var(--radius-pill);
   background-color: transparent;
-  padding-left: 12px;
-  padding-right: 30px;
+  padding-left: 16px;
+  padding-right: 34px;
   font-size: max(1rem, 1em);
   font-weight: 500;
   line-height: var(--leading-tight);
@@ -211,16 +211,10 @@
 
   .kindSelect {
     display: block;
-    padding-left: 16px;
-    padding-right: 34px;
   }
 
   .divider {
     display: block;
-  }
-
-  .searchInput {
-    padding: 0 14px;
   }
 
   .searchBtn {
