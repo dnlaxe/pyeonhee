@@ -33,7 +33,7 @@ func postCheckout(t *testing.T, st *fakeStore, photos PhotoStore, body string) *
 func TestCheckoutSavesOrder(t *testing.T) {
 	t.Parallel()
 	st := &fakeStore{job: storedJob(store.StatusPending, "")}
-	rec := postCheckout(t, st, nil, `{"kind":"job","id":"JOB1"}`)
+	rec := postCheckout(t, st, nil, `{"kind":"work","id":"JOB1"}`)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
@@ -46,7 +46,7 @@ func TestCheckoutSavesOrder(t *testing.T) {
 		t.Fatalf("resp = %+v", resp)
 	}
 
-	if st.orderJobID != store.JobPK("JOB1") || st.orderPrevID != "" || st.orderAmount != jobPinPriceKRW {
+	if st.orderJobID != store.WorkPK("JOB1") || st.orderPrevID != "" || st.orderAmount != jobPinPriceKRW {
 		t.Fatalf("SetOrder(%q, %q, _, %d)", st.orderJobID, st.orderPrevID, st.orderAmount)
 	}
 	if st.orderID != resp.OrderID {
@@ -65,14 +65,14 @@ func TestCheckoutRetryReplacesPendingOrder(t *testing.T) {
 		{
 			name:   "job",
 			st:     &fakeStore{job: storedJob(store.StatusPending, "ORDER1")},
-			body:   `{"kind":"job","id":"JOB1"}`,
-			wantPK: store.JobPK("JOB1"),
+			body:   `{"kind":"work","id":"JOB1"}`,
+			wantPK: store.WorkPK("JOB1"),
 		},
 		{
 			name:   "market",
-			st:     &fakeStore{market: &store.MarketItem{ID: "M1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: marketPinPriceKRW}},
-			body:   `{"kind":"market","id":"M1"}`,
-			wantPK: store.MarketPK("M1"),
+			st:     &fakeStore{market: &store.ForSaleItem{ID: "M1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: marketPinPriceKRW}},
+			body:   `{"kind":"for-sale","id":"M1"}`,
+			wantPK: store.ForSalePK("M1"),
 		},
 		{
 			name:   "service",
@@ -119,21 +119,21 @@ func TestCheckoutMultipleRetriesAndConfirmFlow(t *testing.T) {
 		return resp
 	}
 	confirmBody := func(orderID, paymentKey string, amount int64) string {
-		return fmt.Sprintf(`{"kind":"job","id":"JOB1","orderId":%q,"paymentKey":%q,"amount":%d}`, orderID, paymentKey, amount)
+		return fmt.Sprintf(`{"kind":"work","id":"JOB1","orderId":%q,"paymentKey":%q,"amount":%d}`, orderID, paymentKey, amount)
 	}
 
 	// 1st checkout -> declined confirm
-	order1 := decodeOrder(postCheckout(t, st, nil, `{"kind":"job","id":"JOB1"}`))
+	order1 := decodeOrder(postCheckout(t, st, nil, `{"kind":"work","id":"JOB1"}`))
 	if rec := postConfirm(t, st, nil, confirmBody(order1.OrderID, "declined_1", order1.Amount)); rec.Code != http.StatusPaymentRequired {
 		t.Fatalf("decline status = %d, want 402", rec.Code)
 	}
 
 	// 1st retry -> 2nd retry (e.g. cancelled)
-	order2 := decodeOrder(postCheckout(t, st, nil, `{"kind":"job","id":"JOB1"}`))
+	order2 := decodeOrder(postCheckout(t, st, nil, `{"kind":"work","id":"JOB1"}`))
 	if order2.OrderID == order1.OrderID || st.orderPrevID != order1.OrderID {
 		t.Fatalf("retry 1: order2=%q prev=%q, want != %q and prev=%q", order2.OrderID, st.orderPrevID, order1.OrderID, order1.OrderID)
 	}
-	order3 := decodeOrder(postCheckout(t, st, nil, `{"kind":"job","id":"JOB1"}`))
+	order3 := decodeOrder(postCheckout(t, st, nil, `{"kind":"work","id":"JOB1"}`))
 	if order3.OrderID == order2.OrderID || order3.OrderID == order1.OrderID || st.orderPrevID != order2.OrderID {
 		t.Fatalf("retry 2: order3=%q prev=%q", order3.OrderID, st.orderPrevID)
 	}
@@ -154,7 +154,7 @@ func TestCheckoutMultipleRetriesAndConfirmFlow(t *testing.T) {
 	}
 
 	// Post-publish: retry blocked, winning confirm idempotent, stale confirm conflicted
-	if rec := postCheckout(t, st, nil, `{"kind":"job","id":"JOB1"}`); rec.Code != http.StatusConflict {
+	if rec := postCheckout(t, st, nil, `{"kind":"work","id":"JOB1"}`); rec.Code != http.StatusConflict {
 		t.Fatalf("post-publish checkout status = %d, want 409", rec.Code)
 	}
 	if rec := postConfirm(t, st, nil, confirmBody(order3.OrderID, "mock_ok", order3.Amount)); rec.Code != http.StatusOK {
@@ -172,7 +172,7 @@ func TestCheckoutRetryStillChecksTTLAndPhotos(t *testing.T) {
 		expired.TTL = time.Now().Add(-time.Minute).Unix()
 		st := &fakeStore{job: expired}
 
-		rec := postCheckout(t, st, nil, `{"kind":"job","id":"JOB1"}`)
+		rec := postCheckout(t, st, nil, `{"kind":"work","id":"JOB1"}`)
 		if rec.Code != http.StatusGone {
 			t.Fatalf("status = %d, want 410, body = %q", rec.Code, rec.Body.String())
 		}
@@ -186,7 +186,7 @@ func TestCheckoutRetryStillChecksTTLAndPhotos(t *testing.T) {
 		job.Logo = "media/logo.png"
 		st := &fakeStore{job: job}
 
-		rec := postCheckout(t, st, &fakePhotoStore{checkErr: photo.ErrBadPhoto}, `{"kind":"job","id":"JOB1"}`)
+		rec := postCheckout(t, st, &fakePhotoStore{checkErr: photo.ErrBadPhoto}, `{"kind":"work","id":"JOB1"}`)
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("status = %d, want 422, body = %q", rec.Code, rec.Body.String())
 		}
@@ -203,7 +203,7 @@ func TestCheckoutRetryConflicts(t *testing.T) {
 			job:      storedJob(store.StatusPending, "ORDER1"),
 			orderErr: store.ErrNotPending,
 		}
-		rec := postCheckout(t, st, nil, `{"kind":"job","id":"JOB1"}`)
+		rec := postCheckout(t, st, nil, `{"kind":"work","id":"JOB1"}`)
 		if rec.Code != http.StatusConflict {
 			t.Fatalf("status = %d, want 409, body = %q", rec.Code, rec.Body.String())
 		}
@@ -237,7 +237,7 @@ func TestCheckoutVerifiesPhotos(t *testing.T) {
 
 	photos := &fakePhotoStore{}
 	st := &fakeStore{job: jobWithLogo}
-	rec := postCheckout(t, st, photos, `{"kind":"job","id":"JOB1"}`)
+	rec := postCheckout(t, st, photos, `{"kind":"work","id":"JOB1"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
 	}
@@ -247,7 +247,7 @@ func TestCheckoutVerifiesPhotos(t *testing.T) {
 
 	badPhotos := &fakePhotoStore{checkErr: photo.ErrBadPhoto}
 	st2 := &fakeStore{job: jobWithLogo}
-	rec2 := postCheckout(t, st2, badPhotos, `{"kind":"job","id":"JOB1"}`)
+	rec2 := postCheckout(t, st2, badPhotos, `{"kind":"work","id":"JOB1"}`)
 	if rec2.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422, body = %q", rec2.Code, rec2.Body.String())
 	}
@@ -262,7 +262,7 @@ func TestCheckoutRejectsExpiredTTL(t *testing.T) {
 	expired.TTL = time.Now().Add(-time.Minute).Unix()
 	st := &fakeStore{job: expired}
 
-	rec := postCheckout(t, st, nil, `{"kind":"job","id":"JOB1"}`)
+	rec := postCheckout(t, st, nil, `{"kind":"work","id":"JOB1"}`)
 	if rec.Code != http.StatusGone {
 		t.Fatalf("status = %d, want 410, body = %q", rec.Code, rec.Body.String())
 	}
@@ -275,18 +275,18 @@ func TestCheckoutRejects(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name     string
-		job      *store.JobItem
+		job      *store.WorkItem
 		body     string
 		orderErr error
 		status   int
 	}{
 		{"missing id", storedJob(store.StatusPending, ""), `{}`, nil, http.StatusBadRequest},
-		{"client sends amount", storedJob(store.StatusPending, ""), `{"kind":"job","id":"JOB1","amount":100}`, nil, http.StatusBadRequest},
-		{"job missing", nil, `{"kind":"job","id":"JOB1"}`, nil, http.StatusNotFound},
-		{"unpinned listing does not require payment", &store.JobItem{ID: "JOB1", Status: store.StatusPending}, `{"kind":"job","id":"JOB1"}`, nil, http.StatusBadRequest},
-		{"job already published", storedJob(store.StatusPublished, "ORDER1"), `{"kind":"job","id":"JOB1"}`, nil, http.StatusConflict},
-		{"job not pending on update", storedJob(store.StatusPending, ""), `{"kind":"job","id":"JOB1"}`, store.ErrNotPending, http.StatusConflict},
-		{"database error", storedJob(store.StatusPending, ""), `{"kind":"job","id":"JOB1"}`, errors.New("dynamo down"), http.StatusInternalServerError},
+		{"client sends amount", storedJob(store.StatusPending, ""), `{"kind":"work","id":"JOB1","amount":100}`, nil, http.StatusBadRequest},
+		{"job missing", nil, `{"kind":"work","id":"JOB1"}`, nil, http.StatusNotFound},
+		{"unpinned listing does not require payment", &store.WorkItem{ID: "JOB1", Status: store.StatusPending}, `{"kind":"work","id":"JOB1"}`, nil, http.StatusBadRequest},
+		{"job already published", storedJob(store.StatusPublished, "ORDER1"), `{"kind":"work","id":"JOB1"}`, nil, http.StatusConflict},
+		{"job not pending on update", storedJob(store.StatusPending, ""), `{"kind":"work","id":"JOB1"}`, store.ErrNotPending, http.StatusConflict},
+		{"database error", storedJob(store.StatusPending, ""), `{"kind":"work","id":"JOB1"}`, errors.New("dynamo down"), http.StatusInternalServerError},
 	}
 
 	for _, tt := range tests {
@@ -299,8 +299,8 @@ func TestCheckoutRejects(t *testing.T) {
 	}
 }
 
-func storedJob(status store.Status, orderID string) *store.JobItem {
-	return &store.JobItem{ID: "JOB1", Pinned: true, Status: status, OrderID: orderID, Amount: jobPinPriceKRW}
+func storedJob(status store.Status, orderID string) *store.WorkItem {
+	return &store.WorkItem{ID: "JOB1", Pinned: true, Status: status, OrderID: orderID, Amount: jobPinPriceKRW}
 }
 
 func postConfirm(t *testing.T, st *fakeStore, photos PhotoStore, body string) *httptest.ResponseRecorder {
@@ -312,7 +312,7 @@ func postConfirm(t *testing.T, st *fakeStore, photos PhotoStore, body string) *h
 	return rec
 }
 
-const goodConfirm = `{"kind":"job","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`
+const goodConfirm = `{"kind":"work","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`
 
 func TestConfirmPublishesJob(t *testing.T) {
 	t.Parallel()
@@ -366,7 +366,7 @@ func TestConfirmRejects(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name   string
-		job    *store.JobItem
+		job    *store.WorkItem
 		body   string
 		status int
 	}{
@@ -374,9 +374,9 @@ func TestConfirmRejects(t *testing.T) {
 		{"no checkout yet", storedJob(store.StatusPending, ""), goodConfirm, http.StatusBadRequest},
 		{"old order id", storedJob(store.StatusPending, "ORDER2"), goodConfirm, http.StatusBadRequest},
 		{"tampered amount", storedJob(store.StatusPending, "ORDER1"),
-			`{"kind":"job","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":100}`, http.StatusBadRequest},
+			`{"kind":"work","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":100}`, http.StatusBadRequest},
 		{"declined", storedJob(store.StatusPending, "ORDER1"),
-			`{"kind":"job","id":"JOB1","orderId":"ORDER1","paymentKey":"real_abc","amount":5000}`, http.StatusPaymentRequired},
+			`{"kind":"work","id":"JOB1","orderId":"ORDER1","paymentKey":"real_abc","amount":5000}`, http.StatusPaymentRequired},
 		{"published by other order", storedJob(store.StatusPublished, "ORDER2"), goodConfirm, http.StatusConflict},
 	}
 
@@ -489,14 +489,14 @@ func TestPublishFreeListing(t *testing.T) {
 	}{
 		{
 			name:   "job",
-			st:     &fakeStore{job: &store.JobItem{ID: "JOB1", Title: "Dev", PosterEmail: "job@example.com", Status: store.StatusPending}},
-			body:   `{"kind":"job","id":"JOB1"}`,
+			st:     &fakeStore{job: &store.WorkItem{ID: "JOB1", Title: "Dev", PosterEmail: "job@example.com", Status: store.StatusPending}},
+			body:   `{"kind":"work","id":"JOB1"}`,
 			wantTo: "job@example.com",
 		},
 		{
 			name:   "market",
-			st:     &fakeStore{market: &store.MarketItem{ID: "M1", Title: "Desk", PosterEmail: "market@example.com", Status: store.StatusPending}},
-			body:   `{"kind":"market","id":"M1"}`,
+			st:     &fakeStore{market: &store.ForSaleItem{ID: "M1", Title: "Desk", PosterEmail: "market@example.com", Status: store.StatusPending}},
+			body:   `{"kind":"for-sale","id":"M1"}`,
 			wantTo: "market@example.com",
 		},
 		{
@@ -530,10 +530,10 @@ func TestPublishFreeListing(t *testing.T) {
 func TestPublishFreeChecksAndPromotesPhotos(t *testing.T) {
 	t.Parallel()
 	t.Run("valid photo is checked and promoted", func(t *testing.T) {
-		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Logo: "media/logo.png", Status: store.StatusPending}}
+		st := &fakeStore{job: &store.WorkItem{ID: "JOB1", Logo: "media/logo.png", Status: store.StatusPending}}
 		photos := &fakePhotoStore{}
 
-		rec := postPublish(t, st, photos, nil, `{"kind":"job","id":"JOB1"}`)
+		rec := postPublish(t, st, photos, nil, `{"kind":"work","id":"JOB1"}`)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
 		}
@@ -549,10 +549,10 @@ func TestPublishFreeChecksAndPromotesPhotos(t *testing.T) {
 	})
 
 	t.Run("missing photo returns 422 without promoting or publishing", func(t *testing.T) {
-		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Logo: "media/logo.png", Status: store.StatusPending}}
+		st := &fakeStore{job: &store.WorkItem{ID: "JOB1", Logo: "media/logo.png", Status: store.StatusPending}}
 		photos := &fakePhotoStore{checkErr: photo.ErrBadPhoto}
 
-		rec := postPublish(t, st, photos, nil, `{"kind":"job","id":"JOB1"}`)
+		rec := postPublish(t, st, photos, nil, `{"kind":"work","id":"JOB1"}`)
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("status = %d, want 422, body = %q", rec.Code, rec.Body.String())
 		}
@@ -564,10 +564,10 @@ func TestPublishFreeChecksAndPromotesPhotos(t *testing.T) {
 
 func TestPublishFreeIsIdempotent(t *testing.T) {
 	t.Parallel()
-	st := &fakeStore{job: &store.JobItem{ID: "JOB1", PosterEmail: "job@example.com", Status: store.StatusPublished}}
+	st := &fakeStore{job: &store.WorkItem{ID: "JOB1", PosterEmail: "job@example.com", Status: store.StatusPublished}}
 	mailer := &fakeMail{}
 
-	rec := postPublish(t, st, nil, mailer, `{"kind":"job","id":"JOB1"}`)
+	rec := postPublish(t, st, nil, mailer, `{"kind":"work","id":"JOB1"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
 	}
@@ -578,22 +578,22 @@ func TestPublishFreeIsIdempotent(t *testing.T) {
 
 func TestPublishFreeRejects(t *testing.T) {
 	t.Parallel()
-	expired := &store.JobItem{ID: "JOB1", Status: store.StatusPending, TTL: time.Now().Add(-time.Minute).Unix()}
+	expired := &store.WorkItem{ID: "JOB1", Status: store.StatusPending, TTL: time.Now().Add(-time.Minute).Unix()}
 	tests := []struct {
 		name       string
-		job        *store.JobItem
+		job        *store.WorkItem
 		body       string
 		publishErr error
 		status     int
 	}{
-		{"missing id", &store.JobItem{ID: "JOB1", Status: store.StatusPending}, `{"kind":"job"}`, nil, http.StatusBadRequest},
-		{"unknown kind", &store.JobItem{ID: "JOB1", Status: store.StatusPending}, `{"kind":"other","id":"JOB1"}`, nil, http.StatusBadRequest},
-		{"unknown field", &store.JobItem{ID: "JOB1", Status: store.StatusPending}, `{"kind":"job","id":"JOB1","pinned":false}`, nil, http.StatusBadRequest},
-		{"not found", nil, `{"kind":"job","id":"JOB1"}`, nil, http.StatusNotFound},
-		{"pinned listing requires payment", storedJob(store.StatusPending, ""), `{"kind":"job","id":"JOB1"}`, nil, http.StatusPaymentRequired},
-		{"expired ttl", expired, `{"kind":"job","id":"JOB1"}`, nil, http.StatusGone},
-		{"publish race conflict", &store.JobItem{ID: "JOB1", Status: store.StatusPending}, `{"kind":"job","id":"JOB1"}`, store.ErrNotPending, http.StatusConflict},
-		{"database error", &store.JobItem{ID: "JOB1", Status: store.StatusPending}, `{"kind":"job","id":"JOB1"}`, errors.New("dynamo down"), http.StatusInternalServerError},
+		{"missing id", &store.WorkItem{ID: "JOB1", Status: store.StatusPending}, `{"kind":"work"}`, nil, http.StatusBadRequest},
+		{"unknown kind", &store.WorkItem{ID: "JOB1", Status: store.StatusPending}, `{"kind":"other","id":"JOB1"}`, nil, http.StatusBadRequest},
+		{"unknown field", &store.WorkItem{ID: "JOB1", Status: store.StatusPending}, `{"kind":"work","id":"JOB1","pinned":false}`, nil, http.StatusBadRequest},
+		{"not found", nil, `{"kind":"work","id":"JOB1"}`, nil, http.StatusNotFound},
+		{"pinned listing requires payment", storedJob(store.StatusPending, ""), `{"kind":"work","id":"JOB1"}`, nil, http.StatusPaymentRequired},
+		{"expired ttl", expired, `{"kind":"work","id":"JOB1"}`, nil, http.StatusGone},
+		{"publish race conflict", &store.WorkItem{ID: "JOB1", Status: store.StatusPending}, `{"kind":"work","id":"JOB1"}`, store.ErrNotPending, http.StatusConflict},
+		{"database error", &store.WorkItem{ID: "JOB1", Status: store.StatusPending}, `{"kind":"work","id":"JOB1"}`, errors.New("dynamo down"), http.StatusInternalServerError},
 	}
 
 	for _, tt := range tests {
@@ -622,13 +622,13 @@ func TestConfirmSetsExpiryAndPinDurationByKind(t *testing.T) {
 			name:    "job lasts 60 days",
 			st:      &fakeStore{job: storedJob(store.StatusPending, "ORDER1")},
 			body:    goodConfirm,
-			wantDur: store.JobListingDuration,
+			wantDur: store.WorkListingDuration,
 		},
 		{
 			name:    "market lasts 14 days",
-			st:      &fakeStore{market: &store.MarketItem{ID: "M1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: marketPinPriceKRW}},
-			body:    `{"kind":"market","id":"M1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
-			wantDur: store.MarketListingDuration,
+			st:      &fakeStore{market: &store.ForSaleItem{ID: "M1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: marketPinPriceKRW}},
+			body:    `{"kind":"for-sale","id":"M1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
+			wantDur: store.ForSaleListingDuration,
 		},
 		{
 			name:    "service lasts 180 days",
@@ -670,15 +670,15 @@ func TestPublishFreeSetsExpiryByKindWithoutPinUntil(t *testing.T) {
 	}{
 		{
 			name:    "job lasts 60 days",
-			st:      &fakeStore{job: &store.JobItem{ID: "JOB1", Status: store.StatusPending}},
-			body:    `{"kind":"job","id":"JOB1"}`,
-			wantDur: store.JobListingDuration,
+			st:      &fakeStore{job: &store.WorkItem{ID: "JOB1", Status: store.StatusPending}},
+			body:    `{"kind":"work","id":"JOB1"}`,
+			wantDur: store.WorkListingDuration,
 		},
 		{
 			name:    "market lasts 14 days",
-			st:      &fakeStore{market: &store.MarketItem{ID: "M1", Status: store.StatusPending}},
-			body:    `{"kind":"market","id":"M1"}`,
-			wantDur: store.MarketListingDuration,
+			st:      &fakeStore{market: &store.ForSaleItem{ID: "M1", Status: store.StatusPending}},
+			body:    `{"kind":"for-sale","id":"M1"}`,
+			wantDur: store.ForSaleListingDuration,
 		},
 		{
 			name:    "service lasts 180 days",
@@ -715,7 +715,7 @@ func TestPaymentsDisabledWhenPinsDisabled(t *testing.T) {
 	t.Run("checkout returns 403", func(t *testing.T) {
 		st := &fakeStore{job: storedJob(store.StatusPending, "")}
 		a := mustNewApp(t, Config{Store: st, Payments: payment.Mock{}, Mail: mail.Nop{}, PinsEnabled: false})
-		req := httptest.NewRequest(http.MethodPost, "/api/payments/checkout", strings.NewReader(`{"kind":"job","id":"JOB1"}`))
+		req := httptest.NewRequest(http.MethodPost, "/api/payments/checkout", strings.NewReader(`{"kind":"work","id":"JOB1"}`))
 		rec := httptest.NewRecorder()
 		a.checkout(rec, req)
 
@@ -775,17 +775,17 @@ func TestConfirmPaymentSavesManageTokenHashAndEmailsLink(t *testing.T) {
 	}{
 		{
 			name:           "job",
-			st:             &fakeStore{job: &store.JobItem{ID: "JOB1", Title: "Dev", PosterEmail: "j@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: jobPinPriceKRW}},
-			body:           `{"kind":"job","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
+			st:             &fakeStore{job: &store.WorkItem{ID: "JOB1", Title: "Dev", PosterEmail: "j@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: jobPinPriceKRW}},
+			body:           `{"kind":"work","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
 			wantLink:       "https://pyeonhee.com/jobs/JOB1",
-			wantManagePath: "/manage/job/JOB1",
+			wantManagePath: "/manage/work/JOB1",
 		},
 		{
 			name:           "market",
-			st:             &fakeStore{market: &store.MarketItem{ID: "M1", Title: "Desk", PosterEmail: "m@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: marketPinPriceKRW}},
-			body:           `{"kind":"market","id":"M1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
+			st:             &fakeStore{market: &store.ForSaleItem{ID: "M1", Title: "Desk", PosterEmail: "m@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: marketPinPriceKRW}},
+			body:           `{"kind":"for-sale","id":"M1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
 			wantLink:       "https://pyeonhee.com/market/M1",
-			wantManagePath: "/manage/market/M1",
+			wantManagePath: "/manage/for-sale/M1",
 		},
 		{
 			name:           "service",
@@ -826,17 +826,17 @@ func TestPublishFreeSavesManageTokenHashAndEmailsLink(t *testing.T) {
 	}{
 		{
 			name:           "job",
-			st:             &fakeStore{job: &store.JobItem{ID: "JOB1", Title: "Dev", PosterEmail: "j@example.com", Status: store.StatusPending}},
-			body:           `{"kind":"job","id":"JOB1"}`,
+			st:             &fakeStore{job: &store.WorkItem{ID: "JOB1", Title: "Dev", PosterEmail: "j@example.com", Status: store.StatusPending}},
+			body:           `{"kind":"work","id":"JOB1"}`,
 			wantLink:       "https://pyeonhee.com/jobs/JOB1",
-			wantManagePath: "/manage/job/JOB1",
+			wantManagePath: "/manage/work/JOB1",
 		},
 		{
 			name:           "market",
-			st:             &fakeStore{market: &store.MarketItem{ID: "M1", Title: "Desk", PosterEmail: "m@example.com", Status: store.StatusPending}},
-			body:           `{"kind":"market","id":"M1"}`,
+			st:             &fakeStore{market: &store.ForSaleItem{ID: "M1", Title: "Desk", PosterEmail: "m@example.com", Status: store.StatusPending}},
+			body:           `{"kind":"for-sale","id":"M1"}`,
 			wantLink:       "https://pyeonhee.com/market/M1",
-			wantManagePath: "/manage/market/M1",
+			wantManagePath: "/manage/for-sale/M1",
 		},
 		{
 			name:           "service",
@@ -869,11 +869,11 @@ func TestPublishFreeSavesManageTokenHashAndEmailsLink(t *testing.T) {
 func TestPublishRetryDoesNotOverwriteTokenOrResendEmail(t *testing.T) {
 	t.Parallel()
 	t.Run("paid confirm retry", func(t *testing.T) {
-		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Pinned: true, Status: store.StatusPublished, OrderID: "ORDER1", ManageTokenHash: "existing-hash"}}
+		st := &fakeStore{job: &store.WorkItem{ID: "JOB1", Pinned: true, Status: store.StatusPublished, OrderID: "ORDER1", ManageTokenHash: "existing-hash"}}
 		mailer := &fakeMail{}
 		a := mustNewApp(t, Config{Store: st, Payments: payment.Mock{}, Mail: mailer, SiteURL: "https://pyeonhee.com", PinsEnabled: true})
 
-		req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(`{"kind":"job","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`))
+		req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(`{"kind":"work","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`))
 		rec := httptest.NewRecorder()
 		a.confirmPayment(rec, req)
 
@@ -886,11 +886,11 @@ func TestPublishRetryDoesNotOverwriteTokenOrResendEmail(t *testing.T) {
 	})
 
 	t.Run("free publish retry", func(t *testing.T) {
-		st := &fakeStore{job: &store.JobItem{ID: "JOB1", Status: store.StatusPublished, ManageTokenHash: "existing-hash"}}
+		st := &fakeStore{job: &store.WorkItem{ID: "JOB1", Status: store.StatusPublished, ManageTokenHash: "existing-hash"}}
 		mailer := &fakeMail{}
 		a := mustNewApp(t, Config{Store: st, Mail: mailer, SiteURL: "https://pyeonhee.com"})
 
-		req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(`{"kind":"job","id":"JOB1"}`))
+		req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(`{"kind":"work","id":"JOB1"}`))
 		rec := httptest.NewRecorder()
 		a.publishListing(rec, req)
 
@@ -907,7 +907,7 @@ func TestPublishEmailFailureLogsWithoutSecretsOrPII(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
-	st := &fakeStore{job: &store.JobItem{
+	st := &fakeStore{job: &store.WorkItem{
 		ID:          "JOB1",
 		Title:       "Go Engineer",
 		PosterEmail: "private-poster@example.com",
@@ -921,7 +921,7 @@ func TestPublishEmailFailureLogsWithoutSecretsOrPII(t *testing.T) {
 		SiteURL: "https://pyeonhee.com",
 	})
 
-	req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(`{"kind":"job","id":"JOB1"}`))
+	req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(`{"kind":"work","id":"JOB1"}`))
 	rec := httptest.NewRecorder()
 	a.publishListing(rec, req)
 

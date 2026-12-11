@@ -17,7 +17,7 @@ func (a *App) getMarket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	item, err := a.store.GetMarket(r.Context(), id)
+	item, err := a.store.GetForSale(r.Context(), id)
 	now := time.Now()
 	if errors.Is(err, store.ErrNotFound) || (err == nil && (item.Status != store.StatusPublished || isListingExpired(item.ExpiresAt, now))) {
 		http.Error(w, "market not found", http.StatusNotFound)
@@ -70,7 +70,7 @@ func (a *App) createMarket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	id := rand.Text()
-	if err := a.store.PutMarket(r.Context(), req.toMarketItem(id, keys, time.Now())); err != nil {
+	if err := a.store.PutForSale(r.Context(), req.toMarketItem(id, keys, time.Now())); err != nil {
 		a.writeInternalError(r.Context(), w, "createMarket", err)
 		return
 	}

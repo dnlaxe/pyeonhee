@@ -77,13 +77,13 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 	)
 
 	switch req.Kind {
-	case store.EntityJob:
-		item, e := a.store.GetJob(r.Context(), req.ID)
+	case store.EntityWork:
+		item, e := a.store.GetWork(r.Context(), req.ID)
 		err = e
 		posterEmail, title, status, emailOption, expiresAt = item.PosterEmail, item.Title, item.Status, item.EmailOption, item.ExpiresAt
 		linkPath = "/jobs/" + item.ID
-	case store.EntityMarket:
-		item, e := a.store.GetMarket(r.Context(), req.ID)
+	case store.EntityForSale:
+		item, e := a.store.GetForSale(r.Context(), req.ID)
 		err = e
 		posterEmail, title, status, emailOption, expiresAt = item.PosterEmail, item.Title, item.Status, item.EmailOption, item.ExpiresAt
 		linkPath = "/market/" + item.ID

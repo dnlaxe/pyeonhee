@@ -34,7 +34,7 @@ type CreateMarketRequest struct {
 	Password    string            `json:"password"`
 }
 
-func toMarketResponse(item store.MarketItem, now time.Time) MarketResponse {
+func toMarketResponse(item store.ForSaleItem, now time.Time) MarketResponse {
 	images := item.Images
 	if images == nil {
 		images = []string{}
@@ -61,11 +61,11 @@ func toMarketResponse(item store.MarketItem, now time.Time) MarketResponse {
 	return market
 }
 
-func (r CreateMarketRequest) toMarketItem(id string, images []string, now time.Time) store.MarketItem {
-	return store.MarketItem{
-		PK:          store.MarketPK(id),
+func (r CreateMarketRequest) toMarketItem(id string, images []string, now time.Time) store.ForSaleItem {
+	return store.ForSaleItem{
+		PK:          store.ForSalePK(id),
 		SK:          store.SortKeyMeta,
-		EntityType:  store.EntityMarket,
+		EntityType:  store.EntityForSale,
 		ID:          id,
 		Title:       r.Title,
 		Location:    r.Location,

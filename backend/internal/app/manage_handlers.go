@@ -157,8 +157,8 @@ func manageTokenMatches(storedHash, rawToken string) bool {
 
 func (a *App) getManageListing(ctx context.Context, kind store.EntityType, id string) (manageListing, error) {
 	switch kind {
-	case store.EntityJob:
-		item, err := a.store.GetJob(ctx, id)
+	case store.EntityWork:
+		item, err := a.store.GetWork(ctx, id)
 		if err != nil {
 			return manageListing{}, err
 		}
@@ -173,8 +173,8 @@ func (a *App) getManageListing(ctx context.Context, kind store.EntityType, id st
 			removedAt:       item.RemovedAt,
 			manageTokenHash: item.ManageTokenHash,
 		}, nil
-	case store.EntityMarket:
-		item, err := a.store.GetMarket(ctx, id)
+	case store.EntityForSale:
+		item, err := a.store.GetForSale(ctx, id)
 		if err != nil {
 			return manageListing{}, err
 		}

@@ -102,8 +102,8 @@ func (a *App) publishListing(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) getListingForPublish(ctx context.Context, kind store.EntityType, id string) (publishListingInfo, error) {
 	switch kind {
-	case store.EntityJob:
-		item, err := a.store.GetJob(ctx, id)
+	case store.EntityWork:
+		item, err := a.store.GetWork(ctx, id)
 		if err != nil {
 			return publishListingInfo{}, err
 		}
@@ -112,8 +112,8 @@ func (a *App) getListingForPublish(ctx context.Context, kind store.EntityType, i
 			photos = []string{item.Logo}
 		}
 		return publishListingInfo{id: item.ID, status: item.Status, pinned: item.Pinned, orderID: item.OrderID, amount: item.Amount, email: item.PosterEmail, title: item.Title, photos: photos, ttl: item.TTL}, nil
-	case store.EntityMarket:
-		item, err := a.store.GetMarket(ctx, id)
+	case store.EntityForSale:
+		item, err := a.store.GetForSale(ctx, id)
 		if err != nil {
 			return publishListingInfo{}, err
 		}
@@ -142,10 +142,10 @@ func hashManageToken(token string) string {
 func publishParams(kind store.EntityType, now time.Time, pinned bool, manageTokenHash string) store.PublishParams {
 	var dur time.Duration
 	switch kind {
-	case store.EntityJob:
-		dur = store.JobListingDuration
-	case store.EntityMarket:
-		dur = store.MarketListingDuration
+	case store.EntityWork:
+		dur = store.WorkListingDuration
+	case store.EntityForSale:
+		dur = store.ForSaleListingDuration
 	case store.EntityService:
 		dur = store.ServiceListingDuration
 	}
@@ -163,10 +163,10 @@ func publishParams(kind store.EntityType, now time.Time, pinned bool, manageToke
 
 func listingPK(kind store.EntityType, id string) (string, bool) {
 	switch kind {
-	case store.EntityJob:
-		return store.JobPK(id), true
-	case store.EntityMarket:
-		return store.MarketPK(id), true
+	case store.EntityWork:
+		return store.WorkPK(id), true
+	case store.EntityForSale:
+		return store.ForSalePK(id), true
 	case store.EntityService:
 		return store.ServicePK(id), true
 	default:
@@ -216,9 +216,9 @@ func (a *App) sendPublishedEmail(ctx context.Context, kind store.EntityType, lis
 	base := strings.TrimRight(a.siteURL, "/")
 	var link string
 	switch kind {
-	case store.EntityJob:
+	case store.EntityWork:
 		link = base + "/jobs/" + listing.id
-	case store.EntityMarket:
+	case store.EntityForSale:
 		link = base + "/market/" + listing.id
 	case store.EntityService:
 		link = base + "/services/" + listing.id

@@ -59,10 +59,10 @@ func (a *App) checkout(w http.ResponseWriter, r *http.Request) {
 	var orderName string
 	var pk string
 	switch kind {
-	case store.EntityJob:
-		amount, orderName, pk = jobPinPriceKRW, jobPinOrderName, store.JobPK(id)
-	case store.EntityMarket:
-		amount, orderName, pk = marketPinPriceKRW, marketPinOrderName, store.MarketPK(id)
+	case store.EntityWork:
+		amount, orderName, pk = jobPinPriceKRW, jobPinOrderName, store.WorkPK(id)
+	case store.EntityForSale:
+		amount, orderName, pk = marketPinPriceKRW, marketPinOrderName, store.ForSalePK(id)
 	case store.EntityService:
 		amount, orderName, pk = servicePinPriceKRW, servicePinOrderName, store.ServicePK(id)
 	default:
@@ -129,7 +129,7 @@ func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
 	}
 	kind := req.Kind
 	switch kind {
-	case store.EntityJob, store.EntityMarket, store.EntityService:
+	case store.EntityWork, store.EntityForSale, store.EntityService:
 	default:
 		http.Error(w, "invalid json body", http.StatusBadRequest)
 		return

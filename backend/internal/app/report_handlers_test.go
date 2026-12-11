@@ -50,37 +50,37 @@ func TestReportValidation(t *testing.T) {
 	}{
 		{
 			name:     "missing email with valid message",
-			body:     `{"kind":"job","id":"JOB1","email":"","message":"This looks misleading.","password":"secret"}`,
+			body:     `{"kind":"work","id":"JOB1","email":"","message":"This looks misleading.","password":"secret"}`,
 			wantKeys: []string{"email"},
 		},
 		{
 			name:     "invalid email format",
-			body:     `{"kind":"job","id":"JOB1","email":"not-an-email","message":"This looks misleading.","password":"secret"}`,
+			body:     `{"kind":"work","id":"JOB1","email":"not-an-email","message":"This looks misleading.","password":"secret"}`,
 			wantKeys: []string{"email"},
 		},
 		{
 			name:     "missing message with valid email",
-			body:     `{"kind":"job","id":"JOB1","email":"alice@example.com","message":"","password":"secret"}`,
+			body:     `{"kind":"work","id":"JOB1","email":"alice@example.com","message":"","password":"secret"}`,
 			wantKeys: []string{"message"},
 		},
 		{
 			name:     "missing both email and message",
-			body:     `{"kind":"job","id":"JOB1","email":"","message":"","password":"secret"}`,
+			body:     `{"kind":"work","id":"JOB1","email":"","message":"","password":"secret"}`,
 			wantKeys: []string{"email", "message"},
 		},
 		{
 			name:     "email too long",
-			body:     `{"kind":"job","id":"JOB1","email":"` + strings.Repeat("a", maxEmailLength) + `@b.co","message":"This looks misleading.","password":"secret"}`,
+			body:     `{"kind":"work","id":"JOB1","email":"` + strings.Repeat("a", maxEmailLength) + `@b.co","message":"This looks misleading.","password":"secret"}`,
 			wantKeys: []string{"email"},
 		},
 		{
 			name:     "message too short",
-			body:     `{"kind":"job","id":"JOB1","email":"alice@example.com","message":"scam","password":"secret"}`,
+			body:     `{"kind":"work","id":"JOB1","email":"alice@example.com","message":"scam","password":"secret"}`,
 			wantKeys: []string{"message"},
 		},
 		{
 			name:     "message too long",
-			body:     `{"kind":"job","id":"JOB1","email":"alice@example.com","message":"` + strings.Repeat("a", maxShortMessageLength+1) + `","password":"secret"}`,
+			body:     `{"kind":"work","id":"JOB1","email":"alice@example.com","message":"` + strings.Repeat("a", maxShortMessageLength+1) + `","password":"secret"}`,
 			wantKeys: []string{"message"},
 		},
 	}
@@ -112,7 +112,7 @@ func TestReportValidation(t *testing.T) {
 
 func TestReportBotCheckFailed(t *testing.T) {
 	t.Parallel()
-	rec := postReport(t, &fakeStore{}, `{"kind":"job","id":"JOB1","email":"alice@example.com","message":"This listing looks like a scam.","password":"wrong"}`)
+	rec := postReport(t, &fakeStore{}, `{"kind":"work","id":"JOB1","email":"alice@example.com","message":"This listing looks like a scam.","password":"wrong"}`)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusUnauthorized)
 	}
@@ -128,10 +128,10 @@ func TestReportSuccessForAllKinds(t *testing.T) {
 		wantTitle string
 	}{
 		{
-			name: "job",
-			kind: "job",
+			name: "work",
+			kind: "work",
 			id:   "J1",
-			store: &fakeStore{job: &store.JobItem{
+			store: &fakeStore{job: &store.WorkItem{
 				ID:     "J1",
 				Title:  "English Teacher",
 				Status: store.StatusPublished,
@@ -139,10 +139,10 @@ func TestReportSuccessForAllKinds(t *testing.T) {
 			wantTitle: "English Teacher",
 		},
 		{
-			name: "market",
-			kind: "market",
+			name: "for-sale",
+			kind: "for-sale",
 			id:   "M1",
-			store: &fakeStore{market: &store.MarketItem{
+			store: &fakeStore{market: &store.ForSaleItem{
 				ID:     "M1",
 				Title:  "Used Bike",
 				Status: store.StatusPublished,
@@ -204,15 +204,15 @@ func TestReportSuccessForAllKinds(t *testing.T) {
 func TestReportErrors(t *testing.T) {
 	t.Parallel()
 	t.Run("missing listing", func(t *testing.T) {
-		rec := postReport(t, &fakeStore{}, `{"kind":"job","id":"MISSING","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`)
+		rec := postReport(t, &fakeStore{}, `{"kind":"work","id":"MISSING","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`)
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
 		}
 	})
 
 	t.Run("unpublished listing", func(t *testing.T) {
-		st := &fakeStore{job: &store.JobItem{ID: "J1", Title: "Draft", Status: store.StatusPending}}
-		rec := postReport(t, st, `{"kind":"job","id":"J1","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`)
+		st := &fakeStore{job: &store.WorkItem{ID: "J1", Title: "Draft", Status: store.StatusPending}}
+		rec := postReport(t, st, `{"kind":"work","id":"J1","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`)
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
 		}
@@ -225,8 +225,8 @@ func TestReportErrors(t *testing.T) {
 			id   string
 			st   *fakeStore
 		}{
-			{"job", "J1", &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusPublished, ExpiresAt: past}}},
-			{"market", "M1", &fakeStore{market: &store.MarketItem{ID: "M1", Status: store.StatusPublished, ExpiresAt: past}}},
+			{"work", "J1", &fakeStore{job: &store.WorkItem{ID: "J1", Status: store.StatusPublished, ExpiresAt: past}}},
+			{"for-sale", "M1", &fakeStore{market: &store.ForSaleItem{ID: "M1", Status: store.StatusPublished, ExpiresAt: past}}},
 			{"service", "S1", &fakeStore{service: &store.ServiceItem{ID: "S1", Status: store.StatusPublished, ExpiresAt: past}}},
 		}
 		for _, tc := range cases {
@@ -260,10 +260,10 @@ func TestReportErrors(t *testing.T) {
 
 	t.Run("store error", func(t *testing.T) {
 		st := &fakeStore{
-			job:       &store.JobItem{ID: "J1", Title: "Teacher", Status: store.StatusPublished},
+			job:       &store.WorkItem{ID: "J1", Title: "Teacher", Status: store.StatusPublished},
 			reportErr: errors.New("ddb down"),
 		}
-		rec := postReport(t, st, `{"kind":"job","id":"J1","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`)
+		rec := postReport(t, st, `{"kind":"work","id":"J1","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`)
 		if rec.Code != http.StatusInternalServerError {
 			t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
 		}
@@ -282,17 +282,17 @@ func TestReportNotifiesAlerts(t *testing.T) {
 	}{
 		{
 			name:      "job",
-			kind:      store.EntityJob,
+			kind:      store.EntityWork,
 			id:        "J1",
-			st:        &fakeStore{job: &store.JobItem{ID: "J1", Title: "English Teacher", Status: store.StatusPublished}},
+			st:        &fakeStore{job: &store.WorkItem{ID: "J1", Title: "English Teacher", Status: store.StatusPublished}},
 			wantTitle: "English Teacher",
 			wantURL:   "https://pyeonhee.com/jobs/J1",
 		},
 		{
 			name:      "market",
-			kind:      store.EntityMarket,
+			kind:      store.EntityForSale,
 			id:        "M1",
-			st:        &fakeStore{market: &store.MarketItem{ID: "M1", Title: "Used Bike", Status: store.StatusPublished}},
+			st:        &fakeStore{market: &store.ForSaleItem{ID: "M1", Title: "Used Bike", Status: store.StatusPublished}},
 			wantTitle: "Used Bike",
 			wantURL:   "https://pyeonhee.com/market/M1",
 		},
@@ -340,14 +340,14 @@ func TestReportNotifierErrorStillReturnsCreated(t *testing.T) {
 	t.Parallel()
 	var logs bytes.Buffer
 	n := &fakeNotifier{err: errors.New("sns down")}
-	st := &fakeStore{job: &store.JobItem{ID: "J1", Title: "Teacher", Status: store.StatusPublished}}
+	st := &fakeStore{job: &store.WorkItem{ID: "J1", Title: "Teacher", Status: store.StatusPublished}}
 	a := mustNewApp(t, Config{
 		Store:    st,
 		BotCheck: botcheck.Mock{Password: "secret"},
 		Notifier: n,
 		Logger:   slog.New(slog.NewTextHandler(&logs, nil)),
 	})
-	body := `{"kind":"job","id":"J1","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`
+	body := `{"kind":"work","id":"J1","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/report", strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	a.NewRouter().ServeHTTP(rec, req)
@@ -367,7 +367,7 @@ func TestReportStoreErrorSkipsNotify(t *testing.T) {
 	t.Parallel()
 	n := &fakeNotifier{}
 	st := &fakeStore{
-		job:       &store.JobItem{ID: "J1", Title: "Teacher", Status: store.StatusPublished},
+		job:       &store.WorkItem{ID: "J1", Title: "Teacher", Status: store.StatusPublished},
 		reportErr: errors.New("ddb down"),
 	}
 	a := mustNewApp(t, Config{
@@ -375,7 +375,7 @@ func TestReportStoreErrorSkipsNotify(t *testing.T) {
 		BotCheck: botcheck.Mock{Password: "secret"},
 		Notifier: n,
 	})
-	body := `{"kind":"job","id":"J1","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`
+	body := `{"kind":"work","id":"J1","email":"alice@example.com","message":"This listing looks like a scam.","password":"secret"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/report", strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	a.NewRouter().ServeHTTP(rec, req)

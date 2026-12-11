@@ -8,7 +8,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 )
 
-type JobItem struct {
+type WorkItem struct {
 	PK              string      `dynamodbav:"PK"`
 	SK              string      `dynamodbav:"SK"`
 	EntityType      EntityType  `dynamodbav:"entityType"`
@@ -37,23 +37,23 @@ type JobItem struct {
 	RemovedAt       string      `dynamodbav:"removedAt,omitempty"`
 }
 
-func (s *Store) GetJob(ctx context.Context, id string) (JobItem, error) {
-	var item JobItem
-	err := s.getMeta(ctx, JobPK(id), &item)
+func (s *Store) GetWork(ctx context.Context, id string) (WorkItem, error) {
+	var item WorkItem
+	err := s.getMeta(ctx, WorkPK(id), &item)
 	return item, err
 }
 
-func (s *Store) PutJob(ctx context.Context, item JobItem) error {
+func (s *Store) PutWork(ctx context.Context, item WorkItem) error {
 	av, err := attributevalue.MarshalMap(item)
 	if err != nil {
-		return fmt.Errorf("marshal job: %w", err)
+		return fmt.Errorf("marshal work: %w", err)
 	}
 	if _, err := s.db.PutItem(ctx, &dynamodb.PutItemInput{
 		TableName:           &s.table,
 		Item:                av,
 		ConditionExpression: new("attribute_not_exists(PK)"),
 	}); err != nil {
-		return fmt.Errorf("put job error: %w", err)
+		return fmt.Errorf("put work: %w", err)
 	}
 	return nil
 }

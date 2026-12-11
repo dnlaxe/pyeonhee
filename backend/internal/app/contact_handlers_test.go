@@ -36,37 +36,37 @@ func TestContactValidation(t *testing.T) {
 	}{
 		{
 			name:     "missing email with valid message",
-			body:     `{"kind":"job","id":"JOB1","email":"","message":"Hello there","password":"secret"}`,
+			body:     `{"kind":"work","id":"JOB1","email":"","message":"Hello there","password":"secret"}`,
 			wantKeys: []string{"email"},
 		},
 		{
 			name:     "invalid email format",
-			body:     `{"kind":"job","id":"JOB1","email":"not-an-email","message":"Hello there","password":"secret"}`,
+			body:     `{"kind":"work","id":"JOB1","email":"not-an-email","message":"Hello there","password":"secret"}`,
 			wantKeys: []string{"email"},
 		},
 		{
 			name:     "missing message with valid email",
-			body:     `{"kind":"job","id":"JOB1","email":"alice@example.com","message":"","password":"secret"}`,
+			body:     `{"kind":"work","id":"JOB1","email":"alice@example.com","message":"","password":"secret"}`,
 			wantKeys: []string{"message"},
 		},
 		{
 			name:     "missing both email and message",
-			body:     `{"kind":"job","id":"JOB1","email":"","message":"","password":"secret"}`,
+			body:     `{"kind":"work","id":"JOB1","email":"","message":"","password":"secret"}`,
 			wantKeys: []string{"email", "message"},
 		},
 		{
 			name:     "email too long",
-			body:     `{"kind":"job","id":"JOB1","email":"` + strings.Repeat("a", maxEmailLength) + `@b.co","message":"Hello there","password":"secret"}`,
+			body:     `{"kind":"work","id":"JOB1","email":"` + strings.Repeat("a", maxEmailLength) + `@b.co","message":"Hello there","password":"secret"}`,
 			wantKeys: []string{"email"},
 		},
 		{
 			name:     "message too short",
-			body:     `{"kind":"job","id":"JOB1","email":"alice@example.com","message":"hi","password":"secret"}`,
+			body:     `{"kind":"work","id":"JOB1","email":"alice@example.com","message":"hi","password":"secret"}`,
 			wantKeys: []string{"message"},
 		},
 		{
 			name:     "message too long",
-			body:     `{"kind":"job","id":"JOB1","email":"alice@example.com","message":"` + strings.Repeat("a", maxShortMessageLength+1) + `","password":"secret"}`,
+			body:     `{"kind":"work","id":"JOB1","email":"alice@example.com","message":"` + strings.Repeat("a", maxShortMessageLength+1) + `","password":"secret"}`,
 			wantKeys: []string{"message"},
 		},
 	}
@@ -106,25 +106,25 @@ func TestContactRejectsExpiredListings(t *testing.T) {
 	}{
 		{
 			name: "expired job",
-			st: &fakeStore{job: &store.JobItem{
+			st: &fakeStore{job: &store.WorkItem{
 				ID:          "JOB1",
 				PosterEmail: "poster@example.com",
 				EmailOption: "hide",
 				Status:      store.StatusPublished,
 				ExpiresAt:   past,
 			}},
-			body: `{"kind":"job","id":"JOB1","email":"alice@example.com","message":"Hello, is this still open?","password":"secret"}`,
+			body: `{"kind":"work","id":"JOB1","email":"alice@example.com","message":"Hello, is this still open?","password":"secret"}`,
 		},
 		{
 			name: "expired market",
-			st: &fakeStore{market: &store.MarketItem{
+			st: &fakeStore{market: &store.ForSaleItem{
 				ID:          "M1",
 				PosterEmail: "poster@example.com",
 				EmailOption: "hide",
 				Status:      store.StatusPublished,
 				ExpiresAt:   past,
 			}},
-			body: `{"kind":"market","id":"M1","email":"alice@example.com","message":"Hello, is this still available?","password":"secret"}`,
+			body: `{"kind":"for-sale","id":"M1","email":"alice@example.com","message":"Hello, is this still available?","password":"secret"}`,
 		},
 	}
 
@@ -150,9 +150,9 @@ func TestContactCreatesRelayAndSendsAnonymousEmail(t *testing.T) {
 	}{
 		{
 			name: "job",
-			kind: store.EntityJob,
+			kind: store.EntityWork,
 			id:   "JOB1",
-			st: &fakeStore{job: &store.JobItem{
+			st: &fakeStore{job: &store.WorkItem{
 				ID:          "JOB1",
 				Title:       "Go Developer",
 				PosterEmail: "poster@example.com",
@@ -164,9 +164,9 @@ func TestContactCreatesRelayAndSendsAnonymousEmail(t *testing.T) {
 		},
 		{
 			name: "market",
-			kind: store.EntityMarket,
+			kind: store.EntityForSale,
 			id:   "M1",
-			st: &fakeStore{market: &store.MarketItem{
+			st: &fakeStore{market: &store.ForSaleItem{
 				ID:          "M1",
 				Title:       "Used Bike",
 				PosterEmail: "poster@example.com",
@@ -231,9 +231,9 @@ func TestContactCreatesRelayAndSendsAnonymousEmail(t *testing.T) {
 
 func TestContactRelayErrors(t *testing.T) {
 	t.Parallel()
-	validBody := `{"kind":"job","id":"JOB1","email":"alice@example.com","message":"Hello, is this still open?","password":"secret"}`
-	liveJob := func() *store.JobItem {
-		return &store.JobItem{ID: "JOB1", Title: "Go Dev", PosterEmail: "poster@example.com", EmailOption: store.EmailOptionHide, Status: store.StatusPublished}
+	validBody := `{"kind":"work","id":"JOB1","email":"alice@example.com","message":"Hello, is this still open?","password":"secret"}`
+	liveJob := func() *store.WorkItem {
+		return &store.WorkItem{ID: "JOB1", Title: "Go Dev", PosterEmail: "poster@example.com", EmailOption: store.EmailOptionHide, Status: store.StatusPublished}
 	}
 
 	t.Run("missing relay domain fails without saving or sending", func(t *testing.T) {

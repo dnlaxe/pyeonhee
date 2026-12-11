@@ -12,7 +12,7 @@ import (
 
 func TestMarketJSONOmitsPosterEmail(t *testing.T) {
 	t.Parallel()
-	item := store.MarketItem{
+	item := store.ForSaleItem{
 		ID:          "market_1",
 		Title:       "Sofa",
 		PosterEmail: "poster@example.com",
@@ -36,7 +36,7 @@ func TestMarketJSONOmitsPosterEmail(t *testing.T) {
 
 func TestMarketJSONIncludesEmailWhenShown(t *testing.T) {
 	t.Parallel()
-	item := store.MarketItem{
+	item := store.ForSaleItem{
 		ID:          "market_1",
 		Title:       "Sofa",
 		PosterEmail: "poster@example.com",

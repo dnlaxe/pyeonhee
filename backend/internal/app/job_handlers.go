@@ -18,7 +18,7 @@ func (a *App) getJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	item, err := a.store.GetJob(r.Context(), id)
+	item, err := a.store.GetWork(r.Context(), id)
 	now := time.Now()
 	if errors.Is(err, store.ErrNotFound) || (err == nil && (item.Status != store.StatusPublished || isListingExpired(item.ExpiresAt, now))) {
 		http.Error(w, "job not found", http.StatusNotFound)
@@ -79,7 +79,7 @@ func (a *App) createJob(w http.ResponseWriter, r *http.Request) {
 	}
 
 	id := rand.Text()
-	if err := a.store.PutJob(r.Context(), req.toJobItem(id, logo, time.Now())); err != nil {
+	if err := a.store.PutWork(r.Context(), req.toJobItem(id, logo, time.Now())); err != nil {
 		a.writeInternalError(r.Context(), w, "createJob", err)
 		return
 	}

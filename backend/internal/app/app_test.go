@@ -24,8 +24,8 @@ type fakeStore struct {
 	listings    store.PublishedListings
 	listingsErr error
 
-	job       *store.JobItem
-	market    *store.MarketItem
+	job       *store.WorkItem
+	market    *store.ForSaleItem
 	service   *store.ServiceItem
 	report    *store.ReportItem
 	reportErr error
@@ -58,26 +58,26 @@ func (f *fakeStore) ListPublishedListings(_ context.Context) (store.PublishedLis
 	return f.listings, nil
 }
 
-func (f *fakeStore) GetJob(_ context.Context, _ string) (store.JobItem, error) {
+func (f *fakeStore) GetWork(_ context.Context, _ string) (store.WorkItem, error) {
 	if f.job == nil {
-		return store.JobItem{}, store.ErrNotFound
+		return store.WorkItem{}, store.ErrNotFound
 	}
 	return *f.job, nil
 }
 
-func (f *fakeStore) PutJob(_ context.Context, item store.JobItem) error {
+func (f *fakeStore) PutWork(_ context.Context, item store.WorkItem) error {
 	f.job = &item
 	return nil
 }
 
-func (f *fakeStore) GetMarket(_ context.Context, _ string) (store.MarketItem, error) {
+func (f *fakeStore) GetForSale(_ context.Context, _ string) (store.ForSaleItem, error) {
 	if f.market == nil {
-		return store.MarketItem{}, store.ErrNotFound
+		return store.ForSaleItem{}, store.ErrNotFound
 	}
 	return *f.market, nil
 }
 
-func (f *fakeStore) PutMarket(_ context.Context, item store.MarketItem) error {
+func (f *fakeStore) PutForSale(_ context.Context, item store.ForSaleItem) error {
 	f.market = &item
 	return nil
 }
@@ -116,12 +116,12 @@ func (f *fakeStore) SetOrder(_ context.Context, pk, prevOrderID, orderID string,
 		return f.orderErr
 	}
 	switch {
-	case f.job != nil && pk == store.JobPK(f.job.ID):
+	case f.job != nil && pk == store.WorkPK(f.job.ID):
 		if f.job.Status != store.StatusPending || !f.job.Pinned || f.job.OrderID != prevOrderID {
 			return store.ErrNotPending
 		}
 		f.job.OrderID, f.job.Amount = orderID, amount
-	case f.market != nil && pk == store.MarketPK(f.market.ID):
+	case f.market != nil && pk == store.ForSalePK(f.market.ID):
 		if f.market.Status != store.StatusPending || !f.market.Pinned || f.market.OrderID != prevOrderID {
 			return store.ErrNotPending
 		}
@@ -140,14 +140,14 @@ func (f *fakeStore) Publish(_ context.Context, pk, orderID, paymentKey string, e
 		return f.publishErr
 	}
 	switch {
-	case f.job != nil && pk == store.JobPK(f.job.ID):
+	case f.job != nil && pk == store.WorkPK(f.job.ID):
 		if f.job.Status != store.StatusPending || f.job.OrderID != orderID {
 			return store.ErrNotPending
 		}
 		f.job.Status, f.job.PaymentKey = store.StatusPublished, paymentKey
 		f.job.ExpiresAt, f.job.PinnedUntil, f.job.TTL = exp.ExpiresAt, exp.PinnedUntil, exp.TTL
 		f.job.ManageTokenHash = exp.ManageTokenHash
-	case f.market != nil && pk == store.MarketPK(f.market.ID):
+	case f.market != nil && pk == store.ForSalePK(f.market.ID):
 		if f.market.Status != store.StatusPending || f.market.OrderID != orderID {
 			return store.ErrNotPending
 		}
@@ -171,14 +171,14 @@ func (f *fakeStore) PublishFree(_ context.Context, pk string, exp store.PublishP
 		return f.publishErr
 	}
 	switch {
-	case f.job != nil && pk == store.JobPK(f.job.ID):
+	case f.job != nil && pk == store.WorkPK(f.job.ID):
 		if f.job.Status != store.StatusPending || f.job.Pinned {
 			return store.ErrNotPending
 		}
 		f.job.Status = store.StatusPublished
 		f.job.ExpiresAt, f.job.TTL = exp.ExpiresAt, exp.TTL
 		f.job.ManageTokenHash = exp.ManageTokenHash
-	case f.market != nil && pk == store.MarketPK(f.market.ID):
+	case f.market != nil && pk == store.ForSalePK(f.market.ID):
 		if f.market.Status != store.StatusPending || f.market.Pinned {
 			return store.ErrNotPending
 		}
@@ -207,12 +207,12 @@ func (f *fakeStore) Remove(_ context.Context, pk, manageTokenHash, removedAt str
 		return store.ErrNotPublished
 	}
 	switch {
-	case f.job != nil && pk == store.JobPK(f.job.ID):
+	case f.job != nil && pk == store.WorkPK(f.job.ID):
 		if f.job.Status != store.StatusPublished || f.job.ManageTokenHash != manageTokenHash {
 			return store.ErrNotPublished
 		}
 		f.job.Status, f.job.RemovedAt, f.job.TTL = store.StatusRemoved, removedAt, ttl
-	case f.market != nil && pk == store.MarketPK(f.market.ID):
+	case f.market != nil && pk == store.ForSalePK(f.market.ID):
 		if f.market.Status != store.StatusPublished || f.market.ManageTokenHash != manageTokenHash {
 			return store.ErrNotPublished
 		}
@@ -241,12 +241,12 @@ func TestListListings(t *testing.T) {
 	t.Parallel()
 	a := mustNewApp(t, Config{
 		Store: &fakeStore{listings: store.PublishedListings{
-			Jobs: []store.JobItem{
+			Work: []store.WorkItem{
 				{ID: "j-old", Title: "Old", CreatedAt: "2026-01-01T00:00:00Z", Status: store.StatusPublished},
 				{ID: "j-pin", Title: "Pinned", Logo: "media/jobs/logo.png", Pinned: true, CreatedAt: "2026-01-01T00:00:00Z", Status: store.StatusPublished},
 				{ID: "j-new", Title: "New", CreatedAt: "2026-01-02T00:00:00Z", Status: store.StatusPublished},
 			},
-			Market: []store.MarketItem{
+			ForSale: []store.ForSaleItem{
 				{ID: "m1", Title: "Bike", Images: []string{"media/market/1.png"}, CreatedAt: "2026-01-01T00:00:00Z", Status: store.StatusPublished},
 				{ID: "m2", Title: "Chair", Pinned: true, CreatedAt: "2026-01-01T00:00:00Z", Status: store.StatusPublished},
 			},
@@ -328,12 +328,12 @@ func TestListListingsFiltersExpiredAndUnpinsExpiredPins(t *testing.T) {
 
 	a := mustNewApp(t, Config{
 		Store: &fakeStore{listings: store.PublishedListings{
-			Jobs: []store.JobItem{
+			Work: []store.WorkItem{
 				{ID: "j-expired", Title: "Expired", CreatedAt: "2026-01-03T00:00:00Z", Status: store.StatusPublished, ExpiresAt: past},
 				{ID: "j-unpinned", Title: "Old Pin", Pinned: true, PinnedUntil: past, CreatedAt: "2026-01-01T00:00:00Z", Status: store.StatusPublished, ExpiresAt: future},
 				{ID: "j-live", Title: "New", CreatedAt: "2026-01-02T00:00:00Z", Status: store.StatusPublished, ExpiresAt: future},
 			},
-			Market: []store.MarketItem{
+			ForSale: []store.ForSaleItem{
 				{ID: "m-expired", Title: "Old Desk", CreatedAt: "2026-01-03T00:00:00Z", Status: store.StatusPublished, ExpiresAt: past},
 				{ID: "m-live", Title: "Chair", Pinned: true, PinnedUntil: future, CreatedAt: "2026-01-01T00:00:00Z", Status: store.StatusPublished, ExpiresAt: future},
 			},
@@ -376,8 +376,8 @@ func TestGetListingExpiredReturnsNotFound(t *testing.T) {
 		path string
 		st   *fakeStore
 	}{
-		{"job", "/api/jobs/J1", &fakeStore{job: &store.JobItem{ID: "J1", Status: store.StatusPublished, ExpiresAt: past}}},
-		{"market", "/api/market/M1", &fakeStore{market: &store.MarketItem{ID: "M1", Status: store.StatusPublished, ExpiresAt: past}}},
+		{"job", "/api/jobs/J1", &fakeStore{job: &store.WorkItem{ID: "J1", Status: store.StatusPublished, ExpiresAt: past}}},
+		{"market", "/api/market/M1", &fakeStore{market: &store.ForSaleItem{ID: "M1", Status: store.StatusPublished, ExpiresAt: past}}},
 		{"service", "/api/services/S1", &fakeStore{service: &store.ServiceItem{ID: "S1", Status: store.StatusPublished, ExpiresAt: past}}},
 	}
 
@@ -408,19 +408,19 @@ func TestGetListingUnpinsAfterPinnedUntil(t *testing.T) {
 		{
 			name:       "job pin expired",
 			path:       "/api/jobs/J1",
-			st:         &fakeStore{job: &store.JobItem{ID: "J1", Pinned: true, PinnedUntil: past, Status: store.StatusPublished, ExpiresAt: future}},
+			st:         &fakeStore{job: &store.WorkItem{ID: "J1", Pinned: true, PinnedUntil: past, Status: store.StatusPublished, ExpiresAt: future}},
 			wantPinned: false,
 		},
 		{
 			name:       "job pin active",
 			path:       "/api/jobs/J1",
-			st:         &fakeStore{job: &store.JobItem{ID: "J1", Pinned: true, PinnedUntil: future, Status: store.StatusPublished, ExpiresAt: future}},
+			st:         &fakeStore{job: &store.WorkItem{ID: "J1", Pinned: true, PinnedUntil: future, Status: store.StatusPublished, ExpiresAt: future}},
 			wantPinned: true,
 		},
 		{
 			name:       "market pin expired",
 			path:       "/api/market/M1",
-			st:         &fakeStore{market: &store.MarketItem{ID: "M1", Pinned: true, PinnedUntil: past, Status: store.StatusPublished, ExpiresAt: future}},
+			st:         &fakeStore{market: &store.ForSaleItem{ID: "M1", Pinned: true, PinnedUntil: past, Status: store.StatusPublished, ExpiresAt: future}},
 			wantPinned: false,
 		},
 		{

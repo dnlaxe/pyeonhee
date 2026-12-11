@@ -12,7 +12,7 @@ import (
 
 func TestJobJSONOmitsPosterEmail(t *testing.T) {
 	t.Parallel()
-	item := store.JobItem{
+	item := store.WorkItem{
 		ID:          "job_1",
 		Title:       "Teacher",
 		PosterEmail: "poster@example.com",
@@ -36,7 +36,7 @@ func TestJobJSONOmitsPosterEmail(t *testing.T) {
 
 func TestJobJSONIncludesEmailWhenShown(t *testing.T) {
 	t.Parallel()
-	item := store.JobItem{
+	item := store.WorkItem{
 		ID:          "job_1",
 		Title:       "Teacher",
 		PosterEmail: "poster@example.com",
@@ -64,13 +64,13 @@ func TestCreateJobRequestToItem(t *testing.T) {
 
 	item := req.toJobItem("TESTID", "media/logo.png", now)
 
-	if item.PK != "JOB#TESTID" || item.SK != store.SortKeyMeta || item.ID != "TESTID" {
+	if item.PK != "WORK#TESTID" || item.SK != store.SortKeyMeta || item.ID != "TESTID" {
 		t.Fatalf("keys = %q %q %q", item.PK, item.SK, item.ID)
 	}
 	if item.Logo != "media/logo.png" {
 		t.Fatalf("logo = %q", item.Logo)
 	}
-	if item.EntityType != store.EntityJob {
+	if item.EntityType != store.EntityWork {
 		t.Fatalf("entityType = %q", item.EntityType)
 	}
 	if item.Status != store.StatusPending {

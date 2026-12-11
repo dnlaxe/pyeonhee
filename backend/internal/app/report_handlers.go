@@ -75,13 +75,13 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 	)
 
 	switch req.Kind {
-	case store.EntityJob:
-		item, e := a.store.GetJob(r.Context(), req.ID)
+	case store.EntityWork:
+		item, e := a.store.GetWork(r.Context(), req.ID)
 		err = e
 		title, status, expiresAt = item.Title, item.Status, item.ExpiresAt
 		linkPath = "/jobs/" + item.ID
-	case store.EntityMarket:
-		item, e := a.store.GetMarket(r.Context(), req.ID)
+	case store.EntityForSale:
+		item, e := a.store.GetForSale(r.Context(), req.ID)
 		err = e
 		title, status, expiresAt = item.Title, item.Status, item.ExpiresAt
 		linkPath = "/market/" + item.ID

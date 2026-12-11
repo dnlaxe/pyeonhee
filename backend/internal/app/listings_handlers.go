@@ -45,8 +45,8 @@ func (a *App) listListings(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 
-	jobs := make([]JobResponse, 0, len(published.Jobs))
-	for _, item := range published.Jobs {
+	jobs := make([]JobResponse, 0, len(published.Work))
+	for _, item := range published.Work {
 		if isListingExpired(item.ExpiresAt, now) {
 			continue
 		}
@@ -58,8 +58,8 @@ func (a *App) listListings(w http.ResponseWriter, r *http.Request) {
 		return comparePinnedCreatedDesc(a.Pinned, a.CreatedAt, b.Pinned, b.CreatedAt)
 	})
 
-	market := make([]MarketResponse, 0, len(published.Market))
-	for _, item := range published.Market {
+	market := make([]MarketResponse, 0, len(published.ForSale))
+	for _, item := range published.ForSale {
 		if isListingExpired(item.ExpiresAt, now) {
 			continue
 		}

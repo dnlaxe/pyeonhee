@@ -35,7 +35,7 @@ type CreateJobRequest struct {
 	Password       string            `json:"password"`
 }
 
-func toJobResponse(item store.JobItem, now time.Time) JobResponse {
+func toJobResponse(item store.WorkItem, now time.Time) JobResponse {
 	tags := item.Tags
 	if tags == nil {
 		tags = []string{}
@@ -57,11 +57,11 @@ func toJobResponse(item store.JobItem, now time.Time) JobResponse {
 	return job
 }
 
-func (r CreateJobRequest) toJobItem(id, logo string, now time.Time) store.JobItem {
-	return store.JobItem{
-		PK:             store.JobPK(id),
+func (r CreateJobRequest) toJobItem(id, logo string, now time.Time) store.WorkItem {
+	return store.WorkItem{
+		PK:             store.WorkPK(id),
 		SK:             store.SortKeyMeta,
-		EntityType:     store.EntityJob,
+		EntityType:     store.EntityWork,
 		ID:             id,
 		Title:          r.Title,
 		Location:       r.Location,
