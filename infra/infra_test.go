@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,9 +21,15 @@ func synthTestTemplate(t *testing.T) assertions.Template {
 		t.Fatalf("write dummy frontend asset: %v", err)
 	}
 
+	cfg, err := LoadConfigFromEnv()
+	if err != nil {
+		t.Fatalf("LoadConfigFromEnv() unexpected error: %v", err)
+	}
+	cfg.FrontendDistPath = distDir
+
 	app := awscdk.NewApp(nil)
 	stack := NewInfraStack(app, "TestStack", &InfraStackProps{
-		FrontendDistPath: distDir,
+		Config: cfg,
 	})
 	return assertions.Template_FromStack(stack, nil)
 }
@@ -189,9 +196,17 @@ func TestCustomDomainAndRedirect(t *testing.T) {
 }
 
 func TestSesDomainIdentityPolicy(t *testing.T) {
-	t.Setenv("SES_FROM_EMAIL", "noreply@example.com")
+	t.Setenv("SES_FROM_EMAIL", " noreply@example.com ")
 
 	template := synthTestTemplate(t)
+
+	template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
+		"Environment": map[string]any{
+			"Variables": map[string]any{
+				"SES_FROM_EMAIL": "noreply@example.com",
+			},
+		},
+	})
 
 	template.HasResourceProperties(jsii.String("AWS::IAM::Policy"), map[string]any{
 		"PolicyDocument": map[string]any{
@@ -451,4 +466,12 @@ func TestMailRelayResourcesWhenDomainSet(t *testing.T) {
 	template.HasOutput(jsii.String("MailRelayRuleSetName"), map[string]any{
 		"Value": assertions.Match_AnyValue(),
 	})
+}
+
+func TestRunReturnsErrorOnInvalidConfig(t *testing.T) {
+	t.Setenv("UPLOAD_CORS_ORIGINS", "")
+
+	if err := run(); !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("run() err = %v, want %v", err, ErrInvalidConfig)
+	}
 }

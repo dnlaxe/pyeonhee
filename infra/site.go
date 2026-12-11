@@ -1,9 +1,7 @@
 package main
 
 import (
-	"os"
 	"strconv"
-	"strings"
 
 	"github.com/aws/aws-cdk-go/awscdk/v2"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsapigatewayv2"
@@ -15,16 +13,16 @@ import (
 	"github.com/aws/jsii-runtime-go"
 )
 
-func newSiteResources(stack awscdk.Stack, storage storageResources, httpApi awsapigatewayv2.HttpApi, frontendDistPath string) string {
-	siteDomain := strings.TrimSpace(os.Getenv("SITE_DOMAIN"))
-	siteCertArn := strings.TrimSpace(os.Getenv("SITE_CERTIFICATE_ARN"))
-	if (siteDomain == "") != (siteCertArn == "") {
-		panic("SITE_DOMAIN and SITE_CERTIFICATE_ARN must both be set or both be empty")
-	}
+type siteConfig struct {
+	frontendDistPath string
+	domain           string
+	certificateARN   string
+}
 
+func newSiteResources(stack awscdk.Stack, storage storageResources, httpApi awsapigatewayv2.HttpApi, cfg siteConfig) string {
 	spaRewriteFn := awscloudfront.NewFunction(stack, jsii.String("SpaRewriteFunction"), &awscloudfront.FunctionProps{
 		Runtime: awscloudfront.FunctionRuntime_JS_2_0(),
-		Code:    awscloudfront.FunctionCode_FromInline(jsii.String(spaRewriteCode(siteDomain))),
+		Code:    awscloudfront.FunctionCode_FromInline(jsii.String(spaRewriteCode(cfg.domain))),
 	})
 
 	distProps := &awscloudfront.DistributionProps{
@@ -43,12 +41,12 @@ func newSiteResources(stack awscdk.Stack, storage storageResources, httpApi awsa
 			},
 		},
 	}
-	if siteDomain != "" {
-		distProps.DomainNames = jsii.Strings(siteDomain, "www."+siteDomain)
+	if cfg.domain != "" {
+		distProps.DomainNames = jsii.Strings(cfg.domain, "www."+cfg.domain)
 		distProps.Certificate = awscertificatemanager.Certificate_FromCertificateArn(
 			stack,
 			jsii.String("SiteCertificate"),
-			jsii.String(siteCertArn),
+			jsii.String(cfg.certificateARN),
 		)
 	}
 
@@ -85,8 +83,8 @@ func newSiteResources(stack awscdk.Stack, storage storageResources, httpApi awsa
 	)
 
 	siteURL := "https://" + *distribution.DistributionDomainName()
-	if siteDomain != "" {
-		siteURL = "https://" + siteDomain
+	if cfg.domain != "" {
+		siteURL = "https://" + cfg.domain
 	}
 
 	deployLogGroup := awslogs.NewLogGroup(stack, jsii.String("DeployWebsiteLogGroup"), &awslogs.LogGroupProps{
@@ -96,7 +94,7 @@ func newSiteResources(stack awscdk.Stack, storage storageResources, httpApi awsa
 
 	awss3deployment.NewBucketDeployment(stack, jsii.String("DeployWebsite"), &awss3deployment.BucketDeploymentProps{
 		Sources: &[]awss3deployment.ISource{
-			awss3deployment.Source_Asset(jsii.String(frontendDistPath), nil),
+			awss3deployment.Source_Asset(jsii.String(cfg.frontendDistPath), nil),
 		},
 		DestinationBucket: storage.siteBucket,
 		Distribution:      distribution,

@@ -1,10 +1,6 @@
 package main
 
 import (
-	"os"
-	"strconv"
-	"strings"
-
 	"github.com/aws/aws-cdk-go/awscdk/v2"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsapigatewayv2"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsbudgets"
@@ -17,13 +13,18 @@ import (
 	"github.com/aws/jsii-runtime-go"
 )
 
-func newObservabilityResources(stack awscdk.Stack, fn awslambda.IFunction, httpApi awsapigatewayv2.HttpApi) awssns.Topic {
+type observabilityConfig struct {
+	alertEmail       string
+	monthlyBudgetUSD float64
+}
+
+func newObservabilityResources(stack awscdk.Stack, fn awslambda.IFunction, httpApi awsapigatewayv2.HttpApi, cfg observabilityConfig) awssns.Topic {
 	alertsTopic := awssns.NewTopic(stack, jsii.String("AlertsTopic"), &awssns.TopicProps{
 		DisplayName: jsii.String("Pyeonhee Alerts"),
 		EnforceSSL:  jsii.Bool(true),
 	})
-	if alertEmail := strings.TrimSpace(os.Getenv("ALERT_EMAIL")); alertEmail != "" {
-		alertsTopic.AddSubscription(awssnssubscriptions.NewEmailSubscription(jsii.String(alertEmail), nil))
+	if cfg.alertEmail != "" {
+		alertsTopic.AddSubscription(awssnssubscriptions.NewEmailSubscription(jsii.String(cfg.alertEmail), nil))
 	}
 
 	alarmAction := awscloudwatchactions.NewSnsAction(alertsTopic)
@@ -96,7 +97,6 @@ func newObservabilityResources(stack awscdk.Stack, fn awslambda.IFunction, httpA
 		},
 	}))
 
-	monthlyBudgetUSD := parseBudgetUSD(os.Getenv("MONTHLY_BUDGET_USD"), 5)
 	budgetSubscribers := []any{
 		&awsbudgets.CfnBudget_SubscriberProperty{
 			SubscriptionType: jsii.String("SNS"),
@@ -110,7 +110,7 @@ func newObservabilityResources(stack awscdk.Stack, fn awslambda.IFunction, httpA
 			BudgetType: jsii.String("COST"),
 			TimeUnit:   jsii.String("MONTHLY"),
 			BudgetLimit: &awsbudgets.CfnBudget_SpendProperty{
-				Amount: jsii.Number(monthlyBudgetUSD),
+				Amount: jsii.Number(cfg.monthlyBudgetUSD),
 				Unit:   jsii.String("USD"),
 			},
 		},
@@ -144,21 +144,10 @@ func newObservabilityResources(stack awscdk.Stack, fn awslambda.IFunction, httpA
 			},
 		},
 	})
+	// AWS Budgets validates SNS publish permissions at creation time, so the topic policy must exist first.
 	if budgetPolicy.PolicyDependable != nil {
 		budget.Node().AddDependency(budgetPolicy.PolicyDependable)
 	}
 
 	return alertsTopic
-}
-
-func parseBudgetUSD(raw string, fallback float64) float64 {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return fallback
-	}
-	v, err := strconv.ParseFloat(raw, 64)
-	if err != nil || v <= 0 {
-		panic("MONTHLY_BUDGET_USD must be a positive number (e.g. 5)")
-	}
-	return v
 }
