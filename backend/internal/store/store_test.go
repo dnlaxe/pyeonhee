@@ -767,22 +767,15 @@ func TestClaimRelay(t *testing.T) {
 		if db.update.ReturnValues != types.ReturnValueAllNew {
 			t.Fatalf("ReturnValues = %v, want ALL_NEW", db.update.ReturnValues)
 		}
-		wantUpdate := "SET repliedAt = :repliedAt"
-		if db.update.UpdateExpression == nil || *db.update.UpdateExpression != wantUpdate {
-			t.Fatalf("UpdateExpression = %v, want %q", db.update.UpdateExpression, wantUpdate)
+		gotUpdate := resolveExpr(t, db.update.UpdateExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
+		wantUpdate := `SET repliedAt = "2026-12-07T01:00:00Z"`
+		if gotUpdate != wantUpdate {
+			t.Fatalf("UpdateExpression = %q, want %q", gotUpdate, wantUpdate)
 		}
-		wantCond := "attribute_exists(PK) AND attribute_not_exists(repliedAt) AND #ttl > :now AND posterEmail = :posterEmail"
-		if db.update.ConditionExpression == nil || *db.update.ConditionExpression != wantCond {
-			t.Fatalf("ConditionExpression = %v, want %q", db.update.ConditionExpression, wantCond)
-		}
-		if db.update.ExpressionAttributeNames["#ttl"] != "ttl" {
-			t.Fatalf("ExpressionAttributeNames = %v", db.update.ExpressionAttributeNames)
-		}
-		vals := db.update.ExpressionAttributeValues
-		if str(vals[":repliedAt"]) != "2026-12-07T01:00:00Z" ||
-			str(vals[":now"]) != "1700000000" ||
-			str(vals[":posterEmail"]) != "bob@example.com" {
-			t.Fatalf("ExpressionAttributeValues = %v", vals)
+		gotCond := resolveExpr(t, db.update.ConditionExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
+		wantCond := `((attribute_exists (PK)) AND (attribute_not_exists (repliedAt)) AND (ttl > 1700000000)) AND (posterEmail = "bob@example.com")`
+		if gotCond != wantCond {
+			t.Fatalf("ConditionExpression = %q, want %q", gotCond, wantCond)
 		}
 		if got.SenderEmail != "alice@example.com" || got.PosterEmail != "bob@example.com" || got.RepliedAt != "2026-12-07T01:00:00Z" {
 			t.Fatalf("got = %+v", got)
@@ -795,12 +788,10 @@ func TestClaimRelay(t *testing.T) {
 		if _, err := mustNewStore(t, db).ClaimRelay(t.Context(), "tok123", "", "2026-12-07T01:00:00Z", 1700000000); err != nil {
 			t.Fatal(err)
 		}
-		wantCond := "attribute_exists(PK) AND attribute_not_exists(repliedAt) AND #ttl > :now"
-		if db.update.ConditionExpression == nil || *db.update.ConditionExpression != wantCond {
-			t.Fatalf("ConditionExpression = %v, want %q", db.update.ConditionExpression, wantCond)
-		}
-		if _, hasPoster := db.update.ExpressionAttributeValues[":posterEmail"]; hasPoster {
-			t.Fatalf("unexpected :posterEmail value: %v", db.update.ExpressionAttributeValues)
+		gotCond := resolveExpr(t, db.update.ConditionExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
+		wantCond := `(attribute_exists (PK)) AND (attribute_not_exists (repliedAt)) AND (ttl > 1700000000)`
+		if gotCond != wantCond {
+			t.Fatalf("ConditionExpression = %q, want %q", gotCond, wantCond)
 		}
 	})
 
