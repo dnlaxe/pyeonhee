@@ -16,7 +16,7 @@ function boxClass(tone: ErrorTone): string {
 			return "error-box error-box-neutral";
 		case "danger":
 		default:
-			return "error-box error-box-danger";
+			return "error-box";
 	}
 }
 

@@ -1,11 +1,9 @@
 import { Link } from "react-router";
 
-export function LogoMark({ extraClass }: { extraClass?: string }) {
+function LogoMark() {
   return (
     <span
-      className={`logo-mark inline-flex shrink-0 items-center justify-center${
-        extraClass ? ` ${extraClass}` : ""
-      }`}
+      className="logo-mark inline-flex shrink-0 items-center justify-center"
       aria-hidden
     >
       <svg

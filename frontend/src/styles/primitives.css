@@ -155,14 +155,6 @@
     color: var(--color-danger);
   }
 
-  .text-tone-success {
-    color: var(--color-success);
-  }
-
-  .text-tone-neutral {
-    color: var(--color-muted);
-  }
-
   .prose p {
     margin: 0 0 1.35em;
     max-width: 62ch;
@@ -401,12 +393,6 @@
     border-radius: var(--radius-sm);
     background-color: var(--error-box-bg);
     padding: 16px 18px;
-  }
-
-  .error-box-danger {
-    --error-box-bg: var(--color-error-danger-bg);
-    --error-box-border: var(--color-error-danger-border);
-    --error-box-title: var(--color-error-danger-title);
   }
 
   .error-box-warning {
