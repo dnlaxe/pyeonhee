@@ -113,14 +113,6 @@
     }
   }
 
-  .heading-404 {
-    font-size: clamp(72px, 16vw, 140px);
-    font-weight: 600;
-    line-height: 1;
-    letter-spacing: var(--tracking-404);
-    color: var(--color-text);
-  }
-
   .text-intro {
     font-size: 15px;
     line-height: 1.5;
