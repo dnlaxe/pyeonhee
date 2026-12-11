@@ -20,18 +20,6 @@ function boxClass(tone: ErrorTone): string {
 	}
 }
 
-function titleToneClass(tone: ErrorTone): string {
-	switch (tone) {
-		case "warning":
-			return "text-tone-warning";
-		case "neutral":
-			return "text-emphasis";
-		case "danger":
-		default:
-			return "text-tone-danger";
-	}
-}
-
 export function ErrorMessage({ error, variant = "inline", onRetry }: Props) {
 	const isAppError = error instanceof AppError;
 	const tone: ErrorTone = isAppError ? error.tone : "danger";
@@ -65,14 +53,14 @@ export function ErrorMessage({ error, variant = "inline", onRetry }: Props) {
 
 	return (
 		<div role={role} className={boxClass(tone)}>
-			<p className={`error-box-title m-0 ${titleToneClass(tone)}`}>{title}</p>
+			<p className="error-box-title m-0">{title}</p>
 			<p className="text-body-sm m-0 mt-1">{detail}</p>
 			{canRetry ? (
 				<div className="mt-2.5">
 					<button
 						type="button"
 						onClick={onRetry}
-						className="link-inline cursor-pointer border-0 bg-transparent p-0 text-[14px]"
+						className="error-box-action"
 					>
 						Try again
 					</button>
