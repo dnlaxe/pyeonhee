@@ -10,6 +10,7 @@ import (
 	"github.com/aws/aws-cdk-go/awscdk/v2"
 	"github.com/aws/aws-cdk-go/awscdk/v2/assertions"
 	"github.com/aws/jsii-runtime-go"
+	"github.com/cdklabs/cdk-nag-go/cdknag/v3"
 )
 
 func defaultTestConfig(t *testing.T) StackConfig {
@@ -526,4 +527,21 @@ func TestNewInfraStackPanicsOnInvalidProps(t *testing.T) {
 			NewInfraStack(app, "BadStack", tt.props)
 		})
 	}
+}
+
+func TestCDKNag(t *testing.T) {
+	cfg := defaultTestConfig(t)
+	cfg.AlertEmail = "alerts@example.com"
+	cfg.SESFromEmail = "noreply@example.com"
+	cfg.MailRelayDomain = "reply.example.com"
+
+	app := awscdk.NewApp(nil)
+	NewInfraStack(app, "TestStack", &InfraStackProps{
+		Config: cfg,
+	})
+	awscdk.Validations_Of(app).AddPlugins(cdknag.NewAwsSolutionsChecks(app, &cdknag.NagPackProps{
+		Verbose: jsii.Bool(true),
+	}))
+
+	app.Synth(nil)
 }
