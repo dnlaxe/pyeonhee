@@ -89,11 +89,17 @@
   border: var(--border-strong);
   border-radius: var(--radius-pill);
   background-color: var(--color-bg);
+  transition: border-color var(--duration-fast) var(--ease-default);
+}
+
+:global(:root[data-theme="dark"]) .searchBar {
+  background-color: var(--color-surface);
 }
 
 .searchBar:focus-within {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
+  border-color: var(--color-focus);
+  outline: 1px solid var(--color-focus);
+  outline-offset: 0;
 }
 
 .kindSelect {
