@@ -7,7 +7,7 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
-type JobResponse struct {
+type WorkResponse struct {
 	ID          string       `json:"id"`
 	Title       string       `json:"title"`
 	Location    string       `json:"location"`
@@ -20,7 +20,7 @@ type JobResponse struct {
 	CreatedAt   string       `json:"createdAt"`
 }
 
-type CreateJobRequest struct {
+type CreateWorkRequest struct {
 	Email          string            `json:"email"`
 	EmailOption    store.EmailOption `json:"emailOption"`
 	Title          string            `json:"title"`
@@ -32,15 +32,15 @@ type CreateJobRequest struct {
 	Korean         string            `json:"korean"`
 	Description    string            `json:"description"`
 	Pinned         bool              `json:"pinned"`
-	Password       string            `json:"password"`
+	BotCheckToken  string            `json:"botCheckToken"`
 }
 
-func toJobResponse(item store.WorkItem, now time.Time) JobResponse {
+func toWorkResponse(item store.WorkItem, now time.Time) WorkResponse {
 	tags := item.Tags
 	if tags == nil {
 		tags = []string{}
 	}
-	job := JobResponse{
+	work := WorkResponse{
 		ID:          item.ID,
 		Title:       item.Title,
 		Location:    item.Location,
@@ -52,12 +52,12 @@ func toJobResponse(item store.WorkItem, now time.Time) JobResponse {
 		CreatedAt:   item.CreatedAt,
 	}
 	if item.EmailOption == store.EmailOptionShow {
-		job.Email = item.PosterEmail
+		work.Email = item.PosterEmail
 	}
-	return job
+	return work
 }
 
-func (r CreateJobRequest) toJobItem(id, logo string, now time.Time) store.WorkItem {
+func (r CreateWorkRequest) toWorkItem(id, logo string, now time.Time) store.WorkItem {
 	return store.WorkItem{
 		PK:             store.WorkPK(id),
 		SK:             store.SortKeyMeta,

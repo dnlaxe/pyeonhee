@@ -8,7 +8,7 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
-func (r *CreateMarketRequest) normalize() {
+func (r *CreateForSaleRequest) normalize() {
 	r.Email = strings.TrimSpace(r.Email)
 	r.EmailOption = store.EmailOption(strings.TrimSpace(string(r.EmailOption)))
 	r.Title = strings.TrimSpace(r.Title)
@@ -21,7 +21,7 @@ func (r *CreateMarketRequest) normalize() {
 	}
 }
 
-func (r CreateMarketRequest) validate() map[string]string {
+func (r CreateForSaleRequest) validate() map[string]string {
 	errs := map[string]string{}
 
 	if r.Email == "" {
@@ -56,7 +56,7 @@ func (r CreateMarketRequest) validate() map[string]string {
 		errs["location"] = "Shorten the location."
 	}
 
-	if !slices.Contains(marketCategories, r.Category) {
+	if !slices.Contains(forSaleCategories, r.Category) {
 		errs["category"] = "Choose a category."
 	}
 
@@ -76,7 +76,7 @@ func (r CreateMarketRequest) validate() map[string]string {
 		errs["description"] = "Shorten the description."
 	}
 
-	if len(r.Images) > maxMarketImages {
+	if len(r.Images) > maxForSaleImages {
 		errs["images"] = "Attach up to 3 photos."
 	} else {
 		for _, img := range r.Images {

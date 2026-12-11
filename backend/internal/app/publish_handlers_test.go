@@ -42,11 +42,11 @@ func TestCheckoutSavesOrder(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if resp.OrderID == "" || resp.Amount != jobPinPriceKRW {
+	if resp.OrderID == "" || resp.Amount != workPinPriceKRW {
 		t.Fatalf("resp = %+v", resp)
 	}
 
-	if st.orderJobID != store.WorkPK("JOB1") || st.orderPrevID != "" || st.orderAmount != jobPinPriceKRW {
+	if st.orderJobID != store.WorkPK("JOB1") || st.orderPrevID != "" || st.orderAmount != workPinPriceKRW {
 		t.Fatalf("SetOrder(%q, %q, _, %d)", st.orderJobID, st.orderPrevID, st.orderAmount)
 	}
 	if st.orderID != resp.OrderID {
@@ -70,7 +70,7 @@ func TestCheckoutRetryReplacesPendingOrder(t *testing.T) {
 		},
 		{
 			name:   "market",
-			st:     &fakeStore{market: &store.ForSaleItem{ID: "M1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: marketPinPriceKRW}},
+			st:     &fakeStore{market: &store.ForSaleItem{ID: "M1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: forSalePinPriceKRW}},
 			body:   `{"kind":"for-sale","id":"M1"}`,
 			wantPK: store.ForSalePK("M1"),
 		},
@@ -300,7 +300,7 @@ func TestCheckoutRejects(t *testing.T) {
 }
 
 func storedJob(status store.Status, orderID string) *store.WorkItem {
-	return &store.WorkItem{ID: "JOB1", Pinned: true, Status: status, OrderID: orderID, Amount: jobPinPriceKRW}
+	return &store.WorkItem{ID: "JOB1", Pinned: true, Status: status, OrderID: orderID, Amount: workPinPriceKRW}
 }
 
 func postConfirm(t *testing.T, st *fakeStore, photos PhotoStore, body string) *httptest.ResponseRecorder {
@@ -626,7 +626,7 @@ func TestConfirmSetsExpiryAndPinDurationByKind(t *testing.T) {
 		},
 		{
 			name:    "market lasts 14 days",
-			st:      &fakeStore{market: &store.ForSaleItem{ID: "M1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: marketPinPriceKRW}},
+			st:      &fakeStore{market: &store.ForSaleItem{ID: "M1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: forSalePinPriceKRW}},
 			body:    `{"kind":"for-sale","id":"M1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
 			wantDur: store.ForSaleListingDuration,
 		},
@@ -775,16 +775,16 @@ func TestConfirmPaymentSavesManageTokenHashAndEmailsLink(t *testing.T) {
 	}{
 		{
 			name:           "job",
-			st:             &fakeStore{job: &store.WorkItem{ID: "JOB1", Title: "Dev", PosterEmail: "j@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: jobPinPriceKRW}},
+			st:             &fakeStore{job: &store.WorkItem{ID: "JOB1", Title: "Dev", PosterEmail: "j@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: workPinPriceKRW}},
 			body:           `{"kind":"work","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
-			wantLink:       "https://pyeonhee.com/jobs/JOB1",
+			wantLink:       "https://pyeonhee.com/work/JOB1",
 			wantManagePath: "/manage/work/JOB1",
 		},
 		{
 			name:           "market",
-			st:             &fakeStore{market: &store.ForSaleItem{ID: "M1", Title: "Desk", PosterEmail: "m@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: marketPinPriceKRW}},
+			st:             &fakeStore{market: &store.ForSaleItem{ID: "M1", Title: "Desk", PosterEmail: "m@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: forSalePinPriceKRW}},
 			body:           `{"kind":"for-sale","id":"M1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
-			wantLink:       "https://pyeonhee.com/market/M1",
+			wantLink:       "https://pyeonhee.com/for-sale/M1",
 			wantManagePath: "/manage/for-sale/M1",
 		},
 		{
@@ -828,14 +828,14 @@ func TestPublishFreeSavesManageTokenHashAndEmailsLink(t *testing.T) {
 			name:           "job",
 			st:             &fakeStore{job: &store.WorkItem{ID: "JOB1", Title: "Dev", PosterEmail: "j@example.com", Status: store.StatusPending}},
 			body:           `{"kind":"work","id":"JOB1"}`,
-			wantLink:       "https://pyeonhee.com/jobs/JOB1",
+			wantLink:       "https://pyeonhee.com/work/JOB1",
 			wantManagePath: "/manage/work/JOB1",
 		},
 		{
 			name:           "market",
 			st:             &fakeStore{market: &store.ForSaleItem{ID: "M1", Title: "Desk", PosterEmail: "m@example.com", Status: store.StatusPending}},
 			body:           `{"kind":"for-sale","id":"M1"}`,
-			wantLink:       "https://pyeonhee.com/market/M1",
+			wantLink:       "https://pyeonhee.com/for-sale/M1",
 			wantManagePath: "/manage/for-sale/M1",
 		},
 		{

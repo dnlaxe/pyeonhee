@@ -53,18 +53,18 @@ func FuzzValidateServiceContacts(f *testing.F) {
 	})
 }
 
-func FuzzValidateJobAndMarket(f *testing.F) {
+func FuzzValidateWorkAndForSale(f *testing.F) {
 	f.Add("poster@example.com", "English Teacher", "Seoul", strings.Repeat("a", minBodyLength))
 	f.Add("", " ", "가", "short")
 	f.Add("bad@", strings.Repeat("한", 200), "Busan", strings.Repeat("x", maxBodyLength+10))
 
 	f.Fuzz(func(t *testing.T, email, title, location, desc string) {
-		job := validCreateJobRequest()
+		job := validCreateWorkRequest()
 		job.Email, job.Title, job.Location, job.Description = email, title, location, desc
 		job.normalize()
 		_ = job.validate()
 
-		mkt := validCreateMarketRequest()
+		mkt := validCreateForSaleRequest()
 		mkt.Email, mkt.Title, mkt.Location, mkt.Description = email, title, location, desc
 		mkt.normalize()
 		_ = mkt.validate()

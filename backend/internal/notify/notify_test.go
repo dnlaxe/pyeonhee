@@ -109,7 +109,7 @@ func TestSNSNotifyReport(t *testing.T) {
 			ListingKind:   "job",
 			ListingID:     "J456",
 			ListingTitle:  "English Teacher",
-			ListingURL:    "https://pyeonhee.com/jobs/J456",
+			ListingURL:    "https://pyeonhee.com/work/J456",
 			ReporterEmail: "alice@example.com",
 			Message:       "This listing looks like a scam.",
 		})
@@ -131,7 +131,7 @@ func TestSNSNotifyReport(t *testing.T) {
 			"job",
 			"J456",
 			"English Teacher",
-			"https://pyeonhee.com/jobs/J456",
+			"https://pyeonhee.com/work/J456",
 			"alice@example.com",
 			"This listing looks like a scam.",
 		} {

@@ -217,9 +217,9 @@ func (a *App) sendPublishedEmail(ctx context.Context, kind store.EntityType, lis
 	var link string
 	switch kind {
 	case store.EntityWork:
-		link = base + "/jobs/" + listing.id
+		link = base + "/work/" + listing.id
 	case store.EntityForSale:
-		link = base + "/market/" + listing.id
+		link = base + "/for-sale/" + listing.id
 	case store.EntityService:
 		link = base + "/services/" + listing.id
 	default:

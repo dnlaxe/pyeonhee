@@ -12,10 +12,10 @@ import (
 )
 
 const (
-	jobPinPriceKRW      = 5000
-	jobPinOrderName     = "pyeonhee pinned job post"
-	marketPinPriceKRW   = 5000
-	marketPinOrderName  = "pyeonhee pinned market post"
+	workPinPriceKRW     = 5000
+	workPinOrderName    = "pyeonhee pinned work post"
+	forSalePinPriceKRW  = 5000
+	forSalePinOrderName = "pyeonhee pinned for-sale post"
 	servicePinPriceKRW  = 5000
 	servicePinOrderName = "pyeonhee pinned service post"
 )
@@ -60,9 +60,9 @@ func (a *App) checkout(w http.ResponseWriter, r *http.Request) {
 	var pk string
 	switch kind {
 	case store.EntityWork:
-		amount, orderName, pk = jobPinPriceKRW, jobPinOrderName, store.WorkPK(id)
+		amount, orderName, pk = workPinPriceKRW, workPinOrderName, store.WorkPK(id)
 	case store.EntityForSale:
-		amount, orderName, pk = marketPinPriceKRW, marketPinOrderName, store.ForSalePK(id)
+		amount, orderName, pk = forSalePinPriceKRW, forSalePinOrderName, store.ForSalePK(id)
 	case store.EntityService:
 		amount, orderName, pk = servicePinPriceKRW, servicePinOrderName, store.ServicePK(id)
 	default:

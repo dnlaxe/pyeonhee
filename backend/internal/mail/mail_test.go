@@ -125,7 +125,7 @@ func TestSESSendPublished(t *testing.T) {
 		s := mustNewSES(t, fake, "noreply@example.com")
 
 		manageURL := "https://example.com/manage/job/1?token=secret123"
-		err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1", manageURL)
+		err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/work/1", manageURL)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -150,7 +150,7 @@ func TestSESSendPublished(t *testing.T) {
 		}
 		body := aws.ToString(fake.in.Content.Simple.Body.Text.Data)
 		if !strings.Contains(body, "Go Engineer") ||
-			!strings.Contains(body, "https://example.com/jobs/1") ||
+			!strings.Contains(body, "https://example.com/work/1") ||
 			!strings.Contains(body, manageURL) {
 			t.Fatalf("Body = %q", body)
 		}
@@ -161,7 +161,7 @@ func TestSESSendPublished(t *testing.T) {
 		fake := &fakeSES{}
 		s := mustNewSES(t, fake, "noreply@example.com")
 
-		if err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1", ""); err != nil {
+		if err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/work/1", ""); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		body := aws.ToString(fake.in.Content.Simple.Body.Text.Data)
@@ -175,7 +175,7 @@ func TestSESSendPublished(t *testing.T) {
 		fake := &fakeSES{}
 		s := mustNewSES(t, fake, "noreply@example.com")
 
-		if err := s.SendPublished(t.Context(), "", "Go Engineer", "https://example.com/jobs/1", "https://example.com/manage/job/1?token=secret123"); err != nil {
+		if err := s.SendPublished(t.Context(), "", "Go Engineer", "https://example.com/work/1", "https://example.com/manage/job/1?token=secret123"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if fake.in != nil {
@@ -189,7 +189,7 @@ func TestSESSendPublished(t *testing.T) {
 		fake := &fakeSES{err: boom}
 		s := mustNewSES(t, fake, "noreply@example.com")
 
-		err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1", "https://example.com/manage/job/1?token=secret123")
+		err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/work/1", "https://example.com/manage/job/1?token=secret123")
 		if !errors.Is(err, boom) || err.Error() == boom.Error() {
 			t.Fatalf("err = %v, want wrapped %v", err, boom)
 		}
@@ -203,7 +203,7 @@ func TestSESSendContact(t *testing.T) {
 		fake := &fakeSES{}
 		s := mustNewSES(t, fake, "noreply@example.com")
 
-		err := s.SendContact(t.Context(), "poster@example.com", "reply+tok123@reply.example.com", "IKEA Desk", "https://example.com/market/1", "Still available?")
+		err := s.SendContact(t.Context(), "poster@example.com", "reply+tok123@reply.example.com", "IKEA Desk", "https://example.com/for-sale/1", "Still available?")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -227,7 +227,7 @@ func TestSESSendContact(t *testing.T) {
 			t.Fatalf("Subject = %q", got)
 		}
 		body := aws.ToString(fake.in.Content.Simple.Body.Text.Data)
-		if !strings.Contains(body, "https://example.com/market/1") ||
+		if !strings.Contains(body, "https://example.com/for-sale/1") ||
 			!strings.Contains(body, "Still available?") {
 			t.Fatalf("Body = %q", body)
 		}
@@ -250,7 +250,7 @@ func TestSESSendContact(t *testing.T) {
 			fake := &fakeSES{}
 			s := mustNewSES(t, fake, "noreply@example.com")
 
-			if err := s.SendContact(t.Context(), tt.to, tt.replyTo, "IKEA Desk", "https://example.com/market/1", "Still available?"); !errors.Is(err, ErrMissingAddress) {
+			if err := s.SendContact(t.Context(), tt.to, tt.replyTo, "IKEA Desk", "https://example.com/for-sale/1", "Still available?"); !errors.Is(err, ErrMissingAddress) {
 				t.Fatalf("err = %v, want %v", err, ErrMissingAddress)
 			}
 			if fake.in != nil {
@@ -265,7 +265,7 @@ func TestSESSendContact(t *testing.T) {
 		fake := &fakeSES{err: boom}
 		s := mustNewSES(t, fake, "noreply@example.com")
 
-		err := s.SendContact(t.Context(), "poster@example.com", "buyer@example.com", "IKEA Desk", "https://example.com/market/1", "Still available?")
+		err := s.SendContact(t.Context(), "poster@example.com", "buyer@example.com", "IKEA Desk", "https://example.com/for-sale/1", "Still available?")
 		if !errors.Is(err, boom) || err.Error() == boom.Error() {
 			t.Fatalf("err = %v, want wrapped %v", err, boom)
 		}
@@ -279,7 +279,7 @@ func TestSESSendRelayReply(t *testing.T) {
 		fake := &fakeSES{}
 		s := mustNewSES(t, fake, "noreply@example.com")
 
-		err := s.SendRelayReply(t.Context(), "buyer@example.com", "poster@example.com", "IKEA Desk", "https://example.com/market/1", "Yes, still available!")
+		err := s.SendRelayReply(t.Context(), "buyer@example.com", "poster@example.com", "IKEA Desk", "https://example.com/for-sale/1", "Yes, still available!")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -303,7 +303,7 @@ func TestSESSendRelayReply(t *testing.T) {
 			t.Fatalf("Subject = %q", got)
 		}
 		body := aws.ToString(fake.in.Content.Simple.Body.Text.Data)
-		if !strings.Contains(body, "https://example.com/market/1") ||
+		if !strings.Contains(body, "https://example.com/for-sale/1") ||
 			!strings.Contains(body, "From: poster@example.com") ||
 			!strings.Contains(body, "Yes, still available!") {
 			t.Fatalf("Body = %q", body)
@@ -323,7 +323,7 @@ func TestSESSendRelayReply(t *testing.T) {
 			t.Parallel()
 			fake := &fakeSES{}
 			s := mustNewSES(t, fake, "noreply@example.com")
-			if err := s.SendRelayReply(t.Context(), tt.to, tt.replyTo, "IKEA Desk", "https://example.com/market/1", "Yes!"); !errors.Is(err, ErrMissingAddress) {
+			if err := s.SendRelayReply(t.Context(), tt.to, tt.replyTo, "IKEA Desk", "https://example.com/for-sale/1", "Yes!"); !errors.Is(err, ErrMissingAddress) {
 				t.Fatalf("err = %v, want %v", err, ErrMissingAddress)
 			}
 			if fake.in != nil {
@@ -337,7 +337,7 @@ func TestSESSendRelayReply(t *testing.T) {
 		boom := errors.New("ses down")
 		fake := &fakeSES{err: boom}
 		s := mustNewSES(t, fake, "noreply@example.com")
-		err := s.SendRelayReply(t.Context(), "buyer@example.com", "poster@example.com", "IKEA Desk", "https://example.com/market/1", "Yes!")
+		err := s.SendRelayReply(t.Context(), "buyer@example.com", "poster@example.com", "IKEA Desk", "https://example.com/for-sale/1", "Yes!")
 		if !errors.Is(err, boom) || err.Error() == boom.Error() {
 			t.Fatalf("err = %v, want wrapped %v", err, boom)
 		}
@@ -369,7 +369,7 @@ func TestSESSourceFormatting(t *testing.T) {
 			fake := &fakeSES{}
 			s := mustNewSES(t, fake, tt.from)
 
-			if err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1", ""); err != nil {
+			if err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/work/1", ""); err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
 			if got := aws.ToString(fake.in.FromEmailAddress); got != tt.want {
@@ -394,7 +394,7 @@ func TestSESOverrideTo(t *testing.T) {
 			t.Fatalf("NewSES() unexpected error: %v", err)
 		}
 
-		err = s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1", "https://example.com/manage/job/1?token=abc")
+		err = s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/work/1", "https://example.com/manage/job/1?token=abc")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -418,7 +418,7 @@ func TestSESOverrideTo(t *testing.T) {
 			t.Fatalf("NewSES() unexpected error: %v", err)
 		}
 
-		if err := s.SendPublished(t.Context(), "", "Go Engineer", "https://example.com/jobs/1", ""); err != nil {
+		if err := s.SendPublished(t.Context(), "", "Go Engineer", "https://example.com/work/1", ""); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if fake.in != nil {
@@ -434,7 +434,7 @@ func TestSESOverrideTo(t *testing.T) {
 			t.Fatalf("NewSES() unexpected error: %v", err)
 		}
 
-		err = s.SendContact(t.Context(), "poster@example.com", "buyer@example.com", "IKEA Desk", "https://example.com/market/1", "Still available?")
+		err = s.SendContact(t.Context(), "poster@example.com", "buyer@example.com", "IKEA Desk", "https://example.com/for-sale/1", "Still available?")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -461,7 +461,7 @@ func TestSESOverrideTo(t *testing.T) {
 			t.Fatalf("NewSES() unexpected error: %v", err)
 		}
 
-		err = s.SendRelayReply(t.Context(), "buyer@example.com", "poster@example.com", "IKEA Desk", "https://example.com/market/1", "Yes!")
+		err = s.SendRelayReply(t.Context(), "buyer@example.com", "poster@example.com", "IKEA Desk", "https://example.com/for-sale/1", "Yes!")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -489,7 +489,7 @@ func TestSESConfigurationSet(t *testing.T) {
 			t.Fatalf("NewSES() unexpected error: %v", err)
 		}
 
-		if err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1", ""); err != nil {
+		if err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/work/1", ""); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if got := aws.ToString(fake.in.ConfigurationSetName); got != "pyeonhee-mail" {
@@ -505,7 +505,7 @@ func TestSESConfigurationSet(t *testing.T) {
 			t.Fatalf("NewSES() unexpected error: %v", err)
 		}
 
-		if err := s.SendContact(t.Context(), "poster@example.com", "reply+tok@reply.example.com", "IKEA Desk", "https://example.com/market/1", "Still available?"); err != nil {
+		if err := s.SendContact(t.Context(), "poster@example.com", "reply+tok@reply.example.com", "IKEA Desk", "https://example.com/for-sale/1", "Still available?"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if got := aws.ToString(fake.in.ConfigurationSetName); got != "pyeonhee-mail" {
@@ -521,7 +521,7 @@ func TestSESConfigurationSet(t *testing.T) {
 			t.Fatalf("NewSES() unexpected error: %v", err)
 		}
 
-		if err := s.SendRelayReply(t.Context(), "buyer@example.com", "poster@example.com", "IKEA Desk", "https://example.com/market/1", "Yes!"); err != nil {
+		if err := s.SendRelayReply(t.Context(), "buyer@example.com", "poster@example.com", "IKEA Desk", "https://example.com/for-sale/1", "Yes!"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if got := aws.ToString(fake.in.ConfigurationSetName); got != "pyeonhee-mail" {
@@ -537,7 +537,7 @@ func TestSESConfigurationSet(t *testing.T) {
 			t.Fatalf("NewSES() unexpected error: %v", err)
 		}
 
-		if err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/jobs/1", ""); err != nil {
+		if err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/work/1", ""); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if fake.in.ConfigurationSetName != nil {

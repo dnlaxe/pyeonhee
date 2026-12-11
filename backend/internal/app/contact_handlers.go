@@ -14,11 +14,11 @@ import (
 )
 
 type contactRequest struct {
-	Kind     store.EntityType `json:"kind"`
-	ID       string           `json:"id"`
-	Email    string           `json:"email"`
-	Message  string           `json:"message"`
-	Password string           `json:"password"`
+	Kind          store.EntityType `json:"kind"`
+	ID            string           `json:"id"`
+	Email         string           `json:"email"`
+	Message       string           `json:"message"`
+	BotCheckToken string           `json:"botCheckToken"`
 }
 
 func (a *App) contact(w http.ResponseWriter, r *http.Request) {
@@ -32,7 +32,7 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := a.botCheck.Verify(r.Context(), req.Password); err != nil {
+	if err := a.botCheck.Verify(r.Context(), req.BotCheckToken); err != nil {
 		a.writeBotCheckError(r.Context(), w, err)
 		return
 	}
@@ -81,12 +81,12 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request) {
 		item, e := a.store.GetWork(r.Context(), req.ID)
 		err = e
 		posterEmail, title, status, emailOption, expiresAt = item.PosterEmail, item.Title, item.Status, item.EmailOption, item.ExpiresAt
-		linkPath = "/jobs/" + item.ID
+		linkPath = "/work/" + item.ID
 	case store.EntityForSale:
 		item, e := a.store.GetForSale(r.Context(), req.ID)
 		err = e
 		posterEmail, title, status, emailOption, expiresAt = item.PosterEmail, item.Title, item.Status, item.EmailOption, item.ExpiresAt
-		linkPath = "/market/" + item.ID
+		linkPath = "/for-sale/" + item.ID
 	default:
 		http.Error(w, "invalid json body", http.StatusBadRequest)
 		return

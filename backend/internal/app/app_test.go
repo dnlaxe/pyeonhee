@@ -271,17 +271,17 @@ func TestListListings(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if len(resp.Jobs) != 3 || resp.Jobs[0].ID != "j-pin" || resp.Jobs[1].ID != "j-new" || resp.Jobs[2].ID != "j-old" {
-		t.Fatalf("jobs order = %+v", resp.Jobs)
+	if len(resp.Work) != 3 || resp.Work[0].ID != "j-pin" || resp.Work[1].ID != "j-new" || resp.Work[2].ID != "j-old" {
+		t.Fatalf("jobs order = %+v", resp.Work)
 	}
-	if resp.Jobs[0].Logo != "https://cdn.example/media/jobs/logo.png" {
-		t.Fatalf("job logo = %q", resp.Jobs[0].Logo)
+	if resp.Work[0].Logo != "https://cdn.example/media/jobs/logo.png" {
+		t.Fatalf("job logo = %q", resp.Work[0].Logo)
 	}
-	if len(resp.Market) != 2 || resp.Market[0].ID != "m2" || resp.Market[1].ID != "m1" {
-		t.Fatalf("market order = %+v", resp.Market)
+	if len(resp.ForSale) != 2 || resp.ForSale[0].ID != "m2" || resp.ForSale[1].ID != "m1" {
+		t.Fatalf("market order = %+v", resp.ForSale)
 	}
-	if len(resp.Market[1].Images) != 1 || resp.Market[1].Images[0] != "https://cdn.example/media/market/1.png" {
-		t.Fatalf("market images = %+v", resp.Market[1].Images)
+	if len(resp.ForSale[1].Images) != 1 || resp.ForSale[1].Images[0] != "https://cdn.example/media/market/1.png" {
+		t.Fatalf("market images = %+v", resp.ForSale[1].Images)
 	}
 	if len(resp.Services) != 3 || resp.Services[0].ID != "s-pin" || resp.Services[1].ID != "s2" || resp.Services[2].ID != "s1" {
 		t.Fatalf("services order = %+v", resp.Services)
@@ -304,7 +304,7 @@ func TestListListingsEmptyArrays(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d body = %s", rec.Code, rec.Body.String())
 	}
-	if got := strings.TrimSpace(rec.Body.String()); got != `{"jobs":[],"market":[],"services":[]}` {
+	if got := strings.TrimSpace(rec.Body.String()); got != `{"work":[],"forSale":[],"services":[]}` {
 		t.Fatalf("body = %s", got)
 	}
 }
@@ -357,11 +357,11 @@ func TestListListingsFiltersExpiredAndUnpinsExpiredPins(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if len(resp.Jobs) != 2 || resp.Jobs[0].ID != "j-live" || resp.Jobs[1].ID != "j-unpinned" || resp.Jobs[1].Pinned {
-		t.Fatalf("jobs = %+v, want [j-live, j-unpinned(pinned=false)]", resp.Jobs)
+	if len(resp.Work) != 2 || resp.Work[0].ID != "j-live" || resp.Work[1].ID != "j-unpinned" || resp.Work[1].Pinned {
+		t.Fatalf("jobs = %+v, want [j-live, j-unpinned(pinned=false)]", resp.Work)
 	}
-	if len(resp.Market) != 1 || resp.Market[0].ID != "m-live" || !resp.Market[0].Pinned {
-		t.Fatalf("market = %+v, want [m-live(pinned=true)]", resp.Market)
+	if len(resp.ForSale) != 1 || resp.ForSale[0].ID != "m-live" || !resp.ForSale[0].Pinned {
+		t.Fatalf("market = %+v, want [m-live(pinned=true)]", resp.ForSale)
 	}
 	if len(resp.Services) != 2 || resp.Services[0].ID != "s-live" || resp.Services[1].ID != "s-unpinned" || resp.Services[1].Pinned {
 		t.Fatalf("services = %+v, want [s-live, s-unpinned(pinned=false)]", resp.Services)
@@ -376,8 +376,8 @@ func TestGetListingExpiredReturnsNotFound(t *testing.T) {
 		path string
 		st   *fakeStore
 	}{
-		{"job", "/api/jobs/J1", &fakeStore{job: &store.WorkItem{ID: "J1", Status: store.StatusPublished, ExpiresAt: past}}},
-		{"market", "/api/market/M1", &fakeStore{market: &store.ForSaleItem{ID: "M1", Status: store.StatusPublished, ExpiresAt: past}}},
+		{"job", "/api/work/J1", &fakeStore{job: &store.WorkItem{ID: "J1", Status: store.StatusPublished, ExpiresAt: past}}},
+		{"market", "/api/for-sale/M1", &fakeStore{market: &store.ForSaleItem{ID: "M1", Status: store.StatusPublished, ExpiresAt: past}}},
 		{"service", "/api/services/S1", &fakeStore{service: &store.ServiceItem{ID: "S1", Status: store.StatusPublished, ExpiresAt: past}}},
 	}
 
@@ -407,19 +407,19 @@ func TestGetListingUnpinsAfterPinnedUntil(t *testing.T) {
 	}{
 		{
 			name:       "job pin expired",
-			path:       "/api/jobs/J1",
+			path:       "/api/work/J1",
 			st:         &fakeStore{job: &store.WorkItem{ID: "J1", Pinned: true, PinnedUntil: past, Status: store.StatusPublished, ExpiresAt: future}},
 			wantPinned: false,
 		},
 		{
 			name:       "job pin active",
-			path:       "/api/jobs/J1",
+			path:       "/api/work/J1",
 			st:         &fakeStore{job: &store.WorkItem{ID: "J1", Pinned: true, PinnedUntil: future, Status: store.StatusPublished, ExpiresAt: future}},
 			wantPinned: true,
 		},
 		{
 			name:       "market pin expired",
-			path:       "/api/market/M1",
+			path:       "/api/for-sale/M1",
 			st:         &fakeStore{market: &store.ForSaleItem{ID: "M1", Pinned: true, PinnedUntil: past, Status: store.StatusPublished, ExpiresAt: future}},
 			wantPinned: false,
 		},
@@ -539,7 +539,7 @@ func TestCreateListingRejectsOversizedBody(t *testing.T) {
 	a := mustNewApp(t, Config{Store: &fakeStore{}})
 	router := a.NewRouter()
 
-	for _, path := range []string{"/api/jobs", "/api/market", "/api/services"} {
+	for _, path := range []string{"/api/work", "/api/for-sale", "/api/services"} {
 		t.Run(path, func(t *testing.T) {
 			body := `{"description":"` + strings.Repeat("a", maxListingBodyBytes+1) + `"}`
 			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
@@ -603,10 +603,10 @@ func TestCreateMarketPresignsPhotosOnce(t *testing.T) {
 			{"contentType":"image/jpeg","contentLength":1000},
 			{"contentType":"image/png","contentLength":2000}
 		],
-		"password":"secret"
+		"botCheckToken":"secret"
 	}`
 
-	req := httptest.NewRequest(http.MethodPost, "/api/market", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/api/for-sale", strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	a.NewRouter().ServeHTTP(rec, req)
 
@@ -646,10 +646,10 @@ func TestCreateMarketRejectsListingType(t *testing.T) {
 		"category":"Furniture",
 		"price":"50000",
 		"description":"` + strings.Repeat("a", minBodyLength) + `",
-		"password":"secret"
+		"botCheckToken":"secret"
 	}`
 
-	req := httptest.NewRequest(http.MethodPost, "/api/market", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/api/for-sale", strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	a.NewRouter().ServeHTTP(rec, req)
 
@@ -676,7 +676,7 @@ func TestCreateServiceContacts(t *testing.T) {
 			"whatsApp":" +82-10-1234-5678 ",
 			"instagram":" @seouldental ",
 			"message":"` + strings.Repeat("a", minBodyLength) + `",
-			"password":"secret"
+			"botCheckToken":"secret"
 		}`
 
 		req := httptest.NewRequest(http.MethodPost, "/api/services", strings.NewReader(body))
@@ -713,7 +713,7 @@ func TestCreateServiceContacts(t *testing.T) {
 			"kakaoTalk":"seouldental",
 			"message":"` + strings.Repeat("a", minBodyLength) + `",
 			"pinned":true,
-			"password":"secret"
+			"botCheckToken":"secret"
 		}`
 
 		req := httptest.NewRequest(http.MethodPost, "/api/services", strings.NewReader(body))
@@ -740,7 +740,7 @@ func TestCreateServiceContacts(t *testing.T) {
 			"category":"Dental",
 			"location":"Gangnam",
 			"message":"` + strings.Repeat("a", minBodyLength) + `",
-			"password":"secret"
+			"botCheckToken":"secret"
 		}`
 
 		req := httptest.NewRequest(http.MethodPost, "/api/services", strings.NewReader(body))
@@ -766,18 +766,18 @@ func TestCreateRejectsPinnedWhenPinsDisabled(t *testing.T) {
 	}{
 		{
 			name: "job",
-			path: "/api/jobs",
-			body: `{"email":"a@b.co","emailOption":"hide","title":"Teacher","location":"Seoul","employmentType":"Full-Time","track":"Teaching","area":"Hagwon","korean":"No Korean","description":"` + desc + `","pinned":true,"password":"secret"}`,
+			path: "/api/work",
+			body: `{"email":"a@b.co","emailOption":"hide","title":"Teacher","location":"Seoul","employmentType":"Full-Time","track":"Teaching","area":"Hagwon","korean":"No Korean","description":"` + desc + `","pinned":true,"botCheckToken":"secret"}`,
 		},
 		{
 			name: "market",
-			path: "/api/market",
-			body: `{"email":"a@b.co","emailOption":"hide","title":"Desk","location":"Seoul","category":"Furniture","price":"50000","description":"` + desc + `","pinned":true,"password":"secret"}`,
+			path: "/api/for-sale",
+			body: `{"email":"a@b.co","emailOption":"hide","title":"Desk","location":"Seoul","category":"Furniture","price":"50000","description":"` + desc + `","pinned":true,"botCheckToken":"secret"}`,
 		},
 		{
 			name: "service",
 			path: "/api/services",
-			body: `{"email":"a@b.co","company":"Clinic","category":"Dental","location":"Seoul","kakaoTalk":"clinic1","message":"` + desc + `","pinned":true,"password":"secret"}`,
+			body: `{"email":"a@b.co","company":"Clinic","category":"Dental","location":"Seoul","kakaoTalk":"clinic1","message":"` + desc + `","pinned":true,"botCheckToken":"secret"}`,
 		},
 	}
 
@@ -809,8 +809,8 @@ func TestCreateRejectsPinnedWhenPinsDisabled(t *testing.T) {
 			BotCheck:    botcheck.Mock{Password: "secret"},
 			PinsEnabled: false,
 		})
-		body := `{"email":"a@b.co","emailOption":"hide","title":"Desk","location":"Seoul","category":"Furniture","price":"50000","description":"` + desc + `","pinned":false,"password":"secret"}`
-		req := httptest.NewRequest(http.MethodPost, "/api/market", strings.NewReader(body))
+		body := `{"email":"a@b.co","emailOption":"hide","title":"Desk","location":"Seoul","category":"Furniture","price":"50000","description":"` + desc + `","pinned":false,"botCheckToken":"secret"}`
+		req := httptest.NewRequest(http.MethodPost, "/api/for-sale", strings.NewReader(body))
 		rec := httptest.NewRecorder()
 		a.NewRouter().ServeHTTP(rec, req)
 
@@ -831,8 +831,8 @@ func TestPostingDisabledReturnsServiceUnavailable(t *testing.T) {
 	router := a.NewRouter()
 
 	for _, path := range []string{
-		"/api/jobs",
-		"/api/market",
+		"/api/work",
+		"/api/for-sale",
 		"/api/services",
 		"/api/listings/publish",
 		"/api/payments/checkout",

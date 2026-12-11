@@ -53,7 +53,7 @@ func (a *App) createService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := a.botCheck.Verify(r.Context(), req.Password); err != nil {
+	if err := a.botCheck.Verify(r.Context(), req.BotCheckToken); err != nil {
 		a.writeBotCheckError(r.Context(), w, err)
 		return
 	}
