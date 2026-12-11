@@ -16,7 +16,7 @@ export function ShareCta() {
 
   return (
     <div className="surface-bg mt-auto">
-      <Container extraClass="pt-6 pb-0">
+      <Container extraClass="pt-6 pb-6 sm:pb-8">
         <div className="cta-banner flex flex-col items-start justify-between gap-6 px-6 py-8 sm:flex-row sm:items-center md:px-10 md:py-10">
           <div className="min-w-0 max-w-xl">
             <p className="heading-cta m-0">Have something to share?</p>

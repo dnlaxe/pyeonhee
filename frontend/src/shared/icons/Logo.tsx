@@ -1,14 +1,24 @@
 import { Link } from "react-router";
 
-export function LogoMark({ extraClass }: { extraClass?: string }) {
+function LogoMark() {
   return (
     <span
-      className={`logo-mark relative shrink-0${
-        extraClass ? ` ${extraClass}` : ""
-      }`}
+      className="logo-mark inline-flex shrink-0 items-center justify-center"
       aria-hidden
     >
-      <svg viewBox="0 0 22 22" fill="none">
+      <svg
+        viewBox="0 0 22 30"
+        width="22"
+        height="30"
+        fill="none"
+      >
+        <path
+          d="M1 16.5V26A3 3 0 0 0 7 26V20.165A10 10 0 1 0 1 11"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
         <path
           d="M1 11C1 16.5 11 16.5 11 11C11 5.5 21 5.5 21 11"
           stroke="currentColor"

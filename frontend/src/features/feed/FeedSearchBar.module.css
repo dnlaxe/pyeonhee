@@ -1,7 +1,7 @@
 .bar {
   box-sizing: border-box;
   width: 100%;
-  padding: 16px 0 24px;
+  padding: 8px 0 24px;
   background-color: var(--color-bg);
 }
 
@@ -11,7 +11,7 @@
   flex-direction: column;
   align-items: center;
   gap: 12px;
-  width: min(100% - var(--gutter-search-mobile), var(--width-page));
+  width: min(100% - var(--gutter-mobile), var(--width-page));
   margin-inline: auto;
 }
 
@@ -25,33 +25,93 @@
   }
 }
 
+.kindRadios {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  width: 100%;
+  max-width: 620px;
+  min-inline-size: 0;
+  margin: 0 0 -4px;
+  padding: 0;
+  border: 0;
+}
+
+.kindRadio {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  padding-inline: 2px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-ui);
+  white-space: nowrap;
+  color: var(--color-muted);
+  cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-default);
+}
+
+.kindRadio span {
+  padding-block: 4px;
+  border-bottom: 2px solid transparent;
+  transition: border-color var(--duration-fast) var(--ease-default);
+}
+
+.kindRadio:hover {
+  color: var(--color-text);
+}
+
+.kindRadio:has(input:checked) {
+  color: var(--color-text);
+}
+
+.kindRadio:has(input:checked) span {
+  border-bottom-color: var(--color-text);
+}
+
+.kindRadio:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 .searchBar {
   box-sizing: border-box;
   display: flex;
   align-items: center;
   width: 100%;
   max-width: 620px;
-  height: 46px;
+  min-block-size: 48px;
   padding: 4px 5px 4px 4px;
   border: var(--border-strong);
   border-radius: var(--radius-pill);
   background-color: var(--color-bg);
+  transition: border-color var(--duration-fast) var(--ease-default);
+}
+
+:global(:root[data-theme="dark"]) .searchBar {
+  background-color: var(--color-surface);
 }
 
 .searchBar:focus-within {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
+  border-color: var(--color-focus);
+  outline: 1px solid var(--color-focus);
+  outline-offset: 0;
 }
 
 .kindSelect {
+  display: none;
   flex: 0 0 auto;
   align-self: stretch;
   margin: 0;
   border: 0;
   border-radius: var(--radius-pill) 0 0 var(--radius-pill);
   background-color: transparent;
-  padding-left: 12px;
-  padding-right: 30px;
+  padding-left: 16px;
+  padding-right: 34px;
   font-size: max(1rem, 1em);
   font-weight: 500;
   line-height: var(--leading-tight);
@@ -70,6 +130,7 @@
 }
 
 .divider {
+  display: none;
   width: 1px;
   height: 22px;
   flex: 0 0 auto;
@@ -78,12 +139,12 @@
 
 .searchInput {
   flex: 1 1 auto;
+  align-self: stretch;
   min-width: 0;
-  height: 100%;
   margin: 0;
   border: 0;
   background: transparent;
-  padding: 0 12px;
+  padding: 0 14px;
   font-size: max(1rem, 1em);
   line-height: var(--leading-tight);
   color: var(--color-text);
@@ -103,6 +164,7 @@
 }
 
 .searchBtn {
+  position: relative;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -118,6 +180,12 @@
   transition: background-color var(--duration-fast) var(--ease-default);
 }
 
+.searchBtn::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
 .searchBtn:hover {
   background-color: var(--color-accent-hover);
 }
@@ -128,18 +196,25 @@
 }
 
 @media (min-width: 640px) {
+  .bar {
+    padding-top: 16px;
+  }
+
+  .kindRadios {
+    display: none;
+  }
+
   .searchBar {
-    height: 52px;
+    min-block-size: 52px;
     padding: 5px 6px 5px 4px;
   }
 
   .kindSelect {
-    padding-left: 16px;
-    padding-right: 34px;
+    display: block;
   }
 
-  .searchInput {
-    padding: 0 14px;
+  .divider {
+    display: block;
   }
 
   .searchBtn {
@@ -186,6 +261,10 @@
 }
 
 @media (max-width: 399px) {
+  .kindRadios {
+    gap: 14px;
+  }
+
   .pills {
     gap: 12px;
   }

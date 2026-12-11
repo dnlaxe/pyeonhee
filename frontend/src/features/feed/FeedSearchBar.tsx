@@ -36,8 +36,25 @@ export function FeedSearchBar({
   }
 
   return (
-    <div className={styles.bar}>
+    <search className={styles.bar}>
       <div className={styles.inner}>
+        <fieldset className={styles.kindRadios}>
+          <legend className="sr-only">Filter by type</legend>
+          {KIND_OPTIONS.map((opt) => (
+            <label key={opt.value || "all"} className={styles.kindRadio}>
+              <input
+                type="radio"
+                name="kind-mobile"
+                value={opt.value}
+                checked={kind === opt.value}
+                onChange={() => onKindChange(opt.value)}
+                className="sr-only"
+              />
+              <span>{opt.label}</span>
+            </label>
+          ))}
+        </fieldset>
+
         <form
           className={styles.searchBar}
           onSubmit={(e) => {
@@ -75,6 +92,10 @@ export function FeedSearchBar({
             name="q"
             placeholder="What are you looking for?"
             autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            enterKeyHint="search"
             className={styles.searchInput}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -119,6 +140,6 @@ export function FeedSearchBar({
           ))}
         </div>
       </div>
-    </div>
+    </search>
   );
 }
