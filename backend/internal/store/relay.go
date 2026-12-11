@@ -3,10 +3,10 @@ package store
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
+	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/expression"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 )
@@ -49,25 +49,31 @@ func (s *Store) ClaimRelay(ctx context.Context, token, posterEmail, repliedAt st
 		return RelayItem{}, ErrRelayUnavailable
 	}
 
-	cond := "attribute_exists(PK) AND attribute_not_exists(repliedAt) AND #ttl > :now"
-	values := map[string]types.AttributeValue{
-		":repliedAt": &types.AttributeValueMemberS{Value: repliedAt},
-		":now":       &types.AttributeValueMemberN{Value: strconv.FormatInt(now, 10)},
-	}
+	update := expression.Set(expression.Name("repliedAt"), expression.Value(repliedAt))
+	cond := expression.And(
+		expression.AttributeExists(expression.Name("PK")),
+		expression.AttributeNotExists(expression.Name("repliedAt")),
+		expression.Name("ttl").GreaterThan(expression.Value(now)),
+	)
 	if poster := strings.ToLower(strings.TrimSpace(posterEmail)); poster != "" {
-		cond += " AND posterEmail = :posterEmail"
-		values[":posterEmail"] = &types.AttributeValueMemberS{Value: poster}
+		cond = cond.And(expression.Name("posterEmail").Equal(expression.Value(poster)))
+	}
+
+	expr, err := expression.NewBuilder().
+		WithUpdate(update).
+		WithCondition(cond).
+		Build()
+	if err != nil {
+		return RelayItem{}, fmt.Errorf("build claim relay expression: %w", err)
 	}
 
 	res, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName:        &s.table,
-		Key:              metaKey(RelayPK(token)),
-		UpdateExpression: new("SET repliedAt = :repliedAt"),
-		ExpressionAttributeNames: map[string]string{
-			"#ttl": "ttl",
-		},
-		ConditionExpression:       &cond,
-		ExpressionAttributeValues: values,
+		TableName:                 &s.table,
+		Key:                       metaKey(RelayPK(token)),
+		UpdateExpression:          expr.Update(),
+		ConditionExpression:       expr.Condition(),
+		ExpressionAttributeNames:  expr.Names(),
+		ExpressionAttributeValues: expr.Values(),
 		ReturnValues:              types.ReturnValueAllNew,
 	})
 	if err != nil {

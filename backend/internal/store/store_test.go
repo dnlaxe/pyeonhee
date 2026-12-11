@@ -3,9 +3,14 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
+	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/expression"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 )
@@ -53,12 +58,43 @@ func str(av types.AttributeValue) string {
 	return ""
 }
 
-func boolAttr(av types.AttributeValue) (bool, bool) {
-	v, ok := av.(*types.AttributeValueMemberBOOL)
-	if !ok {
-		return false, false
+var exprTokenPattern = regexp.MustCompile(`[#:][A-Za-z0-9_]+`)
+
+func resolveExpr(
+	t *testing.T,
+	expr *string,
+	names map[string]string,
+	values map[string]types.AttributeValue,
+) string {
+	t.Helper()
+	if expr == nil {
+		t.Fatal("expression is nil")
 	}
-	return v.Value, true
+	resolved := exprTokenPattern.ReplaceAllStringFunc(*expr, func(tok string) string {
+		if strings.HasPrefix(tok, "#") {
+			name, ok := names[tok]
+			if !ok {
+				t.Fatalf("unresolved attribute name %s in %q", tok, *expr)
+			}
+			return name
+		}
+		av, ok := values[tok]
+		if !ok {
+			t.Fatalf("unresolved attribute value %s in %q", tok, *expr)
+		}
+		switch v := av.(type) {
+		case *types.AttributeValueMemberS:
+			return fmt.Sprintf("%q", v.Value)
+		case *types.AttributeValueMemberN:
+			return v.Value
+		case *types.AttributeValueMemberBOOL:
+			return strconv.FormatBool(v.Value)
+		default:
+			t.Fatalf("unsupported attribute value type %T for %s", av, tok)
+			return ""
+		}
+	})
+	return strings.TrimSpace(resolved)
 }
 
 func mustNewStore(t *testing.T, db DynamoDB) *Store {
@@ -68,6 +104,58 @@ func mustNewStore(t *testing.T, db DynamoDB) *Store {
 		t.Fatalf("New() unexpected error: %v", err)
 	}
 	return st
+}
+
+func TestResolveExpr(t *testing.T) {
+	t.Parallel()
+
+	t.Run("resolves expression.Build output with S, N, and BOOL values", func(t *testing.T) {
+		t.Parallel()
+		update := expression.
+			Set(expression.Name("status"), expression.Value(StatusPublished)).
+			Set(expression.Name("amount"), expression.Value(int64(5000)))
+		cond := expression.AttributeExists(expression.Name("PK")).
+			And(expression.Name("pinned").Equal(expression.Value(true)))
+
+		expr, err := expression.NewBuilder().
+			WithUpdate(update).
+			WithCondition(cond).
+			Build()
+		if err != nil {
+			t.Fatalf("Build() unexpected error: %v", err)
+		}
+
+		gotUpdate := resolveExpr(t, expr.Update(), expr.Names(), expr.Values())
+		wantUpdate := `SET status = "published", amount = 5000`
+		if gotUpdate != wantUpdate {
+			t.Fatalf("update = %q, want %q", gotUpdate, wantUpdate)
+		}
+
+		gotCond := resolveExpr(t, expr.Condition(), expr.Names(), expr.Values())
+		wantCond := `(attribute_exists (PK)) AND (pinned = true)`
+		if gotCond != wantCond {
+			t.Fatalf("condition = %q, want %q", gotCond, wantCond)
+		}
+	})
+
+	t.Run("handles multi-digit placeholders without prefix collisions", func(t *testing.T) {
+		t.Parallel()
+		raw := "#1 = :1 AND #10 = :10"
+		names := map[string]string{
+			"#1":  "first",
+			"#10": "tenth",
+		}
+		values := map[string]types.AttributeValue{
+			":1":  &types.AttributeValueMemberS{Value: "one"},
+			":10": &types.AttributeValueMemberN{Value: "10"},
+		}
+
+		got := resolveExpr(t, &raw, names, values)
+		want := `first = "one" AND tenth = 10`
+		if got != want {
+			t.Fatalf("resolved = %q, want %q", got, want)
+		}
+	})
 }
 
 func TestNew(t *testing.T) {
@@ -183,12 +271,10 @@ func TestListPublishedListings(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	values := db.scan.ExpressionAttributeValues
-	if str(values[":meta"]) != SortKeyMeta || str(values[":published"]) != string(StatusPublished) {
-		t.Fatalf("scan values = %v", values)
-	}
-	if _, hasEntity := values[":entity"]; hasEntity {
-		t.Fatalf("unexpected :entity filter in scan values: %v", values)
+	gotFilter := resolveExpr(t, db.scan.FilterExpression, db.scan.ExpressionAttributeNames, db.scan.ExpressionAttributeValues)
+	wantFilter := `(SK = "META") AND (status = "published")`
+	if gotFilter != wantFilter {
+		t.Fatalf("FilterExpression = %q, want %q", gotFilter, wantFilter)
 	}
 	if len(got.Jobs) != 1 || got.Jobs[0].ID != "J1" {
 		t.Fatalf("jobs = %+v", got.Jobs)
@@ -210,26 +296,15 @@ func TestSetOrder(t *testing.T) {
 	if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "JOB#JOB1" || sk != SortKeyMeta {
 		t.Fatalf("key = (%q, %q)", pk, sk)
 	}
-	wantUpdate := "SET orderId = :orderId, amount = :amount"
-	if db.update.UpdateExpression == nil || *db.update.UpdateExpression != wantUpdate {
-		t.Fatalf("UpdateExpression = %v, want %q", db.update.UpdateExpression, wantUpdate)
+	gotUpdate := resolveExpr(t, db.update.UpdateExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
+	wantUpdate := `SET orderId = "ORDER1", amount = 5000`
+	if gotUpdate != wantUpdate {
+		t.Fatalf("UpdateExpression = %q, want %q", gotUpdate, wantUpdate)
 	}
-	wantCond := "attribute_exists(PK) AND #status = :pending AND pinned = :pinned AND attribute_not_exists(orderId)"
-	if db.update.ConditionExpression == nil || *db.update.ConditionExpression != wantCond {
-		t.Fatalf("ConditionExpression = %v, want %q", db.update.ConditionExpression, wantCond)
-	}
-	if db.update.ExpressionAttributeNames["#status"] != "status" {
-		t.Fatalf("expression attribute names = %v", db.update.ExpressionAttributeNames)
-	}
-	values := db.update.ExpressionAttributeValues
-	if str(values[":orderId"]) != "ORDER1" || str(values[":amount"]) != "5000" || str(values[":pending"]) != string(StatusPending) {
-		t.Fatalf("update values = %v", values)
-	}
-	if pinned, ok := boolAttr(values[":pinned"]); !ok || !pinned {
-		t.Fatalf(":pinned = %v, want true", values[":pinned"])
-	}
-	if _, hasPrev := values[":prevOrderId"]; hasPrev {
-		t.Fatalf("unexpected :prevOrderId in first checkout values: %v", values)
+	gotCond := resolveExpr(t, db.update.ConditionExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
+	wantCond := `(attribute_exists (PK)) AND (status = "pending") AND (pinned = true) AND (attribute_not_exists (orderId))`
+	if gotCond != wantCond {
+		t.Fatalf("ConditionExpression = %q, want %q", gotCond, wantCond)
 	}
 }
 
@@ -242,23 +317,15 @@ func TestSetOrderRetry(t *testing.T) {
 	if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "JOB#JOB1" || sk != SortKeyMeta {
 		t.Fatalf("key = (%q, %q)", pk, sk)
 	}
-	wantUpdate := "SET orderId = :orderId, amount = :amount"
-	if db.update.UpdateExpression == nil || *db.update.UpdateExpression != wantUpdate {
-		t.Fatalf("UpdateExpression = %v, want %q", db.update.UpdateExpression, wantUpdate)
+	gotUpdate := resolveExpr(t, db.update.UpdateExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
+	wantUpdate := `SET orderId = "ORDER2", amount = 5000`
+	if gotUpdate != wantUpdate {
+		t.Fatalf("UpdateExpression = %q, want %q", gotUpdate, wantUpdate)
 	}
-	wantCond := "attribute_exists(PK) AND #status = :pending AND pinned = :pinned AND orderId = :prevOrderId"
-	if db.update.ConditionExpression == nil || *db.update.ConditionExpression != wantCond {
-		t.Fatalf("ConditionExpression = %v, want %q", db.update.ConditionExpression, wantCond)
-	}
-	if db.update.ExpressionAttributeNames["#status"] != "status" {
-		t.Fatalf("expression attribute names = %v", db.update.ExpressionAttributeNames)
-	}
-	values := db.update.ExpressionAttributeValues
-	if str(values[":prevOrderId"]) != "ORDER1" || str(values[":orderId"]) != "ORDER2" || str(values[":amount"]) != "5000" || str(values[":pending"]) != string(StatusPending) {
-		t.Fatalf("update values = %v", values)
-	}
-	if pinned, ok := boolAttr(values[":pinned"]); !ok || !pinned {
-		t.Fatalf(":pinned = %v, want true", values[":pinned"])
+	gotCond := resolveExpr(t, db.update.ConditionExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
+	wantCond := `(attribute_exists (PK)) AND (status = "pending") AND (pinned = true) AND (orderId = "ORDER1")`
+	if gotCond != wantCond {
+		t.Fatalf("ConditionExpression = %q, want %q", gotCond, wantCond)
 	}
 }
 
@@ -269,21 +336,15 @@ func TestPublish(t *testing.T) {
 	if err := mustNewStore(t, db).Publish(t.Context(), JobPK("JOB1"), "ORDER1", "mock_abc", p); err != nil {
 		t.Fatal(err)
 	}
-	wantUpdate := "SET #status = :published, paymentKey = :paymentKey, expiresAt = :expiresAt, pinnedUntil = :pinnedUntil, #ttl = :ttl, manageTokenHash = :manageTokenHash"
-	if db.update.UpdateExpression == nil || *db.update.UpdateExpression != wantUpdate {
-		t.Fatalf("UpdateExpression = %v, want %q", db.update.UpdateExpression, wantUpdate)
+	gotUpdate := resolveExpr(t, db.update.UpdateExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
+	wantUpdate := `SET status = "published", paymentKey = "mock_abc", expiresAt = 1700000000, pinnedUntil = 1700000000, ttl = 1700000000, manageTokenHash = "hash123"`
+	if gotUpdate != wantUpdate {
+		t.Fatalf("UpdateExpression = %q, want %q", gotUpdate, wantUpdate)
 	}
-	if db.update.ExpressionAttributeNames["#status"] != "status" || db.update.ExpressionAttributeNames["#ttl"] != "ttl" {
-		t.Fatalf("expression attribute names = %v", db.update.ExpressionAttributeNames)
-	}
-	values := db.update.ExpressionAttributeValues
-	if str(values[":paymentKey"]) != "mock_abc" ||
-		str(values[":orderId"]) != "ORDER1" ||
-		str(values[":expiresAt"]) != "1700000000" ||
-		str(values[":pinnedUntil"]) != "1700000000" ||
-		str(values[":ttl"]) != "1700000000" ||
-		str(values[":manageTokenHash"]) != "hash123" {
-		t.Fatalf("update values = %v", values)
+	gotCond := resolveExpr(t, db.update.ConditionExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
+	wantCond := `(status = "pending") AND (orderId = "ORDER1")`
+	if gotCond != wantCond {
+		t.Fatalf("ConditionExpression = %q, want %q", gotCond, wantCond)
 	}
 }
 
@@ -298,30 +359,15 @@ func TestPublishFree(t *testing.T) {
 	if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "JOB#JOB1" || sk != SortKeyMeta {
 		t.Fatalf("key = (%q, %q)", pk, sk)
 	}
-	wantUpdate := "SET #status = :published, expiresAt = :expiresAt, #ttl = :ttl, manageTokenHash = :manageTokenHash"
-	if db.update.UpdateExpression == nil || *db.update.UpdateExpression != wantUpdate {
-		t.Fatalf("UpdateExpression = %v, want %q", db.update.UpdateExpression, wantUpdate)
+	gotUpdate := resolveExpr(t, db.update.UpdateExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
+	wantUpdate := `SET status = "published", expiresAt = 1700000000, ttl = 1700000000, manageTokenHash = "hash123"`
+	if gotUpdate != wantUpdate {
+		t.Fatalf("UpdateExpression = %q, want %q", gotUpdate, wantUpdate)
 	}
-	wantCond := "attribute_exists(PK) AND #status = :pending AND (attribute_not_exists(pinned) OR pinned = :false)"
-	if db.update.ConditionExpression == nil || *db.update.ConditionExpression != wantCond {
-		t.Fatalf("ConditionExpression = %v, want %q", db.update.ConditionExpression, wantCond)
-	}
-	if db.update.ExpressionAttributeNames["#status"] != "status" || db.update.ExpressionAttributeNames["#ttl"] != "ttl" {
-		t.Fatalf("expression attribute names = %v", db.update.ExpressionAttributeNames)
-	}
-	values := db.update.ExpressionAttributeValues
-	if str(values[":published"]) != string(StatusPublished) ||
-		str(values[":pending"]) != string(StatusPending) ||
-		str(values[":expiresAt"]) != "1700000000" ||
-		str(values[":ttl"]) != "1700000000" ||
-		str(values[":manageTokenHash"]) != "hash123" {
-		t.Fatalf("update values = %v", values)
-	}
-	if falseVal, ok := boolAttr(values[":false"]); !ok || falseVal {
-		t.Fatalf(":false = %v, want false", values[":false"])
-	}
-	if _, hasPinnedUntil := values[":pinnedUntil"]; hasPinnedUntil {
-		t.Fatalf("unexpected :pinnedUntil in PublishFree values: %v", values)
+	gotCond := resolveExpr(t, db.update.ConditionExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
+	wantCond := `(attribute_exists (PK)) AND (status = "pending") AND ((attribute_not_exists (pinned)) OR (pinned = false))`
+	if gotCond != wantCond {
+		t.Fatalf("ConditionExpression = %q, want %q", gotCond, wantCond)
 	}
 }
 
@@ -520,24 +566,15 @@ func TestRemove(t *testing.T) {
 		if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "JOB#JOB1" || sk != SortKeyMeta {
 			t.Fatalf("key = (%q, %q)", pk, sk)
 		}
-		wantUpdate := "SET #status = :removed, removedAt = :removedAt, #ttl = :ttl"
-		if db.update.UpdateExpression == nil || *db.update.UpdateExpression != wantUpdate {
-			t.Fatalf("UpdateExpression = %v, want %q", db.update.UpdateExpression, wantUpdate)
+		gotUpdate := resolveExpr(t, db.update.UpdateExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
+		wantUpdate := `SET status = "removed", removedAt = "2026-12-04T00:00:00Z", ttl = 1700000000`
+		if gotUpdate != wantUpdate {
+			t.Fatalf("UpdateExpression = %q, want %q", gotUpdate, wantUpdate)
 		}
-		wantCond := "attribute_exists(PK) AND #status = :published AND manageTokenHash = :manageTokenHash"
-		if db.update.ConditionExpression == nil || *db.update.ConditionExpression != wantCond {
-			t.Fatalf("ConditionExpression = %v, want %q", db.update.ConditionExpression, wantCond)
-		}
-		if db.update.ExpressionAttributeNames["#status"] != "status" || db.update.ExpressionAttributeNames["#ttl"] != "ttl" {
-			t.Fatalf("expression attribute names = %v", db.update.ExpressionAttributeNames)
-		}
-		values := db.update.ExpressionAttributeValues
-		if str(values[":removed"]) != string(StatusRemoved) ||
-			str(values[":published"]) != string(StatusPublished) ||
-			str(values[":manageTokenHash"]) != "hash123" ||
-			str(values[":removedAt"]) != "2026-12-04T00:00:00Z" ||
-			str(values[":ttl"]) != "1700000000" {
-			t.Fatalf("update values = %v", values)
+		gotCond := resolveExpr(t, db.update.ConditionExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
+		wantCond := `(attribute_exists (PK)) AND (status = "published") AND (manageTokenHash = "hash123")`
+		if gotCond != wantCond {
+			t.Fatalf("ConditionExpression = %q, want %q", gotCond, wantCond)
 		}
 	})
 
@@ -730,22 +767,15 @@ func TestClaimRelay(t *testing.T) {
 		if db.update.ReturnValues != types.ReturnValueAllNew {
 			t.Fatalf("ReturnValues = %v, want ALL_NEW", db.update.ReturnValues)
 		}
-		wantUpdate := "SET repliedAt = :repliedAt"
-		if db.update.UpdateExpression == nil || *db.update.UpdateExpression != wantUpdate {
-			t.Fatalf("UpdateExpression = %v, want %q", db.update.UpdateExpression, wantUpdate)
+		gotUpdate := resolveExpr(t, db.update.UpdateExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
+		wantUpdate := `SET repliedAt = "2026-12-07T01:00:00Z"`
+		if gotUpdate != wantUpdate {
+			t.Fatalf("UpdateExpression = %q, want %q", gotUpdate, wantUpdate)
 		}
-		wantCond := "attribute_exists(PK) AND attribute_not_exists(repliedAt) AND #ttl > :now AND posterEmail = :posterEmail"
-		if db.update.ConditionExpression == nil || *db.update.ConditionExpression != wantCond {
-			t.Fatalf("ConditionExpression = %v, want %q", db.update.ConditionExpression, wantCond)
-		}
-		if db.update.ExpressionAttributeNames["#ttl"] != "ttl" {
-			t.Fatalf("ExpressionAttributeNames = %v", db.update.ExpressionAttributeNames)
-		}
-		vals := db.update.ExpressionAttributeValues
-		if str(vals[":repliedAt"]) != "2026-12-07T01:00:00Z" ||
-			str(vals[":now"]) != "1700000000" ||
-			str(vals[":posterEmail"]) != "bob@example.com" {
-			t.Fatalf("ExpressionAttributeValues = %v", vals)
+		gotCond := resolveExpr(t, db.update.ConditionExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
+		wantCond := `((attribute_exists (PK)) AND (attribute_not_exists (repliedAt)) AND (ttl > 1700000000)) AND (posterEmail = "bob@example.com")`
+		if gotCond != wantCond {
+			t.Fatalf("ConditionExpression = %q, want %q", gotCond, wantCond)
 		}
 		if got.SenderEmail != "alice@example.com" || got.PosterEmail != "bob@example.com" || got.RepliedAt != "2026-12-07T01:00:00Z" {
 			t.Fatalf("got = %+v", got)
@@ -758,12 +788,10 @@ func TestClaimRelay(t *testing.T) {
 		if _, err := mustNewStore(t, db).ClaimRelay(t.Context(), "tok123", "", "2026-12-07T01:00:00Z", 1700000000); err != nil {
 			t.Fatal(err)
 		}
-		wantCond := "attribute_exists(PK) AND attribute_not_exists(repliedAt) AND #ttl > :now"
-		if db.update.ConditionExpression == nil || *db.update.ConditionExpression != wantCond {
-			t.Fatalf("ConditionExpression = %v, want %q", db.update.ConditionExpression, wantCond)
-		}
-		if _, hasPoster := db.update.ExpressionAttributeValues[":posterEmail"]; hasPoster {
-			t.Fatalf("unexpected :posterEmail value: %v", db.update.ExpressionAttributeValues)
+		gotCond := resolveExpr(t, db.update.ConditionExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
+		wantCond := `(attribute_exists (PK)) AND (attribute_not_exists (repliedAt)) AND (ttl > 1700000000)`
+		if gotCond != wantCond {
+			t.Fatalf("ConditionExpression = %q, want %q", gotCond, wantCond)
 		}
 	})
 
