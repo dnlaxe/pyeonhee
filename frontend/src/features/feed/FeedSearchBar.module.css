@@ -229,13 +229,6 @@
   }
 }
 
-@media (min-width: 640px) and (hover: hover) and (pointer: fine) {
-  .kindSelect,
-  .searchInput {
-    font-size: 0.9375rem;
-  }
-}
-
 .pills {
   box-sizing: border-box;
   display: flex;
