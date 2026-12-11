@@ -228,7 +228,7 @@ func TestSesDomainIdentityPolicy(t *testing.T) {
 			"Statement": assertions.Match_ArrayWith(&[]any{
 				assertions.Match_ObjectLike(&map[string]any{
 					"Effect": "Allow",
-					"Action": []any{"ses:SendEmail", "ses:SendRawEmail"},
+					"Action": "ses:SendEmail",
 					"Resource": []any{
 						map[string]any{
 							"Fn::Join": []any{

@@ -145,7 +145,7 @@ func grantSESPolicy(stack awscdk.Stack, fn awslambda.IFunction, sesFrom string, 
 	}
 	fn.AddToRolePolicy(awsiam.NewPolicyStatement(&awsiam.PolicyStatementProps{
 		Effect:    awsiam.Effect_ALLOW,
-		Actions:   jsii.Strings("ses:SendEmail", "ses:SendRawEmail"),
+		Actions:   jsii.Strings("ses:SendEmail"),
 		Resources: &sesResources,
 		Conditions: &map[string]any{
 			"StringEquals": map[string]any{
