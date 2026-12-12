@@ -191,9 +191,3 @@
   background-color: var(--color-placeholder-top);
   cursor: default;
 }
-
-.mediaFrameEmpty svg {
-  width: 100%;
-  height: 100%;
-  padding: 0;
-}

@@ -24,8 +24,7 @@
 
 .heroBannerCopy,
 .heroBannerJoin,
-.heroBannerLead,
-.heroBannerRotating {
+.heroBannerLead {
   margin: 0;
   color: var(--color-text);
 }

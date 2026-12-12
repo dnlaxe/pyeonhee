@@ -51,7 +51,6 @@ export function toFeedItems(
       id: w.id,
       title: w.title,
       description: w.description,
-      location: w.location ?? "",
       thumbUrl: w.logo,
       tags: withLocationTag(w.location, w.tags),
       pinned: w.pinned,
@@ -63,7 +62,6 @@ export function toFeedItems(
       id: item.id,
       title: item.title,
       description: item.description,
-      location: item.location ?? "",
       thumbUrl: item.images[0],
       tags: withLocationTag(item.location, item.tags),
       pinned: item.pinned,
@@ -75,7 +73,6 @@ export function toFeedItems(
       id: service.id,
       title: service.company,
       description: service.blurb,
-      location: service.location ?? "",
       thumbUrl: service.logo || undefined,
       tags: withLocationTag(service.location, service.tags),
       pinned: service.pinned,
@@ -101,7 +98,6 @@ export function matchesSearch(item: FeedItem, query: string): boolean {
   const haystack = [
     item.title,
     item.description,
-    item.location,
     listingKindLabel[item.kind],
     ...item.tags,
   ]

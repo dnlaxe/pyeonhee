@@ -57,7 +57,6 @@ export type FeedItem = {
   id: string;
   title: string;
   description: string;
-  location: string;
   thumbUrl?: string;
   tags: readonly string[];
   pinned: boolean;

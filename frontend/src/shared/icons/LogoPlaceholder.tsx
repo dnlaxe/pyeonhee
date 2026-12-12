@@ -1,16 +1,12 @@
 import styles from "./LogoPlaceholder.module.css";
 
-type Props = {
-  extraClass?: string;
-};
-
-export function LogoPlaceholder({ extraClass }: Props) {
+export function LogoPlaceholder() {
   return (
     <svg
       viewBox="0 0 100 100"
       preserveAspectRatio="none"
       aria-hidden
-      className={extraClass ? `${styles.svg} ${extraClass}` : styles.svg}
+      className={styles.svg}
     >
       <rect className={styles.top} width="100" height="100" />
       <path
