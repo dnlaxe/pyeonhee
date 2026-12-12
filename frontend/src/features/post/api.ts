@@ -50,7 +50,7 @@ export type ServiceFields = {
   company: string;
   category: string;
   location: string;
-  address?: string;
+  address: string;
   email: string;
   contactEmail: string;
   webpage: string;
