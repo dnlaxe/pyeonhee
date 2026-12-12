@@ -24,6 +24,9 @@
   --color-choice-fg: #ffffff;
   --color-skeleton-base: color-mix(in srgb, var(--color-ink) 7%, var(--color-bg));
   --color-skeleton-shine: color-mix(in srgb, var(--color-ink) 3%, var(--color-bg));
+  --color-placeholder-top: #f3efe6;
+  --color-placeholder-bottom: var(--color-accent);
+  --color-placeholder-shadow: rgba(19, 58, 74, 0.22);
   --color-error-danger-bg: #fee2e2;
   --color-error-danger-border: #dc2626;
   --color-error-danger-title: #991b1b;
@@ -94,6 +97,9 @@
   --color-choice-fg: #f2f3f5;
   --color-skeleton-base: #1d2025;
   --color-skeleton-shine: #282c33;
+  --color-placeholder-top: #23201b;
+  --color-placeholder-bottom: #3f9ab8;
+  --color-placeholder-shadow: rgba(0, 0, 0, 0.45);
   --color-error-danger-bg: #361619;
   --color-error-danger-border: #dc2626;
   --color-error-danger-title: #fca5a5;
