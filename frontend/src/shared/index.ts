@@ -34,6 +34,7 @@ export { ArrowLeftIcon } from "./icons/ArrowLeftIcon";
 export { BriefcaseIcon } from "./icons/BriefcaseIcon";
 export { BagIcon } from "./icons/BagIcon";
 export { UsersIcon } from "./icons/UsersIcon";
+export { SparkleIcon } from "./icons/SparkleIcon";
 export { LogoPlaceholder } from "./icons/LogoPlaceholder";
 
 export { BotCheck } from "./bot-check/BotCheck";
