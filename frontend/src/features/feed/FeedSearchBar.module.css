@@ -252,12 +252,12 @@
   align-self: stretch;
   display: inline-flex;
   align-items: center;
-  padding-inline: 2px 12px;
-  margin-inline-end: -12px;
-  color: var(--color-muted);
+  padding-inline: 2px 8px;
+  margin-inline-end: -16px;
+  color: var(--color-text);
   background: linear-gradient(
     to right,
-    var(--color-bg) calc(100% - 12px),
+    var(--color-bg) calc(100% - 8px),
     transparent
   );
 }
@@ -287,6 +287,10 @@
 
   .pills {
     gap: 12px;
+  }
+
+  .pillsIcon {
+    margin-inline-end: -12px;
   }
 }
 
