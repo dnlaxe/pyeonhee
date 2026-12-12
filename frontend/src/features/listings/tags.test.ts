@@ -28,6 +28,21 @@ describe("withLocationTag", () => {
       "Dental",
     ]);
   });
+
+  it('omits "No Korean" from displayed tags', () => {
+    expect(
+      withLocationTag("Gangnam, Seoul", [
+        "Full-Time",
+        "Teaching",
+        "Hagwon",
+        "No Korean",
+      ]),
+    ).toEqual(["Gangnam, Seoul", "Full-Time", "Teaching", "Hagwon"]);
+
+    expect(
+      withLocationTag("Gangnam, Seoul", ["Full-Time", "Basic (TOPIK 1–2)"]),
+    ).toEqual(["Gangnam, Seoul", "Full-Time", "Basic (TOPIK 1–2)"]);
+  });
 });
 
 describe("toFeedItems location tags", () => {
