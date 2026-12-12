@@ -8,11 +8,18 @@
     background-color: var(--color-bg);
     color: var(--color-text);
     font-family: var(--font-sans);
+    font-size-adjust: from-font;
     line-height: var(--leading-body);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     font-feature-settings: "kern" 1;
+  }
+
+  @supports not (font-size-adjust: from-font) {
+    body {
+      line-height: calc(var(--leading-body) + 0.05);
+    }
   }
 
   a {
