@@ -10,7 +10,7 @@
 }
 
 .detailLogoEmpty {
-  background: var(--color-accent);
+  background: var(--color-placeholder-top);
 }
 
 .logoPending {
@@ -25,15 +25,8 @@
   grid-area: 1 / 1;
 }
 
-.detailLogo img,
-.detailLogo svg {
+.detailLogo img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-.detailLogo svg {
-  object-fit: none;
-  padding: 18%;
-  color: var(--color-bg);
 }

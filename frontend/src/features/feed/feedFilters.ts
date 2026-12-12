@@ -1,3 +1,4 @@
+import { withLocationTag } from "../listings/tags";
 import {
   listingKindLabel,
   type FeedItem,
@@ -50,9 +51,8 @@ export function toFeedItems(
       id: w.id,
       title: w.title,
       description: w.description,
-      location: w.location ?? "",
       thumbUrl: w.logo,
-      tags: w.tags,
+      tags: withLocationTag(w.location, w.tags),
       pinned: w.pinned,
       createdAt: w.createdAt,
       href: `/work/${w.id}`,
@@ -62,9 +62,8 @@ export function toFeedItems(
       id: item.id,
       title: item.title,
       description: item.description,
-      location: item.location ?? "",
       thumbUrl: item.images[0],
-      tags: item.tags,
+      tags: withLocationTag(item.location, item.tags),
       pinned: item.pinned,
       createdAt: item.createdAt,
       href: `/for-sale/${item.id}`,
@@ -74,9 +73,8 @@ export function toFeedItems(
       id: service.id,
       title: service.company,
       description: service.blurb,
-      location: service.location ?? "",
       thumbUrl: service.logo || undefined,
-      tags: service.tags,
+      tags: withLocationTag(service.location, service.tags),
       pinned: service.pinned,
       createdAt: service.createdAt,
       href: `/services/${service.id}`,
@@ -100,7 +98,6 @@ export function matchesSearch(item: FeedItem, query: string): boolean {
   const haystack = [
     item.title,
     item.description,
-    item.location,
     listingKindLabel[item.kind],
     ...item.tags,
   ]

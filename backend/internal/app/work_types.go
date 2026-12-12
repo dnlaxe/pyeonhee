@@ -58,6 +58,10 @@ func toWorkResponse(item store.WorkItem, now time.Time) WorkResponse {
 }
 
 func (r CreateWorkRequest) toWorkItem(id, logo string, now time.Time) store.WorkItem {
+	tags := []string{r.EmploymentType, r.Track, r.Area}
+	if r.Korean != "" && r.Korean != "No Korean" {
+		tags = append(tags, r.Korean)
+	}
 	return store.WorkItem{
 		PK:             store.WorkPK(id),
 		SK:             store.SortKeyMeta,
@@ -71,7 +75,7 @@ func (r CreateWorkRequest) toWorkItem(id, logo string, now time.Time) store.Work
 		Logo:           logo,
 		Korean:         r.Korean,
 		Description:    r.Description,
-		Tags:           []string{r.EmploymentType, r.Track, r.Area, r.Korean},
+		Tags:           tags,
 		Pinned:         r.Pinned,
 		Status:         store.StatusPending,
 		CreatedAt:      now.UTC().Format(time.RFC3339),

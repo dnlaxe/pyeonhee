@@ -239,7 +239,7 @@ export function ForSalePostForm() {
           </FormField>
 
           <RadioGroup
-            legend="Email options:"
+            legend="Ways to be contacted:"
             name="emailOption"
             options={formRules.forSale.emailOption.options}
             defaultValue={draft?.emailOption === "show" ? "show" : "hide"}
@@ -255,11 +255,19 @@ export function ForSalePostForm() {
               invalid={Boolean(errors.title)}
             />
           </FormField>
-          <FormField label="Location:" error={errors.location}>
+          <FormField
+            label="Location:"
+            error={errors.location}
+            hintId="for-sale-location-hint"
+            hint={formRules.forSale.copy.hints.location}
+          >
             <TextInput
               type="text"
               name="location"
               required
+              maxLength={formRules.forSale.location.maxLength}
+              placeholder={formRules.forSale.copy.placeholders.location}
+              aria-describedby="for-sale-location-hint"
               defaultValue={draft?.location ?? ""}
               invalid={Boolean(errors.location)}
             />

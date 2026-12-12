@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 type Option = {
   value: string;
   label: ReactNode;
+  description?: ReactNode;
 };
 
 type Props = {
@@ -37,7 +38,12 @@ export function RadioGroup({
               aria-invalid={Boolean(error)}
               required
             />
-            <span>{opt.label}</span>
+            <span className="flex flex-col gap-0.5">
+              <span>{opt.label}</span>
+              {opt.description ? (
+                <span className="text-meta">{opt.description}</span>
+              ) : null}
+            </span>
           </label>
         ))}
       </div>

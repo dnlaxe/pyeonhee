@@ -13,6 +13,7 @@ import {
 } from "../../shared";
 import { workDetailQueryOptions } from "./queries";
 import { DetailSkeleton } from "./DetailSkeleton";
+import { withLocationTag } from "./tags";
 import { SimilarPosts } from "../feed";
 
 export function WorkDetail() {
@@ -71,7 +72,10 @@ export function WorkDetail() {
               <p className="text-meta m-0 mt-2">
                 {formatTimeSince(work.createdAt)}
               </p>
-              <TagList tags={work.tags} extraClass="mt-3" />
+              <TagList
+                tags={withLocationTag(work.location, work.tags)}
+                extraClass="mt-3"
+              />
             </div>
           </div>
           <Prose paragraphs={paragraphs} />

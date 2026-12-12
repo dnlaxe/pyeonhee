@@ -161,6 +161,7 @@ export type ServiceErrors = {
   company?: string;
   category?: string;
   location?: string;
+  address?: string;
   email?: string;
   contactEmail?: string;
   webpage?: string;
@@ -179,6 +180,7 @@ export function validateService(data: FormData): ServiceErrors {
   const company = String(data.get("company") ?? "").trim();
   const category = String(data.get("category") ?? "").trim();
   const location = String(data.get("location") ?? "").trim();
+  const address = String(data.get("address") ?? "").trim();
   const email = String(data.get("email") ?? "").trim();
   const contactEmail = String(data.get("contactEmail") ?? "").trim();
   const webpage = String(data.get("webpage") ?? "").trim();
@@ -205,6 +207,10 @@ export function validateService(data: FormData): ServiceErrors {
     errors.location = "Make the location a little longer.";
   } else if (location.length > rules.location.maxLength) {
     errors.location = "Shorten the location.";
+  }
+
+  if (address.length > rules.address.maxLength) {
+    errors.address = "Shorten the address.";
   }
 
   if (email === "") {

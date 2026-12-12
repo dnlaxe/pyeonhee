@@ -250,7 +250,7 @@ export function WorkPostForm() {
           </FormField>
 
           <RadioGroup
-            legend="Email options:"
+            legend="Ways to be contacted:"
             name="emailOption"
             options={formRules.work.emailOption.options}
             defaultValue={draft?.emailOption === "show" ? "show" : "hide"}
@@ -282,6 +282,8 @@ export function WorkPostForm() {
               type="text"
               name="location"
               required
+              maxLength={formRules.work.location.maxLength}
+              placeholder={formRules.work.copy.placeholders.location}
               defaultValue={draft?.location ?? ""}
               invalid={Boolean(errors.location)}
             />

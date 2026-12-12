@@ -188,13 +188,6 @@
 .mediaFrameEmpty {
   display: grid;
   place-items: center;
-  background-color: var(--color-accent);
+  background-color: var(--color-placeholder-top);
   cursor: default;
-}
-
-.mediaFrameEmpty svg {
-  width: 40%;
-  height: 40%;
-  padding: 0;
-  color: var(--color-bg);
 }

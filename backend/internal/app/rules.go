@@ -12,7 +12,8 @@ const (
 	minTitleLength        = 2
 	maxTitleLength        = 120
 	minLocationLength     = 2
-	maxLocationLength     = 100
+	maxLocationLength     = 40
+	maxAddressLength      = 200
 	maxPriceLength        = 60
 	maxWebpageLength      = 500
 	maxKakaoTalkLength    = 300

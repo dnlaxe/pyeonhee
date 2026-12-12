@@ -13,6 +13,7 @@ import {
 import { forSaleDetailQueryOptions } from "./queries";
 import { DetailSkeleton } from "./DetailSkeleton";
 import { MediaGallery } from "./MediaGallery";
+import { withLocationTag } from "./tags";
 import styles from "./ForSaleDetail.module.css";
 import { SimilarPosts } from "../feed";
 
@@ -70,7 +71,10 @@ export function ForSaleDetail() {
             {formatTimeSince(item.createdAt)}
           </p>
           {item.price ? <p className={styles.price}>{item.price}</p> : null}
-          <TagList tags={item.tags} extraClass="mb-7" />
+          <TagList
+            tags={withLocationTag(item.location, item.tags)}
+            extraClass="mb-7"
+          />
           <Prose paragraphs={paragraphs} />
           <ContactForm
             key={`contact-${item.id}`}

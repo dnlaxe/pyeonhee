@@ -79,9 +79,20 @@ func TestCreateWorkRequestToItem(t *testing.T) {
 	if item.CreatedAt != "2026-10-13T03:00:00Z" {
 		t.Fatalf("createdAt = %q, want UTC RFC3339", item.CreatedAt)
 	}
-	wantTags := []string{"Full-Time", "Teaching", "Hagwon", "No Korean"}
+	wantTags := []string{"Full-Time", "Teaching", "Hagwon"}
 	if !slices.Equal(item.Tags, wantTags) {
 		t.Fatalf("tags = %v, want %v", item.Tags, wantTags)
+	}
+	if item.Korean != "No Korean" {
+		t.Fatalf("korean = %q, want %q", item.Korean, "No Korean")
+	}
+
+	reqWithKorean := validCreateWorkRequest()
+	reqWithKorean.Korean = "Basic (TOPIK 1–2)"
+	itemWithKorean := reqWithKorean.toWorkItem("TESTID2", "", now)
+	wantTagsWithKorean := []string{"Full-Time", "Teaching", "Hagwon", "Basic (TOPIK 1–2)"}
+	if !slices.Equal(itemWithKorean.Tags, wantTagsWithKorean) {
+		t.Fatalf("tags = %v, want %v", itemWithKorean.Tags, wantTagsWithKorean)
 	}
 	if item.PosterEmail != req.Email || item.EmailOption != req.EmailOption {
 		t.Fatalf("email fields = %q %q", item.PosterEmail, item.EmailOption)

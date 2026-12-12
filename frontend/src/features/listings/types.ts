@@ -30,6 +30,7 @@ export type ServiceItem = {
   id: string;
   company: string;
   location: string;
+  address?: string;
   logo: string;
   blurb: string;
   contact?: string;
@@ -56,7 +57,6 @@ export type FeedItem = {
   id: string;
   title: string;
   description: string;
-  location: string;
   thumbUrl?: string;
   tags: readonly string[];
   pinned: boolean;
