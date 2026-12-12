@@ -56,10 +56,11 @@
 }
 
 .heroBannerRotating {
-  font-size: clamp(1.625rem, 1.1rem + 2.6vw, 2.75rem);
+  margin: 4px 0 0;
+  font-size: clamp(1.8rem, 1.15rem + 2.7vw, 3rem);
   font-weight: 600;
-  line-height: var(--leading-title);
-  letter-spacing: var(--tracking-section);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-display);
   color: var(--color-text);
   text-wrap: balance;
 }
@@ -89,11 +90,6 @@
 
   .heroBannerLead {
     font-size: 0.9375rem;
-  }
-
-  .heroBannerRotating {
-    line-height: var(--leading-display);
-    letter-spacing: var(--tracking-display);
   }
 }
 
