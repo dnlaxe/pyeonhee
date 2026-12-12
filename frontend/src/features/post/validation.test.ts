@@ -7,6 +7,7 @@ function buildServiceForm(overrides: Record<string, string> = {}): FormData {
     company: "Seoul Legal Clinic",
     category: "Visa & Legal",
     location: "Seoul",
+    address: "",
     email: "owner@example.com",
     contactEmail: "help@example.com",
     webpage: "",
@@ -51,6 +52,27 @@ describe("validateService", () => {
     expect(
       validateService(buildServiceForm({ message: "too short" })).message,
     ).toBeDefined();
+  });
+
+  it("validates location max length and optional address bounds", () => {
+    expect(
+      validateService(buildServiceForm({ location: "a".repeat(40) })),
+    ).toEqual({});
+    expect(
+      Object.keys(
+        validateService(buildServiceForm({ location: "a".repeat(41) })),
+      ),
+    ).toEqual(["location"]);
+
+    expect(validateService(buildServiceForm({ address: "   " }))).toEqual({});
+    expect(
+      validateService(buildServiceForm({ address: "a".repeat(200) })),
+    ).toEqual({});
+    expect(
+      Object.keys(
+        validateService(buildServiceForm({ address: "a".repeat(201) })),
+      ),
+    ).toEqual(["address"]);
   });
 
   it("enforces at least one public contact method", () => {

@@ -30,6 +30,7 @@ export type ServiceItem = {
   id: string;
   company: string;
   location: string;
+  address?: string;
   logo: string;
   blurb: string;
   contact?: string;

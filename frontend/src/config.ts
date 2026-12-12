@@ -38,7 +38,7 @@ const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 
 const EMAIL_RULE = { maxLength: 254, pattern: EMAIL_PATTERN } as const;
 const TITLE_RULE = { minLength: 2, maxLength: 120 } as const;
-const LOCATION_RULE = { minLength: 2, maxLength: 100 } as const;
+const LOCATION_RULE = { minLength: 2, maxLength: 40 } as const;
 const BODY_RULE = { minLength: 40, maxLength: 5000 } as const;
 const SHORT_MESSAGE_RULE = { minLength: 10, maxLength: 2000 } as const;
 
@@ -185,6 +185,7 @@ export const formRules = {
       ] as readonly string[],
     },
     location: LOCATION_RULE,
+    address: { maxLength: 200 },
     email: EMAIL_RULE,
     webpage: {
       maxLength: 500,
