@@ -12,6 +12,7 @@ import {
 } from "../../shared";
 import { serviceDetailQueryOptions } from "./queries";
 import { DetailSkeleton } from "./DetailSkeleton";
+import { withLocationTag } from "./tags";
 import { SimilarPosts } from "../feed";
 import {
   formatInstagram,
@@ -57,10 +58,7 @@ export function ServiceDetail() {
   }
 
   const paragraphs = service.blurb.split("\n").filter(Boolean);
-  const detailTags: string[] = [...service.tags];
-  if (service.location && !detailTags.includes(service.location)) {
-    detailTags.push(service.location);
-  }
+  const detailTags = withLocationTag(service.location, service.tags);
   const webpage = safeHttpUrl(service.webpage);
   const kakaoTalk = formatKakaoTalk(service.kakaoTalk);
   const whatsApp = formatWhatsApp(service.whatsApp);
@@ -82,10 +80,13 @@ export function ServiceDetail() {
           </div>
           <Prose paragraphs={paragraphs} />
           <div className="text-intro mt-8 flex flex-col gap-2">
-            {service.location ? (
-              <p className="m-0">
-                <span className="text-emphasis">Location:</span>{" "}
-                {service.location}
+            {service.address ? (
+              <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span>
+                  <span className="text-emphasis">Address:</span>{" "}
+                  {service.address}
+                </span>
+                <CopyButton value={service.address} label="address" />
               </p>
             ) : null}
             {webpage ? (

@@ -1,3 +1,4 @@
+import { withLocationTag } from "../listings/tags";
 import {
   listingKindLabel,
   type FeedItem,
@@ -52,7 +53,7 @@ export function toFeedItems(
       description: w.description,
       location: w.location ?? "",
       thumbUrl: w.logo,
-      tags: w.tags,
+      tags: withLocationTag(w.location, w.tags),
       pinned: w.pinned,
       createdAt: w.createdAt,
       href: `/work/${w.id}`,
@@ -64,7 +65,7 @@ export function toFeedItems(
       description: item.description,
       location: item.location ?? "",
       thumbUrl: item.images[0],
-      tags: item.tags,
+      tags: withLocationTag(item.location, item.tags),
       pinned: item.pinned,
       createdAt: item.createdAt,
       href: `/for-sale/${item.id}`,
@@ -76,7 +77,7 @@ export function toFeedItems(
       description: service.blurb,
       location: service.location ?? "",
       thumbUrl: service.logo || undefined,
-      tags: service.tags,
+      tags: withLocationTag(service.location, service.tags),
       pinned: service.pinned,
       createdAt: service.createdAt,
       href: `/services/${service.id}`,
