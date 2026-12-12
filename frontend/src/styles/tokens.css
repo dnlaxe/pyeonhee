@@ -97,7 +97,7 @@
   --color-choice-fg: #f2f3f5;
   --color-skeleton-base: #1d2025;
   --color-skeleton-shine: #282c33;
-  --color-placeholder-top: #23201b;
+  --color-placeholder-top: var(--color-surface);
   --color-placeholder-bottom: #3f9ab8;
   --color-placeholder-shadow: rgba(0, 0, 0, 0.45);
   --color-error-danger-bg: #361619;
