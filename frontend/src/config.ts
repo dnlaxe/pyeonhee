@@ -41,6 +41,12 @@ const TITLE_RULE = { minLength: 2, maxLength: 120 } as const;
 const LOCATION_RULE = { minLength: 2, maxLength: 40 } as const;
 const BODY_RULE = { minLength: 40, maxLength: 5000 } as const;
 const SHORT_MESSAGE_RULE = { minLength: 10, maxLength: 2000 } as const;
+const LISTING_EMAIL_HINTS = {
+  withPins:
+    "Used for your publish confirmation, manage link, and payment receipt if pinned. Replies go here too.",
+  freeOnly:
+    "Used for your publish confirmation and manage link. Replies go here too.",
+} as const;
 
 export const formRules = {
   work: {
@@ -50,6 +56,13 @@ export const formRules = {
       durationLabel: "2 months",
       privacy:
         "Your work post may appear on Pyeonhee for foreigners living in Korea. Include only details you are comfortable sharing publicly. pyeonhee does not sell your information or use it for ads.",
+      hints: {
+        email: LISTING_EMAIL_HINTS,
+        location: "Short area or city. Shown as the first tag.",
+      },
+      placeholders: {
+        location: "e.g. Gangnam, Seoul or Remote",
+      },
     },
     email: EMAIL_RULE,
     emailOption: {
@@ -123,6 +136,13 @@ export const formRules = {
       durationLabel: "2 weeks",
       privacy:
         "Your listing may appear on For Sale for foreigners living in Korea. Include only details you are comfortable sharing publicly. pyeonhee does not sell your information or use it for ads.",
+      hints: {
+        email: LISTING_EMAIL_HINTS,
+        location: "Neighborhood or city for pickup. Shown as the first tag.",
+      },
+      placeholders: {
+        location: "e.g. Seongsu, Seoul",
+      },
     },
     email: EMAIL_RULE,
     emailOption: {
@@ -168,6 +188,20 @@ export const formRules = {
       durationLabel: "6 months",
       privacy:
         "Your service may appear on English Services for foreigners living in Korea. Include only details you are comfortable sharing publicly. pyeonhee does not sell your information or use it for ads.",
+      hints: {
+        email: {
+          withPins:
+            "Used only for your publish confirmation (and payment receipt if pinned). Not shown publicly.",
+          freeOnly:
+            "Used only for your publish confirmation. Not shown publicly.",
+        },
+        location: "Short area or city. Shown as the first tag.",
+        address: "Optional. Street address if customers visit in person.",
+      },
+      placeholders: {
+        location: "e.g. Itaewon, Seoul or Online",
+        address: "e.g. 123 Itaewon-ro, Yongsan-gu, Seoul",
+      },
     },
     company: TITLE_RULE,
     category: {

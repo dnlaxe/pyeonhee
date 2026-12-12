@@ -223,7 +223,16 @@ export function ForSalePostForm() {
           disabled={ready}
           className="field-fieldset m-0 flex min-w-0 flex-col gap-5 p-0"
         >
-          <FormField label="Email address:" error={errors.email}>
+          <FormField
+            label="Email address:"
+            error={errors.email}
+            hintId="for-sale-email-hint"
+            hint={
+              pinsEnabled
+                ? formRules.forSale.copy.hints.email.withPins
+                : formRules.forSale.copy.hints.email.freeOnly
+            }
+          >
             <TextInput
               type="email"
               name="email"
@@ -233,6 +242,7 @@ export function ForSalePostForm() {
               autoCapitalize="none"
               spellCheck={false}
               required
+              aria-describedby="for-sale-email-hint"
               defaultValue={draft?.email ?? ""}
               invalid={Boolean(errors.email)}
             />
@@ -255,11 +265,19 @@ export function ForSalePostForm() {
               invalid={Boolean(errors.title)}
             />
           </FormField>
-          <FormField label="Location:" error={errors.location}>
+          <FormField
+            label="Location:"
+            error={errors.location}
+            hintId="for-sale-location-hint"
+            hint={formRules.forSale.copy.hints.location}
+          >
             <TextInput
               type="text"
               name="location"
               required
+              maxLength={formRules.forSale.location.maxLength}
+              placeholder={formRules.forSale.copy.placeholders.location}
+              aria-describedby="for-sale-location-hint"
               defaultValue={draft?.location ?? ""}
               invalid={Boolean(errors.location)}
             />

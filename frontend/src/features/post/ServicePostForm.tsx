@@ -31,6 +31,7 @@ type ServiceDraft = {
   company: string;
   category: string;
   location: string;
+  address: string;
   email: string;
   contactEmail: string;
   webpage: string;
@@ -97,6 +98,7 @@ export function ServicePostForm() {
           company: fields.company,
           category: fields.category,
           location: fields.location,
+          address: fields.address,
           email: fields.email,
           contactEmail: fields.contactEmail,
           webpage: fields.webpage,
@@ -206,6 +208,7 @@ export function ServicePostForm() {
             company: String(data.get("company") ?? ""),
             category: String(data.get("category") ?? ""),
             location: String(data.get("location") ?? ""),
+            address: String(data.get("address") ?? ""),
             email: String(data.get("email") ?? ""),
             contactEmail: String(data.get("contactEmail") ?? ""),
             webpage: String(data.get("webpage") ?? ""),
@@ -228,28 +231,30 @@ export function ServicePostForm() {
           disabled={ready}
           className="field-fieldset m-0 flex min-w-0 flex-col gap-5 p-0"
         >
-          <div className="flex flex-col gap-1.5">
-            <FormField label="Your email:" error={errors.email}>
-              <TextInput
-                type="email"
-                name="email"
-                inputMode="email"
-                autoComplete="email"
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                required
-                aria-describedby="service-email-hint"
-                invalid={Boolean(errors.email)}
-                defaultValue={draft?.email ?? ""}
-              />
-            </FormField>
-            <p id="service-email-hint" className="text-meta m-0">
-              {pinsEnabled
-                ? "Used only for your publish confirmation (and payment receipt if pinned). Not shown publicly."
-                : "Used only for your publish confirmation. Not shown publicly."}
-            </p>
-          </div>
+          <FormField
+            label="Your email:"
+            error={errors.email}
+            hintId="service-email-hint"
+            hint={
+              pinsEnabled
+                ? formRules.service.copy.hints.email.withPins
+                : formRules.service.copy.hints.email.freeOnly
+            }
+          >
+            <TextInput
+              type="email"
+              name="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              aria-describedby="service-email-hint"
+              invalid={Boolean(errors.email)}
+              defaultValue={draft?.email ?? ""}
+            />
+          </FormField>
           <FormField label="Company name:" error={errors.company}>
             <TextInput
               type="text"
@@ -288,13 +293,38 @@ export function ServicePostForm() {
             onRemove={removePhoto}
           />
 
-          <FormField label="Location:" error={errors.location}>
+          <FormField
+            label="Location:"
+            error={errors.location}
+            hintId="service-location-hint"
+            hint={formRules.service.copy.hints.location}
+          >
             <TextInput
               type="text"
               name="location"
               required
+              maxLength={formRules.service.location.maxLength}
+              placeholder={formRules.service.copy.placeholders.location}
+              aria-describedby="service-location-hint"
               invalid={Boolean(errors.location)}
               defaultValue={draft?.location ?? ""}
+            />
+          </FormField>
+          <FormField
+            label="Address:"
+            error={errors.address}
+            hintId="service-address-hint"
+            hint={formRules.service.copy.hints.address}
+          >
+            <TextInput
+              type="text"
+              name="address"
+              autoComplete="street-address"
+              maxLength={formRules.service.address.maxLength}
+              placeholder={formRules.service.copy.placeholders.address}
+              aria-describedby="service-address-hint"
+              invalid={Boolean(errors.address)}
+              defaultValue={draft?.address ?? ""}
             />
           </FormField>
           <fieldset className="field-fieldset m-0 flex min-w-0 flex-col gap-5 p-0">

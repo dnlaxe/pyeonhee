@@ -234,7 +234,16 @@ export function WorkPostForm() {
           disabled={ready}
           className="field-fieldset m-0 flex min-w-0 flex-col gap-5 p-0"
         >
-          <FormField label="Email address:" error={errors.email}>
+          <FormField
+            label="Email address:"
+            error={errors.email}
+            hintId="work-email-hint"
+            hint={
+              pinsEnabled
+                ? formRules.work.copy.hints.email.withPins
+                : formRules.work.copy.hints.email.freeOnly
+            }
+          >
             <TextInput
               type="email"
               name="email"
@@ -244,6 +253,7 @@ export function WorkPostForm() {
               autoCapitalize="none"
               spellCheck={false}
               required
+              aria-describedby="work-email-hint"
               defaultValue={draft?.email ?? ""}
               invalid={Boolean(errors.email)}
             />
@@ -277,11 +287,19 @@ export function WorkPostForm() {
             onRemove={removePhoto}
           />
 
-          <FormField label="Location:" error={errors.location}>
+          <FormField
+            label="Location:"
+            error={errors.location}
+            hintId="work-location-hint"
+            hint={formRules.work.copy.hints.location}
+          >
             <TextInput
               type="text"
               name="location"
               required
+              maxLength={formRules.work.location.maxLength}
+              placeholder={formRules.work.copy.placeholders.location}
+              aria-describedby="work-location-hint"
               defaultValue={draft?.location ?? ""}
               invalid={Boolean(errors.location)}
             />
