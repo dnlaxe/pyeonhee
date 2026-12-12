@@ -262,6 +262,10 @@
   );
 }
 
+.pillsIcon svg {
+  transform: rotate(-12deg);
+}
+
 .pill {
   flex: 0 0 auto;
   display: inline-flex;
