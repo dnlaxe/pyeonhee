@@ -232,14 +232,34 @@
   gap: 16px;
   width: 100%;
   max-width: 620px;
-  padding-inline: 2px;
+  padding-block: 2px;
+  padding-inline: 0 20px;
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
 
 .pills::-webkit-scrollbar {
   display: none;
+}
+
+.pillsIcon {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: 0 0 auto;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 2px 12px;
+  margin-inline-end: -12px;
+  color: var(--color-muted);
+  background: linear-gradient(
+    to right,
+    var(--color-bg) calc(100% - 12px),
+    transparent
+  );
 }
 
 .pill {
