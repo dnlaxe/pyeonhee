@@ -48,6 +48,7 @@ jobs:
       - name: Build frontend
         working-directory: frontend
         env:
+          VITE_BOT_CHECK: ${{ vars.VITE_BOT_CHECK }}
           VITE_PAYMENT: ${{ vars.VITE_PAYMENT }}
           VITE_PINS_ENABLED: ${{ vars.PINS_ENABLED }}
         run: npm run build
