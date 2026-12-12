@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { suggestedSearches } from "../../config";
+import { SparkleIcon } from "../../shared";
 import { listingKindLabel, type FeedKindFilter } from "../listings/types";
 import { parseKindParam } from "./feedFilters";
 import styles from "./FeedSearchBar.module.css";
@@ -124,6 +125,9 @@ export function FeedSearchBar({
         </form>
 
         <div className={styles.pills} aria-label="Suggested searches">
+          <span className={styles.pillsIcon} aria-hidden>
+            <SparkleIcon />
+          </span>
           {suggestedSearches.map((word) => (
             <button
               key={word}
