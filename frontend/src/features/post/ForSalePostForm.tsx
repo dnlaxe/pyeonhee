@@ -223,16 +223,7 @@ export function ForSalePostForm() {
           disabled={ready}
           className="field-fieldset m-0 flex min-w-0 flex-col gap-5 p-0"
         >
-          <FormField
-            label="Email address:"
-            error={errors.email}
-            hintId="for-sale-email-hint"
-            hint={
-              pinsEnabled
-                ? formRules.forSale.copy.hints.email.withPins
-                : formRules.forSale.copy.hints.email.freeOnly
-            }
-          >
+          <FormField label="Email address:" error={errors.email}>
             <TextInput
               type="email"
               name="email"
@@ -242,14 +233,13 @@ export function ForSalePostForm() {
               autoCapitalize="none"
               spellCheck={false}
               required
-              aria-describedby="for-sale-email-hint"
               defaultValue={draft?.email ?? ""}
               invalid={Boolean(errors.email)}
             />
           </FormField>
 
           <RadioGroup
-            legend="Email options:"
+            legend="Ways to be contacted:"
             name="emailOption"
             options={formRules.forSale.emailOption.options}
             defaultValue={draft?.emailOption === "show" ? "show" : "hide"}

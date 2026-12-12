@@ -41,12 +41,6 @@ const TITLE_RULE = { minLength: 2, maxLength: 120 } as const;
 const LOCATION_RULE = { minLength: 2, maxLength: 40 } as const;
 const BODY_RULE = { minLength: 40, maxLength: 5000 } as const;
 const SHORT_MESSAGE_RULE = { minLength: 10, maxLength: 2000 } as const;
-const LISTING_EMAIL_HINTS = {
-  withPins:
-    "Used for your publish confirmation, manage link, and payment receipt if pinned. Replies go here too.",
-  freeOnly:
-    "Used for your publish confirmation and manage link. Replies go here too.",
-} as const;
 
 export const formRules = {
   work: {
@@ -56,10 +50,6 @@ export const formRules = {
       durationLabel: "2 months",
       privacy:
         "Your work post may appear on Pyeonhee for foreigners living in Korea. Include only details you are comfortable sharing publicly. pyeonhee does not sell your information or use it for ads.",
-      hints: {
-        email: LISTING_EMAIL_HINTS,
-        location: "Short area or city. Shown as the first tag.",
-      },
       placeholders: {
         location: "e.g. Gangnam, Seoul or Remote",
       },
@@ -69,11 +59,15 @@ export const formRules = {
       options: [
         {
           value: "hide",
-          label: "Hide email. Your email address won't be shown in the post.",
+          label: "Hide my email",
+          description:
+            "Applicants use the listing's form, and we forward their message to your inbox.",
         },
         {
           value: "show",
-          label: "Show email. The post will show your email address.",
+          label: "Show my email",
+          description:
+            "Your email address is displayed directly on the listing so applicants can email you.",
         },
       ],
     },
@@ -137,8 +131,7 @@ export const formRules = {
       privacy:
         "Your listing may appear on For Sale for foreigners living in Korea. Include only details you are comfortable sharing publicly. pyeonhee does not sell your information or use it for ads.",
       hints: {
-        email: LISTING_EMAIL_HINTS,
-        location: "Neighborhood or city for pickup. Shown as the first tag.",
+        location: "Neighborhood or city for pickup.",
       },
       placeholders: {
         location: "e.g. Seongsu, Seoul",
@@ -149,11 +142,15 @@ export const formRules = {
       options: [
         {
           value: "hide",
-          label: "Hide email. Your email address won't be shown in the post.",
+          label: "Hide my email",
+          description:
+            "Buyers use the listing's form, and we forward their message to your inbox.",
         },
         {
           value: "show",
-          label: "Show email. The post will show your email address.",
+          label: "Show my email",
+          description:
+            "Your email address is displayed directly on the listing so buyers can email you.",
         },
       ],
     },
@@ -189,14 +186,9 @@ export const formRules = {
       privacy:
         "Your service may appear on English Services for foreigners living in Korea. Include only details you are comfortable sharing publicly. pyeonhee does not sell your information or use it for ads.",
       hints: {
-        email: {
-          withPins:
-            "Used only for your publish confirmation (and payment receipt if pinned). Not shown publicly.",
-          freeOnly:
-            "Used only for your publish confirmation. Not shown publicly.",
-        },
+        email: "Used only for receipt. Not shown publicly.",
         location: "Short area or city. Shown as the first tag.",
-        address: "Optional. Street address if customers visit in person.",
+        address: "Optional street address.",
       },
       placeholders: {
         location: "e.g. Itaewon, Seoul or Online",

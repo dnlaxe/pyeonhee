@@ -235,11 +235,7 @@ export function ServicePostForm() {
             label="Your email:"
             error={errors.email}
             hintId="service-email-hint"
-            hint={
-              pinsEnabled
-                ? formRules.service.copy.hints.email.withPins
-                : formRules.service.copy.hints.email.freeOnly
-            }
+            hint={formRules.service.copy.hints.email}
           >
             <TextInput
               type="email"
