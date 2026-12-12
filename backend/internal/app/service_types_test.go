@@ -13,6 +13,7 @@ import (
 func TestCreateServiceRequestToItem(t *testing.T) {
 	t.Parallel()
 	req := validCreateServiceRequest()
+	req.Address = "123 Teheran-ro, Gangnam-gu, Seoul"
 	req.Webpage = "https://example.com"
 	req.KakaoTalk = "https://pf.kakao.com/_abc"
 	req.WhatsApp = "+82-10-1234-5678"
@@ -35,6 +36,7 @@ func TestCreateServiceRequestToItem(t *testing.T) {
 		t.Fatalf("tags = %v", item.Tags)
 	}
 	if item.PosterEmail != req.Email || item.Contact != req.ContactEmail ||
+		item.Address != req.Address ||
 		item.Webpage != req.Webpage ||
 		item.KakaoTalk != req.KakaoTalk || item.WhatsApp != req.WhatsApp || item.Instagram != req.Instagram {
 		t.Fatalf("contacts = %+v", item)
@@ -54,6 +56,7 @@ func TestServiceResponseJSON(t *testing.T) {
 			ID:          "svc1",
 			Company:     "Seoul Legal Clinic",
 			Location:    "Seoul",
+			Address:     "123 Teheran-ro, Gangnam-gu, Seoul",
 			PosterEmail: "private-receipt@example.com",
 			Contact:     "help@example.com",
 			Webpage:     "https://example.com",
@@ -70,6 +73,7 @@ func TestServiceResponseJSON(t *testing.T) {
 		}
 		text := string(body)
 		for _, want := range []string{
+			`"address":"123 Teheran-ro, Gangnam-gu, Seoul"`,
 			`"contact":"help@example.com"`,
 			`"webpage":"https://example.com"`,
 			`"kakaoTalk":"immikorea"`,
@@ -93,7 +97,7 @@ func TestServiceResponseJSON(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := string(body)
-		for _, absent := range []string{`"contact"`, `"webpage"`, `"kakaoTalk"`, `"whatsApp"`, `"instagram"`} {
+		for _, absent := range []string{`"address"`, `"contact"`, `"webpage"`, `"kakaoTalk"`, `"whatsApp"`, `"instagram"`} {
 			if strings.Contains(text, absent) {
 				t.Fatalf("json %s should omit %s", text, absent)
 			}

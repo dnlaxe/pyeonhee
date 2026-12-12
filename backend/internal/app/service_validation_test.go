@@ -292,6 +292,7 @@ func TestCreateServiceRequestNormalizeTrimsBeforeValidate(t *testing.T) {
 	t.Run("trims messenger fields", func(t *testing.T) {
 		req := validCreateServiceRequest()
 		req.Email = "  owner@example.com  "
+		req.Address = "  123 Teheran-ro, Gangnam-gu  "
 		req.ContactEmail = "   "
 		req.KakaoTalk = "  immikorea  "
 		req.WhatsApp = "  +82-10-1234-5678  "
@@ -301,7 +302,7 @@ func TestCreateServiceRequestNormalizeTrimsBeforeValidate(t *testing.T) {
 		if errs := req.validate(); len(errs) != 0 {
 			t.Fatalf("want no errors, got %v", errs)
 		}
-		if req.Email != "owner@example.com" || req.ContactEmail != "" ||
+		if req.Email != "owner@example.com" || req.Address != "123 Teheran-ro, Gangnam-gu" || req.ContactEmail != "" ||
 			req.KakaoTalk != "immikorea" || req.WhatsApp != "+82-10-1234-5678" || req.Instagram != "@seoul_clinic" {
 			t.Fatalf("not trimmed: %+v", req)
 		}
@@ -318,4 +319,37 @@ func TestCreateServiceRequestNormalizeTrimsBeforeValidate(t *testing.T) {
 			t.Fatalf("want only contact error, got %v", errs)
 		}
 	})
+}
+
+func TestCreateServiceRequestValidateLocationAndAddress(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		modify    func(r *CreateServiceRequest)
+		wantField string
+	}{
+		{"location at max length", func(r *CreateServiceRequest) { r.Location = strings.Repeat("a", 40) }, ""},
+		{"location over max length", func(r *CreateServiceRequest) { r.Location = strings.Repeat("a", 41) }, "location"},
+		{"address empty", func(r *CreateServiceRequest) { r.Address = "" }, ""},
+		{"address at max length", func(r *CreateServiceRequest) { r.Address = strings.Repeat("a", 200) }, ""},
+		{"address over max length", func(r *CreateServiceRequest) { r.Address = strings.Repeat("a", 201) }, "address"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := validCreateServiceRequest()
+			tt.modify(&req)
+			errs := req.validate()
+
+			if tt.wantField == "" {
+				if len(errs) != 0 {
+					t.Fatalf("want no errors, got %v", errs)
+				}
+				return
+			}
+			if _, ok := errs[tt.wantField]; !ok || len(errs) != 1 {
+				t.Fatalf("want only %q error, got %v", tt.wantField, errs)
+			}
+		})
+	}
 }

@@ -15,6 +15,7 @@ type ServiceItem struct {
 	ID              string     `dynamodbav:"id"`
 	Company         string     `dynamodbav:"company"`
 	Location        string     `dynamodbav:"location"`
+	Address         string     `dynamodbav:"address,omitempty"`
 	Logo            string     `dynamodbav:"logo"`
 	Blurb           string     `dynamodbav:"blurb"`
 	PosterEmail     string     `dynamodbav:"posterEmail,omitempty"`

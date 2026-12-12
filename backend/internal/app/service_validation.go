@@ -12,6 +12,7 @@ func (r *CreateServiceRequest) normalize() {
 	r.Company = strings.TrimSpace(r.Company)
 	r.Category = strings.TrimSpace(r.Category)
 	r.Location = strings.TrimSpace(r.Location)
+	r.Address = strings.TrimSpace(r.Address)
 	r.Email = strings.TrimSpace(r.Email)
 	r.ContactEmail = strings.TrimSpace(r.ContactEmail)
 	r.Webpage = strings.TrimSpace(r.Webpage)
@@ -49,6 +50,10 @@ func (r CreateServiceRequest) validate() map[string]string {
 		errs["location"] = "Make the location a little longer."
 	case locationLen > maxLocationLength:
 		errs["location"] = "Shorten the location."
+	}
+
+	if utf8.RuneCountInString(r.Address) > maxAddressLength {
+		errs["address"] = "Shorten the address."
 	}
 
 	if r.Email == "" {

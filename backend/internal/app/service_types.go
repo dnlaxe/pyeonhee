@@ -11,6 +11,7 @@ type ServiceResponse struct {
 	ID        string       `json:"id"`
 	Company   string       `json:"company"`
 	Location  string       `json:"location"`
+	Address   string       `json:"address,omitempty"`
 	Logo      string       `json:"logo"`
 	Blurb     string       `json:"blurb"`
 	Contact   string       `json:"contact,omitempty"`
@@ -28,6 +29,7 @@ type CreateServiceRequest struct {
 	Company       string      `json:"company"`
 	Category      string      `json:"category"`
 	Location      string      `json:"location"`
+	Address       string      `json:"address,omitempty"`
 	Email         string      `json:"email"`
 	ContactEmail  string      `json:"contactEmail,omitempty"`
 	Webpage       string      `json:"webpage,omitempty"`
@@ -49,6 +51,7 @@ func toServiceResponse(item store.ServiceItem, now time.Time) ServiceResponse {
 		ID:        item.ID,
 		Company:   item.Company,
 		Location:  item.Location,
+		Address:   item.Address,
 		Logo:      item.Logo,
 		Blurb:     item.Blurb,
 		Contact:   item.Contact,
@@ -71,6 +74,7 @@ func (r CreateServiceRequest) toServiceItem(id, logo string, now time.Time) stor
 		ID:          id,
 		Company:     r.Company,
 		Location:    r.Location,
+		Address:     r.Address,
 		Logo:        logo,
 		Blurb:       r.Message,
 		PosterEmail: r.Email,
