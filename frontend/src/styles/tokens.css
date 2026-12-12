@@ -9,7 +9,7 @@
   --color-surface: #f8f8f8;
   --color-danger: #dc2626;
   --color-ink: #000000;
-  --font-sans: "Lexend Deca", system-ui, sans-serif;
+  --font-sans: "Lexend Deca", "Noto Sans KR", system-ui, sans-serif;
 }
 
 :root {
