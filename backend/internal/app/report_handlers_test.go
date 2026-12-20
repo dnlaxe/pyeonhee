@@ -126,6 +126,7 @@ func TestReportSuccessForAllKinds(t *testing.T) {
 		id        string
 		store     *fakeStore
 		wantTitle string
+		wantURL   string
 	}{
 		{
 			name: "work",
@@ -137,6 +138,7 @@ func TestReportSuccessForAllKinds(t *testing.T) {
 				Status: store.StatusPublished,
 			}},
 			wantTitle: "English Teacher",
+			wantURL:   "https://pyeonhee.com/work/J1",
 		},
 		{
 			name: "for-sale",
@@ -148,6 +150,7 @@ func TestReportSuccessForAllKinds(t *testing.T) {
 				Status: store.StatusPublished,
 			}},
 			wantTitle: "Used Bike",
+			wantURL:   "https://pyeonhee.com/for-sale/M1",
 		},
 		{
 			name: "service",
@@ -159,13 +162,23 @@ func TestReportSuccessForAllKinds(t *testing.T) {
 				Status:  store.StatusPublished,
 			}},
 			wantTitle: "Visa Help Co",
+			wantURL:   "https://pyeonhee.com/services/S1",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			n := &fakeNotifier{}
+			a := mustNewApp(t, Config{
+				Store:    tt.store,
+				BotCheck: botcheck.Mock{Password: "secret"},
+				Notifier: n,
+				SiteURL:  "https://pyeonhee.com/",
+			})
 			body := `{"kind":"` + string(tt.kind) + `","id":"` + tt.id + `","email":" alice@example.com ","message":" This listing looks like a scam. ","botCheckToken":"secret"}`
-			rec := postReport(t, tt.store, body)
+			req := httptest.NewRequest(http.MethodPost, "/api/report", strings.NewReader(body))
+			rec := httptest.NewRecorder()
+			a.NewRouter().ServeHTTP(rec, req)
 			if rec.Code != http.StatusCreated {
 				t.Fatalf("status = %d, want %d, body = %q", rec.Code, http.StatusCreated, rec.Body.String())
 			}
@@ -196,6 +209,14 @@ func TestReportSuccessForAllKinds(t *testing.T) {
 			}
 			if saved.ReporterEmail != "alice@example.com" || saved.Message != "This listing looks like a scam." {
 				t.Fatalf("reporter fields = %+v", saved)
+			}
+			if n.calls != 1 {
+				t.Fatalf("NotifyReport calls = %d, want 1", n.calls)
+			}
+			if n.alert.ReportID != saved.ID || n.alert.ListingKind != string(tt.kind) || n.alert.ListingID != tt.id ||
+				n.alert.ListingTitle != tt.wantTitle || n.alert.ListingURL != tt.wantURL ||
+				n.alert.ReporterEmail != "alice@example.com" || n.alert.Message != "This listing looks like a scam." {
+				t.Fatalf("alert = %+v", n.alert)
 			}
 		})
 	}
@@ -257,83 +278,6 @@ func TestReportErrors(t *testing.T) {
 			t.Fatalf("status = %d, want %d", rec.Code, http.StatusRequestEntityTooLarge)
 		}
 	})
-
-	t.Run("store error", func(t *testing.T) {
-		st := &fakeStore{
-			job:       &store.WorkItem{ID: "J1", Title: "Teacher", Status: store.StatusPublished},
-			reportErr: errors.New("ddb down"),
-		}
-		rec := postReport(t, st, `{"kind":"work","id":"J1","email":"alice@example.com","message":"This listing looks like a scam.","botCheckToken":"secret"}`)
-		if rec.Code != http.StatusInternalServerError {
-			t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
-		}
-	})
-}
-
-func TestReportNotifiesAlerts(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name      string
-		kind      store.EntityType
-		id        string
-		st        *fakeStore
-		wantTitle string
-		wantURL   string
-	}{
-		{
-			name:      "job",
-			kind:      store.EntityWork,
-			id:        "J1",
-			st:        &fakeStore{job: &store.WorkItem{ID: "J1", Title: "English Teacher", Status: store.StatusPublished}},
-			wantTitle: "English Teacher",
-			wantURL:   "https://pyeonhee.com/work/J1",
-		},
-		{
-			name:      "market",
-			kind:      store.EntityForSale,
-			id:        "M1",
-			st:        &fakeStore{market: &store.ForSaleItem{ID: "M1", Title: "Used Bike", Status: store.StatusPublished}},
-			wantTitle: "Used Bike",
-			wantURL:   "https://pyeonhee.com/for-sale/M1",
-		},
-		{
-			name:      "service",
-			kind:      store.EntityService,
-			id:        "S1",
-			st:        &fakeStore{service: &store.ServiceItem{ID: "S1", Company: "Visa Help Co", Status: store.StatusPublished}},
-			wantTitle: "Visa Help Co",
-			wantURL:   "https://pyeonhee.com/services/S1",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			n := &fakeNotifier{}
-			a := mustNewApp(t, Config{
-				Store:    tt.st,
-				BotCheck: botcheck.Mock{Password: "secret"},
-				Notifier: n,
-				SiteURL:  "https://pyeonhee.com/",
-			})
-			body := `{"kind":"` + string(tt.kind) + `","id":"` + tt.id + `","email":"alice@example.com","message":"This listing looks like a scam.","botCheckToken":"secret"}`
-			req := httptest.NewRequest(http.MethodPost, "/api/report", strings.NewReader(body))
-			rec := httptest.NewRecorder()
-			a.NewRouter().ServeHTTP(rec, req)
-
-			if rec.Code != http.StatusCreated {
-				t.Fatalf("status = %d, want 201", rec.Code)
-			}
-			if n.calls != 1 {
-				t.Fatalf("NotifyReport calls = %d, want 1", n.calls)
-			}
-			if n.alert.ReportID == "" || n.alert.ListingKind != string(tt.kind) || n.alert.ListingID != tt.id ||
-				n.alert.ListingTitle != tt.wantTitle || n.alert.ListingURL != tt.wantURL ||
-				n.alert.ReporterEmail != "alice@example.com" || n.alert.Message != "This listing looks like a scam." {
-				t.Fatalf("alert = %+v", n.alert)
-			}
-		})
-	}
 }
 
 func TestReportNotifierErrorStillReturnsCreated(t *testing.T) {

@@ -1,7 +1,7 @@
 .bar {
   box-sizing: border-box;
   width: 100%;
-  padding: 8px 0 24px;
+  padding: 24px 0 24px;
   background-color: var(--color-bg);
 }
 
@@ -27,7 +27,7 @@
 
 .kindRadios {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
   gap: 20px;
   width: 100%;
@@ -40,10 +40,12 @@
 
 .kindRadio {
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
+  gap: 2px;
   min-block-size: 44px;
-  padding-inline: 2px;
+  padding-inline: 4px;
   font-size: 0.875rem;
   font-weight: 500;
   line-height: var(--leading-tight);
@@ -54,8 +56,12 @@
   transition: color var(--duration-fast) var(--ease-default);
 }
 
+.kindRadio:first-of-type svg {
+  margin-left: 2px;
+}
+
 .kindRadio span {
-  padding-block: 4px;
+  padding-block: 2px 4px;
   border-bottom: 2px solid transparent;
   transition: border-color var(--duration-fast) var(--ease-default);
 }

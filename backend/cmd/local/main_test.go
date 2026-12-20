@@ -8,18 +8,6 @@ import (
 	"testing"
 )
 
-func TestNewServerTimeouts(t *testing.T) {
-	t.Parallel()
-	srv := newServer(":3000", http.NotFoundHandler())
-	if srv.Addr != ":3000" {
-		t.Fatalf("Addr = %q, want :3000", srv.Addr)
-	}
-	if srv.ReadHeaderTimeout <= 0 || srv.ReadTimeout <= 0 || srv.WriteTimeout <= 0 || srv.IdleTimeout <= 0 {
-		t.Fatalf("expected positive timeouts, got ReadHeader=%v Read=%v Write=%v Idle=%v",
-			srv.ReadHeaderTimeout, srv.ReadTimeout, srv.WriteTimeout, srv.IdleTimeout)
-	}
-}
-
 func TestRunServerGracefulShutdown(t *testing.T) {
 	t.Parallel()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

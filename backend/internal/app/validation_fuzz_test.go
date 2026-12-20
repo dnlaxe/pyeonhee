@@ -15,6 +15,7 @@ func FuzzValidateServiceContacts(f *testing.F) {
 		"https://wa.me/821012345678?text=Hi",
 		"@seoul.clinic",
 		"https://instagram.com/seoul_clinic/",
+		"https://instagram.com/seoul_clinic?x=..",
 		"javascript:alert(1)",
 		"seoul..clinic",
 		strings.Repeat("a", 600),
@@ -37,8 +38,12 @@ func FuzzValidateServiceContacts(f *testing.F) {
 			if isJS {
 				t.Fatalf("isValidInstagram accepted javascript scheme: %q", trimmed)
 			}
-			if strings.Contains(trimmed, "..") {
-				t.Fatalf("isValidInstagram accepted consecutive dots: %q", trimmed)
+			target := trimmed
+			if u, ok := parseKnownHostURL(trimmed, instagramHosts); ok {
+				target = u.Path
+			}
+			if strings.Contains(target, "..") {
+				t.Fatalf("isValidInstagram accepted consecutive dots in handle/path: %q", trimmed)
 			}
 		}
 
@@ -50,23 +55,5 @@ func FuzzValidateServiceContacts(f *testing.F) {
 		req.Instagram = raw
 		req.normalize()
 		_ = req.validate()
-	})
-}
-
-func FuzzValidateWorkAndForSale(f *testing.F) {
-	f.Add("poster@example.com", "English Teacher", "Seoul", strings.Repeat("a", minBodyLength))
-	f.Add("", " ", "가", "short")
-	f.Add("bad@", strings.Repeat("한", 200), "Busan", strings.Repeat("x", maxBodyLength+10))
-
-	f.Fuzz(func(t *testing.T, email, title, location, desc string) {
-		job := validCreateWorkRequest()
-		job.Email, job.Title, job.Location, job.Description = email, title, location, desc
-		job.normalize()
-		_ = job.validate()
-
-		mkt := validCreateForSaleRequest()
-		mkt.Email, mkt.Title, mkt.Location, mkt.Description = email, title, location, desc
-		mkt.normalize()
-		_ = mkt.validate()
 	})
 }

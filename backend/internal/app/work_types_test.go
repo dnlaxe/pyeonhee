@@ -10,50 +10,43 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
-func TestJobJSONOmitsPosterEmail(t *testing.T) {
+func TestWorkResponseJSONEmailOption(t *testing.T) {
 	t.Parallel()
-	item := store.WorkItem{
-		ID:          "job_1",
-		Title:       "Teacher",
-		PosterEmail: "poster@example.com",
-		EmailOption: "hide",
+	tests := []struct {
+		name      string
+		option    store.EmailOption
+		wantEmail string
+	}{
+		{"hide omits poster email", "hide", ""},
+		{"show exposes email without posterEmail key", "show", "poster@example.com"},
 	}
-
-	job := toWorkResponse(item, time.Now())
-	if job.Email != "" {
-		t.Fatalf("hide job has email %q", job.Email)
-	}
-
-	body, err := json.Marshal(job)
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := string(body)
-	if strings.Contains(text, "poster@example.com") || strings.Contains(text, "posterEmail") {
-		t.Fatalf("public job JSON contains the address: %s", text)
-	}
-}
-
-func TestJobJSONIncludesEmailWhenShown(t *testing.T) {
-	t.Parallel()
-	item := store.WorkItem{
-		ID:          "job_1",
-		Title:       "Teacher",
-		PosterEmail: "poster@example.com",
-		EmailOption: "show",
-	}
-
-	job := toWorkResponse(item, time.Now())
-	if job.Email != "poster@example.com" {
-		t.Fatalf("email = %q", job.Email)
-	}
-
-	body, err := json.Marshal(job)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(body), "posterEmail") {
-		t.Fatalf("public job JSON contains posterEmail: %s", body)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			item := store.WorkItem{
+				ID:          "job_1",
+				Title:       "Teacher",
+				PosterEmail: "poster@example.com",
+				EmailOption: tt.option,
+			}
+			resp := toWorkResponse(item, time.Now())
+			if resp.Email != tt.wantEmail {
+				t.Fatalf("email = %q, want %q", resp.Email, tt.wantEmail)
+			}
+			body, err := json.Marshal(resp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			text := string(body)
+			if strings.Contains(text, "posterEmail") {
+				t.Fatalf("public job JSON contains posterEmail: %s", text)
+			}
+			if tt.wantEmail == "" && strings.Contains(text, "poster@example.com") {
+				t.Fatalf("hidden email leaked into JSON: %s", text)
+			}
+			if tt.wantEmail != "" && !strings.Contains(text, `"email":"poster@example.com"`) {
+				t.Fatalf("shown email missing from JSON: %s", text)
+			}
+		})
 	}
 }
 

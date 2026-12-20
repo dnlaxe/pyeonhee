@@ -149,13 +149,18 @@ func TestManageListingRejectsInvalidRequests(t *testing.T) {
 		{"wrong token", &fakeStore{job: &store.WorkItem{ID: "J1", Status: store.StatusPublished, ManageTokenHash: hash}}, `{"kind":"work","id":"J1","token":"wrong-token"}`, http.StatusNotFound},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			rec := postManageRoute(mustNewApp(t, Config{Store: tt.st}), "/api/listings/manage", tt.body)
-			if rec.Code != tt.wantCode {
-				t.Fatalf("status = %d, want %d, body = %q", rec.Code, tt.wantCode, rec.Body.String())
-			}
-		})
+	for _, path := range []string{"/api/listings/manage", "/api/listings/takedown"} {
+		for _, tt := range tests {
+			t.Run(path+"/"+tt.name, func(t *testing.T) {
+				rec := postManageRoute(mustNewApp(t, Config{Store: tt.st}), path, tt.body)
+				if rec.Code != tt.wantCode {
+					t.Fatalf("status = %d, want %d, body = %q", rec.Code, tt.wantCode, rec.Body.String())
+				}
+				if tt.st.removeCalls != 0 {
+					t.Fatalf("removeCalls = %d, want 0", tt.st.removeCalls)
+				}
+			})
+		}
 	}
 }
 
@@ -177,14 +182,14 @@ func TestTakedownListingRemovesByKind(t *testing.T) {
 			st:      &fakeStore{job: &store.WorkItem{ID: "JOB1", Title: "Dev", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}},
 			body:    `{"kind":"work","id":"JOB1","token":"secret-manage-token"}`,
 			wantPK:  store.WorkPK("JOB1"),
-			getPath: "/api/jobs/JOB1",
+			getPath: "/api/work/JOB1",
 		},
 		{
 			name:    "market",
 			st:      &fakeStore{market: &store.ForSaleItem{ID: "M1", Title: "Desk", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}},
 			body:    `{"kind":"for-sale","id":"M1","token":"secret-manage-token"}`,
 			wantPK:  store.ForSalePK("M1"),
-			getPath: "/api/market/M1",
+			getPath: "/api/for-sale/M1",
 		},
 		{
 			name:    "service",
@@ -198,6 +203,13 @@ func TestTakedownListingRemovesByKind(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			a := mustNewApp(t, Config{Store: tt.st})
+			beforeReq := httptest.NewRequest(http.MethodGet, tt.getPath, nil)
+			beforeRec := httptest.NewRecorder()
+			a.NewRouter().ServeHTTP(beforeRec, beforeReq)
+			if beforeRec.Code != http.StatusOK {
+				t.Fatalf("GET %s before takedown = %d, want 200", tt.getPath, beforeRec.Code)
+			}
+
 			before := time.Now()
 			rec := postManageRoute(a, "/api/listings/takedown", tt.body)
 			after := time.Now()
@@ -265,32 +277,6 @@ func TestTakedownListingEdgeCases(t *testing.T) {
 			t.Fatalf("status=%d removeCalls=%d body=%q", rec.Code, st.removeCalls, rec.Body.String())
 		}
 	})
-
-	rejects := []struct {
-		name     string
-		st       *fakeStore
-		body     string
-		wantCode int
-	}{
-		{"bad json", &fakeStore{}, `{`, http.StatusBadRequest},
-		{"missing token", &fakeStore{}, `{"kind":"work","id":"J1","token":""}`, http.StatusBadRequest},
-		{"invalid kind", &fakeStore{}, `{"kind":"other","id":"J1","token":"good-token"}`, http.StatusBadRequest},
-		{"not found", &fakeStore{}, `{"kind":"work","id":"J1","token":"good-token"}`, http.StatusNotFound},
-		{"pending draft", &fakeStore{job: &store.WorkItem{ID: "J1", Status: store.StatusPending, ManageTokenHash: hash}}, `{"kind":"work","id":"J1","token":"good-token"}`, http.StatusNotFound},
-		{"legacy empty hash", &fakeStore{job: &store.WorkItem{ID: "J1", Status: store.StatusPublished}}, `{"kind":"work","id":"J1","token":"good-token"}`, http.StatusNotFound},
-		{"wrong token", &fakeStore{job: &store.WorkItem{ID: "J1", Status: store.StatusPublished, ManageTokenHash: hash}}, `{"kind":"work","id":"J1","token":"wrong-token"}`, http.StatusNotFound},
-	}
-	for _, tt := range rejects {
-		t.Run(tt.name, func(t *testing.T) {
-			rec := postManageRoute(mustNewApp(t, Config{Store: tt.st}), "/api/listings/takedown", tt.body)
-			if rec.Code != tt.wantCode {
-				t.Fatalf("status = %d, want %d, body = %q", rec.Code, tt.wantCode, rec.Body.String())
-			}
-			if tt.st.removeCalls != 0 {
-				t.Fatalf("removeCalls = %d, want 0", tt.st.removeCalls)
-			}
-		})
-	}
 
 	t.Run("ErrNotPublished maps to 409", func(t *testing.T) {
 		st := &fakeStore{job: &store.WorkItem{ID: "J1", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}, removeErr: store.ErrNotPublished}

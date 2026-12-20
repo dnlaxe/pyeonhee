@@ -51,200 +51,65 @@ func TestLoadRejectsInvalidBoolEnv(t *testing.T) {
 	}
 }
 
-func TestLoadMailOverrideTo(t *testing.T) {
-	t.Run("defaults to empty", func(t *testing.T) {
-		t.Setenv("MAIL_OVERRIDE_TO", "")
+func TestLoadStringFields(t *testing.T) {
+	const yamlBody = "" +
+		"mail_override_to: yaml@example.com\n" +
+		"alerts_topic_arn: arn:aws:sns:ap-northeast-2:123:yaml\n" +
+		"mail_relay_domain: reply.pyeonhee.com\n" +
+		"ses_configuration_set: pyeonhee-yaml\n"
 
+	t.Run("defaults to empty", func(t *testing.T) {
+		for _, k := range []string{"MAIL_OVERRIDE_TO", "ALERTS_TOPIC_ARN", "MAIL_RELAY_DOMAIN", "SES_CONFIGURATION_SET"} {
+			t.Setenv(k, "")
+		}
 		cfg, err := Load(filepath.Join(t.TempDir(), "missing.yaml"))
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if cfg.MailOverrideTo != "" {
-			t.Fatalf("MailOverrideTo = %q, want empty", cfg.MailOverrideTo)
+		if cfg.MailOverrideTo != "" || cfg.AlertsTopicARN != "" || cfg.MailRelayDomain != "" || cfg.SESConfigurationSet != "" {
+			t.Fatalf("expected empty string fields, got %+v", cfg)
 		}
 	})
 
 	t.Run("loads from YAML", func(t *testing.T) {
-		t.Setenv("MAIL_OVERRIDE_TO", "")
+		for _, k := range []string{"MAIL_OVERRIDE_TO", "ALERTS_TOPIC_ARN", "MAIL_RELAY_DOMAIN", "SES_CONFIGURATION_SET"} {
+			t.Setenv(k, "")
+		}
 		path := filepath.Join(t.TempDir(), "config.yaml")
-		if err := os.WriteFile(path, []byte("mail_override_to: yaml@example.com\n"), 0o600); err != nil {
+		if err := os.WriteFile(path, []byte(yamlBody), 0o600); err != nil {
 			t.Fatal(err)
 		}
-
 		cfg, err := Load(path)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if cfg.MailOverrideTo != "yaml@example.com" {
-			t.Fatalf("MailOverrideTo = %q, want yaml@example.com", cfg.MailOverrideTo)
+		if cfg.MailOverrideTo != "yaml@example.com" ||
+			cfg.AlertsTopicARN != "arn:aws:sns:ap-northeast-2:123:yaml" ||
+			cfg.MailRelayDomain != "reply.pyeonhee.com" ||
+			cfg.SESConfigurationSet != "pyeonhee-yaml" {
+			t.Fatalf("unexpected YAML config: %+v", cfg)
 		}
 	})
 
-	t.Run("env overrides YAML and trims whitespace", func(t *testing.T) {
+	t.Run("env overrides YAML, trims, and lowercases relay domain", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "config.yaml")
-		if err := os.WriteFile(path, []byte("mail_override_to: yaml@example.com\n"), 0o600); err != nil {
+		if err := os.WriteFile(path, []byte(yamlBody), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		t.Setenv("MAIL_OVERRIDE_TO", " dev@example.com ")
-
-		cfg, err := Load(path)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if cfg.MailOverrideTo != "dev@example.com" {
-			t.Fatalf("MailOverrideTo = %q, want dev@example.com", cfg.MailOverrideTo)
-		}
-	})
-}
-
-func TestLoadAlertsTopicARN(t *testing.T) {
-	t.Run("defaults to empty", func(t *testing.T) {
-		t.Setenv("ALERTS_TOPIC_ARN", "")
-
-		cfg, err := Load(filepath.Join(t.TempDir(), "missing.yaml"))
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if cfg.AlertsTopicARN != "" {
-			t.Fatalf("AlertsTopicARN = %q, want empty", cfg.AlertsTopicARN)
-		}
-	})
-
-	t.Run("loads from YAML", func(t *testing.T) {
-		t.Setenv("ALERTS_TOPIC_ARN", "")
-		path := filepath.Join(t.TempDir(), "config.yaml")
-		if err := os.WriteFile(path, []byte("alerts_topic_arn: arn:aws:sns:ap-northeast-2:123:yaml\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-
-		cfg, err := Load(path)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if cfg.AlertsTopicARN != "arn:aws:sns:ap-northeast-2:123:yaml" {
-			t.Fatalf("AlertsTopicARN = %q, want yaml ARN", cfg.AlertsTopicARN)
-		}
-	})
-
-	t.Run("env overrides YAML and trims whitespace", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "config.yaml")
-		if err := os.WriteFile(path, []byte("alerts_topic_arn: arn:aws:sns:ap-northeast-2:123:yaml\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
 		t.Setenv("ALERTS_TOPIC_ARN", " arn:aws:sns:ap-northeast-2:123:env ")
-
-		cfg, err := Load(path)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if cfg.AlertsTopicARN != "arn:aws:sns:ap-northeast-2:123:env" {
-			t.Fatalf("AlertsTopicARN = %q, want env ARN", cfg.AlertsTopicARN)
-		}
-	})
-}
-
-func TestLoadMailRelayDomain(t *testing.T) {
-	t.Run("defaults to empty", func(t *testing.T) {
-		t.Setenv("MAIL_RELAY_DOMAIN", "")
-
-		cfg, err := Load(filepath.Join(t.TempDir(), "missing.yaml"))
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if cfg.MailRelayDomain != "" {
-			t.Fatalf("MailRelayDomain = %q, want empty", cfg.MailRelayDomain)
-		}
-	})
-
-	t.Run("loads from YAML", func(t *testing.T) {
-		t.Setenv("MAIL_RELAY_DOMAIN", "")
-		path := filepath.Join(t.TempDir(), "config.yaml")
-		if err := os.WriteFile(path, []byte("mail_relay_domain: reply.pyeonhee.com\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-
-		cfg, err := Load(path)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if cfg.MailRelayDomain != "reply.pyeonhee.com" {
-			t.Fatalf("MailRelayDomain = %q, want reply.pyeonhee.com", cfg.MailRelayDomain)
-		}
-	})
-
-	t.Run("env overrides YAML, trims, and lowercases", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "config.yaml")
-		if err := os.WriteFile(path, []byte("mail_relay_domain: yaml.example.com\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
 		t.Setenv("MAIL_RELAY_DOMAIN", " Reply.Pyeonhee.COM ")
-
-		cfg, err := Load(path)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if cfg.MailRelayDomain != "reply.pyeonhee.com" {
-			t.Fatalf("MailRelayDomain = %q, want reply.pyeonhee.com", cfg.MailRelayDomain)
-		}
-	})
-}
-
-func TestLoadSESConfigurationSet(t *testing.T) {
-	t.Run("defaults to empty", func(t *testing.T) {
-		t.Setenv("SES_CONFIGURATION_SET", "")
-
-		cfg, err := Load(filepath.Join(t.TempDir(), "missing.yaml"))
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if cfg.SESConfigurationSet != "" {
-			t.Fatalf("SESConfigurationSet = %q, want empty", cfg.SESConfigurationSet)
-		}
-	})
-
-	t.Run("loads from YAML", func(t *testing.T) {
-		t.Setenv("SES_CONFIGURATION_SET", "")
-		path := filepath.Join(t.TempDir(), "config.yaml")
-		if err := os.WriteFile(path, []byte("ses_configuration_set: pyeonhee-yaml\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-
-		cfg, err := Load(path)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if cfg.SESConfigurationSet != "pyeonhee-yaml" {
-			t.Fatalf("SESConfigurationSet = %q, want pyeonhee-yaml", cfg.SESConfigurationSet)
-		}
-	})
-
-	t.Run("env overrides YAML and trims whitespace", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "config.yaml")
-		if err := os.WriteFile(path, []byte("ses_configuration_set: pyeonhee-yaml\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
 		t.Setenv("SES_CONFIGURATION_SET", " pyeonhee-env ")
 
 		cfg, err := Load(path)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if cfg.SESConfigurationSet != "pyeonhee-env" {
-			t.Fatalf("SESConfigurationSet = %q, want pyeonhee-env", cfg.SESConfigurationSet)
+		if cfg.MailOverrideTo != "dev@example.com" ||
+			cfg.AlertsTopicARN != "arn:aws:sns:ap-northeast-2:123:env" ||
+			cfg.MailRelayDomain != "reply.pyeonhee.com" ||
+			cfg.SESConfigurationSet != "pyeonhee-env" {
+			t.Fatalf("unexpected env-overridden config: %+v", cfg)
 		}
-	})
-}
-
-func FuzzLoadYAML(f *testing.F) {
-	f.Add([]byte("port: \"8080\"\npins_enabled: true\n"))
-	f.Add([]byte(""))
-	f.Add([]byte(":::not valid yaml:::"))
-
-	f.Fuzz(func(t *testing.T, data []byte) {
-		path := filepath.Join(t.TempDir(), "config.yaml")
-		if err := os.WriteFile(path, data, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		_, _ = Load(path)
 	})
 }

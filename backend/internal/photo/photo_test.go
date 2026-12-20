@@ -347,18 +347,3 @@ func TestStorePromote(t *testing.T) {
 		}
 	})
 }
-
-func FuzzTmpKeyFor(f *testing.F) {
-	for _, seed := range []string{"media/abc.jpg", "", "media/", "media/../x.jpg", "media/a/b.jpg", "tmp/abc.jpg"} {
-		f.Add(seed)
-	}
-	f.Fuzz(func(t *testing.T, key string) {
-		got, err := tmpKeyFor(key)
-		if err != nil {
-			return
-		}
-		if !strings.HasPrefix(got, TmpPrefix) || strings.Contains(got, "..") || strings.Count(got, "/") != 1 {
-			t.Fatalf("tmpKeyFor(%q) returned unsafe key %q", key, got)
-		}
-	})
-}

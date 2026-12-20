@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
-	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/expression"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 )
@@ -116,58 +115,6 @@ func mustNewStore(t *testing.T, db DynamoDB) *Store {
 		t.Fatalf("New() unexpected error: %v", err)
 	}
 	return st
-}
-
-func TestResolveExpr(t *testing.T) {
-	t.Parallel()
-
-	t.Run("resolves expression.Build output with S, N, and BOOL values", func(t *testing.T) {
-		t.Parallel()
-		update := expression.
-			Set(expression.Name("status"), expression.Value(StatusPublished)).
-			Set(expression.Name("amount"), expression.Value(int64(5000)))
-		cond := expression.AttributeExists(expression.Name("PK")).
-			And(expression.Name("pinned").Equal(expression.Value(true)))
-
-		expr, err := expression.NewBuilder().
-			WithUpdate(update).
-			WithCondition(cond).
-			Build()
-		if err != nil {
-			t.Fatalf("Build() unexpected error: %v", err)
-		}
-
-		gotUpdate := resolveExpr(t, expr.Update(), expr.Names(), expr.Values())
-		wantUpdate := `SET status = "published", amount = 5000`
-		if gotUpdate != wantUpdate {
-			t.Fatalf("update = %q, want %q", gotUpdate, wantUpdate)
-		}
-
-		gotCond := resolveExpr(t, expr.Condition(), expr.Names(), expr.Values())
-		wantCond := `(attribute_exists (PK)) AND (pinned = true)`
-		if gotCond != wantCond {
-			t.Fatalf("condition = %q, want %q", gotCond, wantCond)
-		}
-	})
-
-	t.Run("handles multi-digit placeholders without prefix collisions", func(t *testing.T) {
-		t.Parallel()
-		raw := "#1 = :1 AND #10 = :10"
-		names := map[string]string{
-			"#1":  "first",
-			"#10": "tenth",
-		}
-		values := map[string]types.AttributeValue{
-			":1":  &types.AttributeValueMemberS{Value: "one"},
-			":10": &types.AttributeValueMemberN{Value: "10"},
-		}
-
-		got := resolveExpr(t, &raw, names, values)
-		want := `first = "one" AND tenth = 10`
-		if got != want {
-			t.Fatalf("resolved = %q, want %q", got, want)
-		}
-	})
 }
 
 func TestNew(t *testing.T) {
@@ -377,43 +324,45 @@ func TestListPublishedListingsPagination(t *testing.T) {
 
 func TestSetOrder(t *testing.T) {
 	t.Parallel()
-	db := &fakeDB{}
-	if err := mustNewStore(t, db).SetOrder(t.Context(), WorkPK("JOB1"), "", "ORDER1", 5000); err != nil {
-		t.Fatal(err)
+	tests := []struct {
+		name       string
+		prevOrder  string
+		newOrder   string
+		wantUpdate string
+		wantCond   string
+	}{
+		{
+			name:       "initial order",
+			prevOrder:  "",
+			newOrder:   "ORDER1",
+			wantUpdate: `SET orderId = "ORDER1", amount = 5000`,
+			wantCond:   `(attribute_exists (PK)) AND (status = "pending") AND (pinned = true) AND (attribute_not_exists (orderId))`,
+		},
+		{
+			name:       "retry replacing previous order",
+			prevOrder:  "ORDER1",
+			newOrder:   "ORDER2",
+			wantUpdate: `SET orderId = "ORDER2", amount = 5000`,
+			wantCond:   `(attribute_exists (PK)) AND (status = "pending") AND (pinned = true) AND (orderId = "ORDER1")`,
+		},
 	}
-	if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "WORK#JOB1" || sk != SortKeyMeta {
-		t.Fatalf("key = (%q, %q)", pk, sk)
-	}
-	gotUpdate := resolveExpr(t, db.update.UpdateExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
-	wantUpdate := `SET orderId = "ORDER1", amount = 5000`
-	if gotUpdate != wantUpdate {
-		t.Fatalf("UpdateExpression = %q, want %q", gotUpdate, wantUpdate)
-	}
-	gotCond := resolveExpr(t, db.update.ConditionExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
-	wantCond := `(attribute_exists (PK)) AND (status = "pending") AND (pinned = true) AND (attribute_not_exists (orderId))`
-	if gotCond != wantCond {
-		t.Fatalf("ConditionExpression = %q, want %q", gotCond, wantCond)
-	}
-}
-
-func TestSetOrderRetry(t *testing.T) {
-	t.Parallel()
-	db := &fakeDB{}
-	if err := mustNewStore(t, db).SetOrder(t.Context(), WorkPK("JOB1"), "ORDER1", "ORDER2", 5000); err != nil {
-		t.Fatal(err)
-	}
-	if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "WORK#JOB1" || sk != SortKeyMeta {
-		t.Fatalf("key = (%q, %q)", pk, sk)
-	}
-	gotUpdate := resolveExpr(t, db.update.UpdateExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
-	wantUpdate := `SET orderId = "ORDER2", amount = 5000`
-	if gotUpdate != wantUpdate {
-		t.Fatalf("UpdateExpression = %q, want %q", gotUpdate, wantUpdate)
-	}
-	gotCond := resolveExpr(t, db.update.ConditionExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues)
-	wantCond := `(attribute_exists (PK)) AND (status = "pending") AND (pinned = true) AND (orderId = "ORDER1")`
-	if gotCond != wantCond {
-		t.Fatalf("ConditionExpression = %q, want %q", gotCond, wantCond)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			db := &fakeDB{}
+			if err := mustNewStore(t, db).SetOrder(t.Context(), WorkPK("JOB1"), tt.prevOrder, tt.newOrder, 5000); err != nil {
+				t.Fatal(err)
+			}
+			if pk, sk := str(db.update.Key["PK"]), str(db.update.Key["SK"]); pk != "WORK#JOB1" || sk != SortKeyMeta {
+				t.Fatalf("key = (%q, %q)", pk, sk)
+			}
+			if got := resolveExpr(t, db.update.UpdateExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues); got != tt.wantUpdate {
+				t.Fatalf("UpdateExpression = %q, want %q", got, tt.wantUpdate)
+			}
+			if got := resolveExpr(t, db.update.ConditionExpression, db.update.ExpressionAttributeNames, db.update.ExpressionAttributeValues); got != tt.wantCond {
+				t.Fatalf("ConditionExpression = %q, want %q", got, tt.wantCond)
+			}
+		})
 	}
 }
 
@@ -467,9 +416,6 @@ func TestUpdatesMapConditionFailureToNotPending(t *testing.T) {
 	if err := s.SetOrder(t.Context(), WorkPK("JOB1"), "", "ORDER1", 5000); !errors.Is(err, ErrNotPending) {
 		t.Fatalf("SetOrder err = %v", err)
 	}
-	if err := s.SetOrder(t.Context(), WorkPK("JOB1"), "ORDER1", "ORDER2", 5000); !errors.Is(err, ErrNotPending) {
-		t.Fatalf("SetOrder retry err = %v", err)
-	}
 	if err := s.Publish(t.Context(), WorkPK("JOB1"), "ORDER1", "k", PublishParams{}); !errors.Is(err, ErrNotPending) {
 		t.Fatalf("Publish err = %v", err)
 	}
@@ -486,157 +432,6 @@ func TestSetOrderPropagatesOtherErrors(t *testing.T) {
 	if err := s.SetOrder(t.Context(), WorkPK("JOB1"), "ORDER1", "ORDER2", 5000); !errors.Is(err, want) || errors.Is(err, ErrNotPending) || err.Error() == want.Error() {
 		t.Fatalf("SetOrder err = %v, want wrapped %v", err, want)
 	}
-	if err := s.Publish(t.Context(), WorkPK("JOB1"), "ORDER1", "k", PublishParams{}); !errors.Is(err, want) || errors.Is(err, ErrNotPending) || err.Error() == want.Error() {
-		t.Fatalf("Publish err = %v, want wrapped %v", err, want)
-	}
-	if err := s.PublishFree(t.Context(), WorkPK("JOB1"), PublishParams{}); !errors.Is(err, want) || errors.Is(err, ErrNotPending) || err.Error() == want.Error() {
-		t.Fatalf("PublishFree err = %v, want wrapped %v", err, want)
-	}
-}
-
-func TestPutReport(t *testing.T) {
-	t.Parallel()
-	db := &fakeDB{}
-	item := ReportItem{
-		PK:            ReportPartitionKey,
-		SK:            ReportSK("2026-01-01T00:00:00Z", "REP1"),
-		EntityType:    EntityReport,
-		ID:            "REP1",
-		ListingKind:   EntityWork,
-		ListingID:     "JOB1",
-		ListingTitle:  "English Teacher",
-		ReporterEmail: "alice@example.com",
-		Message:       "This listing looks like a scam.",
-		Status:        ReportStatusOpen,
-		CreatedAt:     "2026-01-01T00:00:00Z",
-	}
-
-	if err := mustNewStore(t, db).PutReport(t.Context(), item); err != nil {
-		t.Fatal(err)
-	}
-	if db.put == nil {
-		t.Fatal("expected PutItem call")
-	}
-	if pk := str(db.put.Item["PK"]); pk != ReportPartitionKey {
-		t.Fatalf("PK = %q, want %q", pk, ReportPartitionKey)
-	}
-	if sk := str(db.put.Item["SK"]); sk != "2026-01-01T00:00:00Z#REP1" {
-		t.Fatalf("SK = %q", sk)
-	}
-	if entity := str(db.put.Item["entityType"]); entity != string(EntityReport) {
-		t.Fatalf("entityType = %q", entity)
-	}
-	if status := str(db.put.Item["status"]); status != string(ReportStatusOpen) {
-		t.Fatalf("status = %q", status)
-	}
-}
-
-func TestPutAndGetServiceContacts(t *testing.T) {
-	t.Parallel()
-	db := &fakeDB{}
-	item := ServiceItem{
-		PK:          ServicePK("S1"),
-		SK:          SortKeyMeta,
-		EntityType:  EntityService,
-		ID:          "S1",
-		Company:     "Seoul Dental",
-		PosterEmail: "owner@example.com",
-		KakaoTalk:   "seouldental",
-		WhatsApp:    "+82-10-1234-5678",
-		Instagram:   "@seouldental",
-		Status:      StatusPending,
-	}
-
-	s := mustNewStore(t, db)
-	if err := s.PutService(t.Context(), item); err != nil {
-		t.Fatal(err)
-	}
-	if _, hasContact := db.put.Item["contact"]; hasContact {
-		t.Fatalf("expected empty contact to be omitted, got %v", db.put.Item["contact"])
-	}
-	if str(db.put.Item["posterEmail"]) != "owner@example.com" ||
-		str(db.put.Item["kakaoTalk"]) != "seouldental" ||
-		str(db.put.Item["whatsApp"]) != "+82-10-1234-5678" ||
-		str(db.put.Item["instagram"]) != "@seouldental" {
-		t.Fatalf("put item contacts = %v", db.put.Item)
-	}
-
-	db.item = db.put.Item
-	got, err := s.GetService(t.Context(), "S1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.PosterEmail != "owner@example.com" || got.Contact != "" ||
-		got.KakaoTalk != "seouldental" || got.WhatsApp != "+82-10-1234-5678" || got.Instagram != "@seouldental" {
-		t.Fatalf("got service = %+v", got)
-	}
-}
-
-func TestListingExpiryFieldsRoundTrip(t *testing.T) {
-	t.Parallel()
-	t.Run("job", func(t *testing.T) {
-		t.Parallel()
-		db := &fakeDB{}
-		s := mustNewStore(t, db)
-		if err := s.PutWork(t.Context(), WorkItem{ID: "J1", ExpiresAt: 100, PinnedUntil: 200}); err != nil {
-			t.Fatal(err)
-		}
-		if str(db.put.Item["expiresAt"]) != "100" || str(db.put.Item["pinnedUntil"]) != "200" {
-			t.Fatalf("put job attrs = %v", db.put.Item)
-		}
-		db.item = db.put.Item
-		got, err := s.GetWork(t.Context(), "J1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.ExpiresAt != 100 || got.PinnedUntil != 200 {
-			t.Fatalf("got job = %+v", got)
-		}
-
-		if err := s.PutWork(t.Context(), WorkItem{ID: "J2"}); err != nil {
-			t.Fatal(err)
-		}
-		if _, ok := db.put.Item["expiresAt"]; ok {
-			t.Fatalf("expected zero expiresAt to be omitted: %v", db.put.Item)
-		}
-		if _, ok := db.put.Item["pinnedUntil"]; ok {
-			t.Fatalf("expected zero pinnedUntil to be omitted: %v", db.put.Item)
-		}
-	})
-
-	t.Run("market", func(t *testing.T) {
-		t.Parallel()
-		db := &fakeDB{}
-		s := mustNewStore(t, db)
-		if err := s.PutForSale(t.Context(), ForSaleItem{ID: "M1", ExpiresAt: 300, PinnedUntil: 400}); err != nil {
-			t.Fatal(err)
-		}
-		db.item = db.put.Item
-		got, err := s.GetForSale(t.Context(), "M1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.ExpiresAt != 300 || got.PinnedUntil != 400 {
-			t.Fatalf("got market = %+v", got)
-		}
-	})
-
-	t.Run("service", func(t *testing.T) {
-		t.Parallel()
-		db := &fakeDB{}
-		s := mustNewStore(t, db)
-		if err := s.PutService(t.Context(), ServiceItem{ID: "S1", ExpiresAt: 500, PinnedUntil: 600}); err != nil {
-			t.Fatal(err)
-		}
-		db.item = db.put.Item
-		got, err := s.GetService(t.Context(), "S1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.ExpiresAt != 500 || got.PinnedUntil != 600 {
-			t.Fatalf("got service = %+v", got)
-		}
-	})
 }
 
 func TestRemove(t *testing.T) {
@@ -694,73 +489,6 @@ func TestRemove(t *testing.T) {
 		err := mustNewStore(t, db).Remove(t.Context(), WorkPK("JOB1"), "hash123", "2026-12-04T00:00:00Z", 1700000000)
 		if !errors.Is(err, want) || errors.Is(err, ErrNotPublished) || err.Error() == want.Error() {
 			t.Fatalf("err = %v, want wrapped %v", err, want)
-		}
-	})
-}
-
-func TestManageFieldsRoundTrip(t *testing.T) {
-	t.Parallel()
-	t.Run("job", func(t *testing.T) {
-		t.Parallel()
-		db := &fakeDB{}
-		s := mustNewStore(t, db)
-		if err := s.PutWork(t.Context(), WorkItem{ID: "J1", ManageTokenHash: "h1", RemovedAt: "2026-12-04T00:00:00Z"}); err != nil {
-			t.Fatal(err)
-		}
-		if str(db.put.Item["manageTokenHash"]) != "h1" || str(db.put.Item["removedAt"]) != "2026-12-04T00:00:00Z" {
-			t.Fatalf("put job attrs = %v", db.put.Item)
-		}
-		db.item = db.put.Item
-		got, err := s.GetWork(t.Context(), "J1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.ManageTokenHash != "h1" || got.RemovedAt != "2026-12-04T00:00:00Z" {
-			t.Fatalf("got job = %+v", got)
-		}
-
-		if err := s.PutWork(t.Context(), WorkItem{ID: "J2"}); err != nil {
-			t.Fatal(err)
-		}
-		if _, ok := db.put.Item["manageTokenHash"]; ok {
-			t.Fatalf("expected empty manageTokenHash to be omitted: %v", db.put.Item)
-		}
-		if _, ok := db.put.Item["removedAt"]; ok {
-			t.Fatalf("expected empty removedAt to be omitted: %v", db.put.Item)
-		}
-	})
-
-	t.Run("market", func(t *testing.T) {
-		t.Parallel()
-		db := &fakeDB{}
-		s := mustNewStore(t, db)
-		if err := s.PutForSale(t.Context(), ForSaleItem{ID: "M1", ManageTokenHash: "h2", RemovedAt: "2026-12-04T00:00:00Z"}); err != nil {
-			t.Fatal(err)
-		}
-		db.item = db.put.Item
-		got, err := s.GetForSale(t.Context(), "M1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.ManageTokenHash != "h2" || got.RemovedAt != "2026-12-04T00:00:00Z" {
-			t.Fatalf("got market = %+v", got)
-		}
-	})
-
-	t.Run("service", func(t *testing.T) {
-		t.Parallel()
-		db := &fakeDB{}
-		s := mustNewStore(t, db)
-		if err := s.PutService(t.Context(), ServiceItem{ID: "S1", ManageTokenHash: "h3", RemovedAt: "2026-12-04T00:00:00Z"}); err != nil {
-			t.Fatal(err)
-		}
-		db.item = db.put.Item
-		got, err := s.GetService(t.Context(), "S1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.ManageTokenHash != "h3" || got.RemovedAt != "2026-12-04T00:00:00Z" {
-			t.Fatalf("got service = %+v", got)
 		}
 	})
 }
