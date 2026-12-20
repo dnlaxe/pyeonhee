@@ -438,9 +438,9 @@ func TestConfirmServiceSendsReceiptToPosterEmail(t *testing.T) {
 	}
 }
 
-func postPublish(t *testing.T, st *fakeStore, photos PhotoStore, mailer mail.Sender, body string) *httptest.ResponseRecorder {
+func postPublish(t *testing.T, st *fakeStore, photos PhotoStore, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	a := mustNewApp(t, Config{Store: st, Photos: photos, Mail: mailer})
+	a := mustNewApp(t, Config{Store: st, Photos: photos})
 	req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	a.NewRouter().ServeHTTP(rec, req)
@@ -528,7 +528,7 @@ func TestPublishFreeChecksAndPromotesPhotos(t *testing.T) {
 		st := &fakeStore{job: &store.WorkItem{ID: "JOB1", Logo: "media/logo.png", Status: store.StatusPending}}
 		photos := &fakePhotoStore{}
 
-		rec := postPublish(t, st, photos, nil, `{"kind":"work","id":"JOB1"}`)
+		rec := postPublish(t, st, photos, `{"kind":"work","id":"JOB1"}`)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
 		}
@@ -547,7 +547,7 @@ func TestPublishFreeChecksAndPromotesPhotos(t *testing.T) {
 		st := &fakeStore{job: &store.WorkItem{ID: "JOB1", Logo: "media/logo.png", Status: store.StatusPending}}
 		photos := &fakePhotoStore{checkErr: photo.ErrBadPhoto}
 
-		rec := postPublish(t, st, photos, nil, `{"kind":"work","id":"JOB1"}`)
+		rec := postPublish(t, st, photos, `{"kind":"work","id":"JOB1"}`)
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("status = %d, want 422, body = %q", rec.Code, rec.Body.String())
 		}
@@ -580,7 +580,7 @@ func TestPublishFreeRejects(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			st := &fakeStore{job: tt.job, publishErr: tt.publishErr}
-			rec := postPublish(t, st, nil, nil, tt.body)
+			rec := postPublish(t, st, nil, tt.body)
 			if rec.Code != tt.status {
 				t.Fatalf("status = %d, want %d, body = %q", rec.Code, tt.status, rec.Body.String())
 			}
