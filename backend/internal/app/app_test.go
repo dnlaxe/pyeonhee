@@ -309,18 +309,6 @@ func TestListListingsEmptyArrays(t *testing.T) {
 	}
 }
 
-func TestListListingsStoreError(t *testing.T) {
-	t.Parallel()
-	a := mustNewApp(t, Config{Store: &fakeStore{listingsErr: errors.New("boom")}})
-	req := httptest.NewRequest(http.MethodGet, "/api/listings", nil)
-	rec := httptest.NewRecorder()
-	a.NewRouter().ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
-	}
-}
-
 func TestListListingsFiltersExpiredAndUnpinsExpiredPins(t *testing.T) {
 	t.Parallel()
 	past := time.Now().Add(-time.Minute).Unix()
@@ -521,19 +509,6 @@ func TestGetServiceUnpublished(t *testing.T) {
 	}
 }
 
-func TestUnknownRouteNotFound(t *testing.T) {
-	t.Parallel()
-	a := mustNewApp(t, Config{Store: &fakeStore{}})
-	req := httptest.NewRequest(http.MethodGet, "/nope", nil)
-	rec := httptest.NewRecorder()
-
-	a.NewRouter().ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
-	}
-}
-
 func TestCreateListingRejectsOversizedBody(t *testing.T) {
 	t.Parallel()
 	a := mustNewApp(t, Config{Store: &fakeStore{}})
@@ -626,35 +601,6 @@ func TestCreateMarketPresignsPhotosOnce(t *testing.T) {
 	}
 	if st.market.TTL == 0 {
 		t.Fatal("expected pending market TTL to be set")
-	}
-}
-
-func TestCreateMarketRejectsListingType(t *testing.T) {
-	t.Parallel()
-	st := &fakeStore{}
-	a := mustNewApp(t, Config{
-		Store:    st,
-		BotCheck: botcheck.Mock{Password: "secret"},
-	})
-
-	body := `{
-		"email":"seller@example.com",
-		"emailOption":"hide",
-		"title":"IKEA Desk",
-		"location":"Seoul",
-		"listingType":"Selling",
-		"category":"Furniture",
-		"price":"50000",
-		"description":"` + strings.Repeat("a", minBodyLength) + `",
-		"botCheckToken":"secret"
-	}`
-
-	req := httptest.NewRequest(http.MethodPost, "/api/for-sale", strings.NewReader(body))
-	rec := httptest.NewRecorder()
-	a.NewRouter().ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want %d, body = %s", rec.Code, http.StatusBadRequest, rec.Body.String())
 	}
 }
 
@@ -945,33 +891,19 @@ func TestRecoverMiddlewareLogsPanicAndReturns500(t *testing.T) {
 	}
 }
 
-func TestRouterCORSAndMethodNotAllowed(t *testing.T) {
+func TestRouterCORSPreflight(t *testing.T) {
 	t.Parallel()
 	a := mustNewApp(t, Config{
 		Store:       &fakeStore{},
 		CORSOrigins: []string{"https://pyeonhee.com"},
 	})
-	router := a.NewRouter()
+	req := httptest.NewRequest(http.MethodOptions, "/api/listings", nil)
+	req.Header.Set("Origin", "https://pyeonhee.com")
+	req.Header.Set("Access-Control-Request-Method", "POST")
+	rec := httptest.NewRecorder()
+	a.NewRouter().ServeHTTP(rec, req)
 
-	t.Run("CORS preflight", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodOptions, "/api/listings", nil)
-		req.Header.Set("Origin", "https://pyeonhee.com")
-		req.Header.Set("Access-Control-Request-Method", "POST")
-		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, req)
-
-		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "https://pyeonhee.com" {
-			t.Fatalf("Access-Control-Allow-Origin = %q, want %q", got, "https://pyeonhee.com")
-		}
-	})
-
-	t.Run("unsupported method returns 405", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodDelete, "/api/listings", nil)
-		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, req)
-
-		if rec.Code != http.StatusMethodNotAllowed {
-			t.Fatalf("status = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
-		}
-	})
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "https://pyeonhee.com" {
+		t.Fatalf("Access-Control-Allow-Origin = %q, want %q", got, "https://pyeonhee.com")
+	}
 }

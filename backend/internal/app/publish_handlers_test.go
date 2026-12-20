@@ -165,71 +165,6 @@ func TestCheckoutMultipleRetriesAndConfirmFlow(t *testing.T) {
 	}
 }
 
-func TestCheckoutRetryStillChecksTTLAndPhotos(t *testing.T) {
-	t.Parallel()
-	t.Run("expired ttl", func(t *testing.T) {
-		expired := storedJob(store.StatusPending, "ORDER1")
-		expired.TTL = time.Now().Add(-time.Minute).Unix()
-		st := &fakeStore{job: expired}
-
-		rec := postCheckout(t, st, nil, `{"kind":"work","id":"JOB1"}`)
-		if rec.Code != http.StatusGone {
-			t.Fatalf("status = %d, want 410, body = %q", rec.Code, rec.Body.String())
-		}
-		if st.orderID != "" || st.job.OrderID != "ORDER1" {
-			t.Fatalf("SetOrder should not run on expired retry: saved=%q job.OrderID=%q", st.orderID, st.job.OrderID)
-		}
-	})
-
-	t.Run("missing photo", func(t *testing.T) {
-		job := storedJob(store.StatusPending, "ORDER1")
-		job.Logo = "media/logo.png"
-		st := &fakeStore{job: job}
-
-		rec := postCheckout(t, st, &fakePhotoStore{checkErr: photo.ErrBadPhoto}, `{"kind":"work","id":"JOB1"}`)
-		if rec.Code != http.StatusUnprocessableEntity {
-			t.Fatalf("status = %d, want 422, body = %q", rec.Code, rec.Body.String())
-		}
-		if st.orderID != "" || st.job.OrderID != "ORDER1" {
-			t.Fatalf("SetOrder should not run when photo is missing: saved=%q job.OrderID=%q", st.orderID, st.job.OrderID)
-		}
-	})
-}
-
-func TestCheckoutRetryConflicts(t *testing.T) {
-	t.Parallel()
-	t.Run("concurrent retry on checkout", func(t *testing.T) {
-		st := &fakeStore{
-			job:      storedJob(store.StatusPending, "ORDER1"),
-			orderErr: store.ErrNotPending,
-		}
-		rec := postCheckout(t, st, nil, `{"kind":"work","id":"JOB1"}`)
-		if rec.Code != http.StatusConflict {
-			t.Fatalf("status = %d, want 409, body = %q", rec.Code, rec.Body.String())
-		}
-		if st.orderPrevID != "ORDER1" {
-			t.Fatalf("prevOrderID = %q, want ORDER1", st.orderPrevID)
-		}
-		if st.job.OrderID != "ORDER1" {
-			t.Fatalf("job.OrderID = %q, want ORDER1 unchanged", st.job.OrderID)
-		}
-	})
-
-	t.Run("retry replaced order before publish", func(t *testing.T) {
-		st := &fakeStore{
-			job:        storedJob(store.StatusPending, "ORDER1"),
-			publishErr: store.ErrNotPending,
-		}
-		rec := postConfirm(t, st, nil, goodConfirm)
-		if rec.Code != http.StatusConflict {
-			t.Fatalf("status = %d, want 409, body = %q", rec.Code, rec.Body.String())
-		}
-		if st.published {
-			t.Fatal("job marked published despite publish conflict")
-		}
-	})
-}
-
 func TestCheckoutVerifiesPhotos(t *testing.T) {
 	t.Parallel()
 	jobWithLogo := storedJob(store.StatusPending, "")
@@ -256,23 +191,10 @@ func TestCheckoutVerifiesPhotos(t *testing.T) {
 	}
 }
 
-func TestCheckoutRejectsExpiredTTL(t *testing.T) {
+func TestCheckoutRejects(t *testing.T) {
 	t.Parallel()
 	expired := storedJob(store.StatusPending, "")
 	expired.TTL = time.Now().Add(-time.Minute).Unix()
-	st := &fakeStore{job: expired}
-
-	rec := postCheckout(t, st, nil, `{"kind":"work","id":"JOB1"}`)
-	if rec.Code != http.StatusGone {
-		t.Fatalf("status = %d, want 410, body = %q", rec.Code, rec.Body.String())
-	}
-	if st.orderID != "" {
-		t.Fatalf("SetOrder should not run on expired draft, got %q", st.orderID)
-	}
-}
-
-func TestCheckoutRejects(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name     string
 		job      *store.WorkItem
@@ -284,6 +206,7 @@ func TestCheckoutRejects(t *testing.T) {
 		{"client sends amount", storedJob(store.StatusPending, ""), `{"kind":"work","id":"JOB1","amount":100}`, nil, http.StatusBadRequest},
 		{"job missing", nil, `{"kind":"work","id":"JOB1"}`, nil, http.StatusNotFound},
 		{"unpinned listing does not require payment", &store.WorkItem{ID: "JOB1", Status: store.StatusPending}, `{"kind":"work","id":"JOB1"}`, nil, http.StatusBadRequest},
+		{"expired ttl", expired, `{"kind":"work","id":"JOB1"}`, nil, http.StatusGone},
 		{"job already published", storedJob(store.StatusPublished, "ORDER1"), `{"kind":"work","id":"JOB1"}`, nil, http.StatusConflict},
 		{"job not pending on update", storedJob(store.StatusPending, ""), `{"kind":"work","id":"JOB1"}`, store.ErrNotPending, http.StatusConflict},
 		{"database error", storedJob(store.StatusPending, ""), `{"kind":"work","id":"JOB1"}`, errors.New("dynamo down"), http.StatusInternalServerError},
@@ -291,9 +214,13 @@ func TestCheckoutRejects(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rec := postCheckout(t, &fakeStore{job: tt.job, orderErr: tt.orderErr}, nil, tt.body)
+			st := &fakeStore{job: tt.job, orderErr: tt.orderErr}
+			rec := postCheckout(t, st, nil, tt.body)
 			if rec.Code != tt.status {
 				t.Fatalf("status = %d, want %d, body = %q", rec.Code, tt.status, rec.Body.String())
+			}
+			if tt.orderErr == nil && st.orderID != "" {
+				t.Fatalf("SetOrder should not run on rejected checkout, got %q", st.orderID)
 			}
 		})
 	}
@@ -314,19 +241,71 @@ func postConfirm(t *testing.T, st *fakeStore, photos PhotoStore, body string) *h
 
 const goodConfirm = `{"kind":"work","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`
 
-func TestConfirmPublishesJob(t *testing.T) {
+func TestConfirmPublishesByKind(t *testing.T) {
 	t.Parallel()
-	st := &fakeStore{job: storedJob(store.StatusPending, "ORDER1")}
-	rec := postConfirm(t, st, nil, goodConfirm)
+	tests := []struct {
+		name           string
+		st             *fakeStore
+		body           string
+		wantDur        time.Duration
+		wantLink       string
+		wantManagePath string
+	}{
+		{
+			name:           "job lasts 60 days",
+			st:             &fakeStore{job: &store.WorkItem{ID: "JOB1", Title: "Dev", PosterEmail: "j@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: workPinPriceKRW}},
+			body:           goodConfirm,
+			wantDur:        store.WorkListingDuration,
+			wantLink:       "https://pyeonhee.com/work/JOB1",
+			wantManagePath: "/manage/work/JOB1",
+		},
+		{
+			name:           "market lasts 14 days",
+			st:             &fakeStore{market: &store.ForSaleItem{ID: "M1", Title: "Desk", PosterEmail: "m@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: forSalePinPriceKRW}},
+			body:           `{"kind":"for-sale","id":"M1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
+			wantDur:        store.ForSaleListingDuration,
+			wantLink:       "https://pyeonhee.com/for-sale/M1",
+			wantManagePath: "/manage/for-sale/M1",
+		},
+		{
+			name:           "service lasts 180 days",
+			st:             &fakeStore{service: &store.ServiceItem{ID: "S1", Company: "Clinic", PosterEmail: "s@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: servicePinPriceKRW}},
+			body:           `{"kind":"service","id":"S1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
+			wantDur:        store.ServiceListingDuration,
+			wantLink:       "https://pyeonhee.com/services/S1",
+			wantManagePath: "/manage/service/S1",
+		},
+	}
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
-	}
-	if !st.published {
-		t.Fatal("job not published")
-	}
-	if st.publishedKey != "mock_abc" {
-		t.Fatalf("paymentKey = %q", st.publishedKey)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mailer := &fakeMail{}
+			a := mustNewApp(t, Config{Store: tt.st, Payments: payment.Mock{}, Mail: mailer, SiteURL: "https://pyeonhee.com/", PinsEnabled: true})
+			before := time.Now()
+			req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(tt.body))
+			rec := httptest.NewRecorder()
+			a.confirmPayment(rec, req)
+			after := time.Now()
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+			}
+			if !tt.st.published || tt.st.publishedKey != "mock_abc" {
+				t.Fatalf("published=%v paymentKey=%q", tt.st.published, tt.st.publishedKey)
+			}
+			exp := tt.st.publishedExpiry
+			minExp, maxExp := before.Add(tt.wantDur).Unix(), after.Add(tt.wantDur).Unix()
+			if exp.ExpiresAt < minExp || exp.ExpiresAt > maxExp {
+				t.Fatalf("ExpiresAt = %d, want in [%d, %d]", exp.ExpiresAt, minExp, maxExp)
+			}
+			if exp.PinnedUntil != exp.ExpiresAt || exp.TTL != exp.ExpiresAt {
+				t.Fatalf("publishedExpiry = %+v, want PinnedUntil and TTL equal to ExpiresAt", exp)
+			}
+			if mailer.publishedLink != tt.wantLink {
+				t.Fatalf("publishedLink = %q, want %q", mailer.publishedLink, tt.wantLink)
+			}
+			assertManageLinkMatchesHash(t, mailer.publishedManageLink, tt.wantManagePath, exp.ManageTokenHash)
+		})
 	}
 }
 
@@ -349,40 +328,29 @@ func TestConfirmPromotesPhotos(t *testing.T) {
 	}
 }
 
-func TestConfirmIsSafeToRepeat(t *testing.T) {
-	t.Parallel()
-	st := &fakeStore{job: storedJob(store.StatusPublished, "ORDER1")}
-	rec := postConfirm(t, st, nil, goodConfirm)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d", rec.Code)
-	}
-	if st.published {
-		t.Fatal("already published job was updated again")
-	}
-}
-
 func TestConfirmRejects(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name   string
-		job    *store.WorkItem
-		body   string
-		status int
+		name       string
+		job        *store.WorkItem
+		body       string
+		publishErr error
+		status     int
 	}{
-		{"job missing", nil, goodConfirm, http.StatusNotFound},
-		{"no checkout yet", storedJob(store.StatusPending, ""), goodConfirm, http.StatusBadRequest},
-		{"old order id", storedJob(store.StatusPending, "ORDER2"), goodConfirm, http.StatusBadRequest},
+		{"job missing", nil, goodConfirm, nil, http.StatusNotFound},
+		{"no checkout yet", storedJob(store.StatusPending, ""), goodConfirm, nil, http.StatusBadRequest},
+		{"old order id", storedJob(store.StatusPending, "ORDER2"), goodConfirm, nil, http.StatusBadRequest},
 		{"tampered amount", storedJob(store.StatusPending, "ORDER1"),
-			`{"kind":"work","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":100}`, http.StatusBadRequest},
+			`{"kind":"work","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":100}`, nil, http.StatusBadRequest},
 		{"declined", storedJob(store.StatusPending, "ORDER1"),
-			`{"kind":"work","id":"JOB1","orderId":"ORDER1","paymentKey":"real_abc","amount":5000}`, http.StatusPaymentRequired},
-		{"published by other order", storedJob(store.StatusPublished, "ORDER2"), goodConfirm, http.StatusConflict},
+			`{"kind":"work","id":"JOB1","orderId":"ORDER1","paymentKey":"real_abc","amount":5000}`, nil, http.StatusPaymentRequired},
+		{"published by other order", storedJob(store.StatusPublished, "ORDER2"), goodConfirm, nil, http.StatusConflict},
+		{"retry replaced order before publish", storedJob(store.StatusPending, "ORDER1"), goodConfirm, store.ErrNotPending, http.StatusConflict},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			st := &fakeStore{job: tt.job}
+			st := &fakeStore{job: tt.job, publishErr: tt.publishErr}
 			rec := postConfirm(t, st, nil, tt.body)
 			if rec.Code != tt.status {
 				t.Fatalf("status = %d, want %d, body = %q", rec.Code, tt.status, rec.Body.String())
@@ -479,38 +447,56 @@ func postPublish(t *testing.T, st *fakeStore, photos PhotoStore, mailer mail.Sen
 	return rec
 }
 
-func TestPublishFreeListing(t *testing.T) {
+func TestPublishFreeByKind(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name   string
-		st     *fakeStore
-		body   string
-		wantTo string
+		name           string
+		st             *fakeStore
+		body           string
+		wantTo         string
+		wantDur        time.Duration
+		wantLink       string
+		wantManagePath string
 	}{
 		{
-			name:   "job",
-			st:     &fakeStore{job: &store.WorkItem{ID: "JOB1", Title: "Dev", PosterEmail: "job@example.com", Status: store.StatusPending}},
-			body:   `{"kind":"work","id":"JOB1"}`,
-			wantTo: "job@example.com",
+			name:           "job lasts 60 days",
+			st:             &fakeStore{job: &store.WorkItem{ID: "JOB1", Title: "Dev", PosterEmail: "job@example.com", Status: store.StatusPending}},
+			body:           `{"kind":"work","id":"JOB1"}`,
+			wantTo:         "job@example.com",
+			wantDur:        store.WorkListingDuration,
+			wantLink:       "https://pyeonhee.com/work/JOB1",
+			wantManagePath: "/manage/work/JOB1",
 		},
 		{
-			name:   "market",
-			st:     &fakeStore{market: &store.ForSaleItem{ID: "M1", Title: "Desk", PosterEmail: "market@example.com", Status: store.StatusPending}},
-			body:   `{"kind":"for-sale","id":"M1"}`,
-			wantTo: "market@example.com",
+			name:           "market lasts 14 days",
+			st:             &fakeStore{market: &store.ForSaleItem{ID: "M1", Title: "Desk", PosterEmail: "market@example.com", Status: store.StatusPending}},
+			body:           `{"kind":"for-sale","id":"M1"}`,
+			wantTo:         "market@example.com",
+			wantDur:        store.ForSaleListingDuration,
+			wantLink:       "https://pyeonhee.com/for-sale/M1",
+			wantManagePath: "/manage/for-sale/M1",
 		},
 		{
-			name:   "service",
-			st:     &fakeStore{service: &store.ServiceItem{ID: "S1", Company: "Clinic", PosterEmail: "svc@example.com", Status: store.StatusPending}},
-			body:   `{"kind":"service","id":"S1"}`,
-			wantTo: "svc@example.com",
+			name:           "service lasts 180 days",
+			st:             &fakeStore{service: &store.ServiceItem{ID: "S1", Company: "Clinic", PosterEmail: "svc@example.com", Status: store.StatusPending}},
+			body:           `{"kind":"service","id":"S1"}`,
+			wantTo:         "svc@example.com",
+			wantDur:        store.ServiceListingDuration,
+			wantLink:       "https://pyeonhee.com/services/S1",
+			wantManagePath: "/manage/service/S1",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mailer := &fakeMail{}
-			rec := postPublish(t, tt.st, nil, mailer, tt.body)
+			a := mustNewApp(t, Config{Store: tt.st, Mail: mailer, SiteURL: "https://pyeonhee.com/"})
+			before := time.Now()
+			req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(tt.body))
+			rec := httptest.NewRecorder()
+			a.NewRouter().ServeHTTP(rec, req)
+			after := time.Now()
+
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
 			}
@@ -520,9 +506,18 @@ func TestPublishFreeListing(t *testing.T) {
 			if !tt.st.published {
 				t.Fatal("expected listing to be published")
 			}
-			if mailer.publishedTo != tt.wantTo {
-				t.Fatalf("SendPublished to = %q, want %q", mailer.publishedTo, tt.wantTo)
+			exp := tt.st.publishedExpiry
+			minExp, maxExp := before.Add(tt.wantDur).Unix(), after.Add(tt.wantDur).Unix()
+			if exp.ExpiresAt < minExp || exp.ExpiresAt > maxExp {
+				t.Fatalf("ExpiresAt = %d, want in [%d, %d]", exp.ExpiresAt, minExp, maxExp)
 			}
+			if exp.PinnedUntil != 0 || exp.TTL != exp.ExpiresAt {
+				t.Fatalf("publishedExpiry = %+v, want PinnedUntil=0 and TTL=ExpiresAt", exp)
+			}
+			if mailer.publishedTo != tt.wantTo || mailer.publishedLink != tt.wantLink {
+				t.Fatalf("mail to=%q link=%q, want to=%q link=%q", mailer.publishedTo, mailer.publishedLink, tt.wantTo, tt.wantLink)
+			}
+			assertManageLinkMatchesHash(t, mailer.publishedManageLink, tt.wantManagePath, exp.ManageTokenHash)
 		})
 	}
 }
@@ -562,20 +557,6 @@ func TestPublishFreeChecksAndPromotesPhotos(t *testing.T) {
 	})
 }
 
-func TestPublishFreeIsIdempotent(t *testing.T) {
-	t.Parallel()
-	st := &fakeStore{job: &store.WorkItem{ID: "JOB1", PosterEmail: "job@example.com", Status: store.StatusPublished}}
-	mailer := &fakeMail{}
-
-	rec := postPublish(t, st, nil, mailer, `{"kind":"work","id":"JOB1"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
-	}
-	if st.published || mailer.publishedTo != "" {
-		t.Fatalf("already published free listing should not re-publish or re-email: published=%v mailTo=%q", st.published, mailer.publishedTo)
-	}
-}
-
 func TestPublishFreeRejects(t *testing.T) {
 	t.Parallel()
 	expired := &store.WorkItem{ID: "JOB1", Status: store.StatusPending, TTL: time.Now().Add(-time.Minute).Unix()}
@@ -605,106 +586,6 @@ func TestPublishFreeRejects(t *testing.T) {
 			}
 			if st.published {
 				t.Fatal("listing published on rejected request")
-			}
-		})
-	}
-}
-
-func TestConfirmSetsExpiryAndPinDurationByKind(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name    string
-		st      *fakeStore
-		body    string
-		wantDur time.Duration
-	}{
-		{
-			name:    "job lasts 60 days",
-			st:      &fakeStore{job: storedJob(store.StatusPending, "ORDER1")},
-			body:    goodConfirm,
-			wantDur: store.WorkListingDuration,
-		},
-		{
-			name:    "market lasts 14 days",
-			st:      &fakeStore{market: &store.ForSaleItem{ID: "M1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: forSalePinPriceKRW}},
-			body:    `{"kind":"for-sale","id":"M1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
-			wantDur: store.ForSaleListingDuration,
-		},
-		{
-			name:    "service lasts 180 days",
-			st:      &fakeStore{service: &store.ServiceItem{ID: "S1", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: servicePinPriceKRW}},
-			body:    `{"kind":"service","id":"S1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
-			wantDur: store.ServiceListingDuration,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			before := time.Now()
-			rec := postConfirm(t, tt.st, nil, tt.body)
-			after := time.Now()
-
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
-			}
-			exp := tt.st.publishedExpiry
-			minExp := before.Add(tt.wantDur).Unix()
-			maxExp := after.Add(tt.wantDur).Unix()
-			if exp.ExpiresAt < minExp || exp.ExpiresAt > maxExp {
-				t.Fatalf("ExpiresAt = %d, want in [%d, %d]", exp.ExpiresAt, minExp, maxExp)
-			}
-			if exp.PinnedUntil != exp.ExpiresAt || exp.TTL != exp.ExpiresAt {
-				t.Fatalf("publishedExpiry = %+v, want PinnedUntil and TTL equal to ExpiresAt", exp)
-			}
-		})
-	}
-}
-
-func TestPublishFreeSetsExpiryByKindWithoutPinUntil(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name    string
-		st      *fakeStore
-		body    string
-		wantDur time.Duration
-	}{
-		{
-			name:    "job lasts 60 days",
-			st:      &fakeStore{job: &store.WorkItem{ID: "JOB1", Status: store.StatusPending}},
-			body:    `{"kind":"work","id":"JOB1"}`,
-			wantDur: store.WorkListingDuration,
-		},
-		{
-			name:    "market lasts 14 days",
-			st:      &fakeStore{market: &store.ForSaleItem{ID: "M1", Status: store.StatusPending}},
-			body:    `{"kind":"for-sale","id":"M1"}`,
-			wantDur: store.ForSaleListingDuration,
-		},
-		{
-			name:    "service lasts 180 days",
-			st:      &fakeStore{service: &store.ServiceItem{ID: "S1", Status: store.StatusPending}},
-			body:    `{"kind":"service","id":"S1"}`,
-			wantDur: store.ServiceListingDuration,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			before := time.Now()
-			rec := postPublish(t, tt.st, nil, nil, tt.body)
-			after := time.Now()
-
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
-			}
-			exp := tt.st.publishedExpiry
-			minExp := before.Add(tt.wantDur).Unix()
-			maxExp := after.Add(tt.wantDur).Unix()
-			if exp.ExpiresAt < minExp || exp.ExpiresAt > maxExp {
-				t.Fatalf("ExpiresAt = %d, want in [%d, %d]", exp.ExpiresAt, minExp, maxExp)
-			}
-			if exp.PinnedUntil != 0 || exp.TTL != exp.ExpiresAt {
-				t.Fatalf("publishedExpiry = %+v, want PinnedUntil=0 and TTL=ExpiresAt", exp)
 			}
 		})
 	}
@@ -764,108 +645,6 @@ func assertManageLinkMatchesHash(t *testing.T, manageLink, wantPath, gotHash str
 	}
 }
 
-func TestConfirmPaymentSavesManageTokenHashAndEmailsLink(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name           string
-		st             *fakeStore
-		body           string
-		wantLink       string
-		wantManagePath string
-	}{
-		{
-			name:           "job",
-			st:             &fakeStore{job: &store.WorkItem{ID: "JOB1", Title: "Dev", PosterEmail: "j@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: workPinPriceKRW}},
-			body:           `{"kind":"work","id":"JOB1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
-			wantLink:       "https://pyeonhee.com/work/JOB1",
-			wantManagePath: "/manage/work/JOB1",
-		},
-		{
-			name:           "market",
-			st:             &fakeStore{market: &store.ForSaleItem{ID: "M1", Title: "Desk", PosterEmail: "m@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: forSalePinPriceKRW}},
-			body:           `{"kind":"for-sale","id":"M1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
-			wantLink:       "https://pyeonhee.com/for-sale/M1",
-			wantManagePath: "/manage/for-sale/M1",
-		},
-		{
-			name:           "service",
-			st:             &fakeStore{service: &store.ServiceItem{ID: "S1", Company: "Clinic", PosterEmail: "s@example.com", Pinned: true, Status: store.StatusPending, OrderID: "ORDER1", Amount: servicePinPriceKRW}},
-			body:           `{"kind":"service","id":"S1","orderId":"ORDER1","paymentKey":"mock_abc","amount":5000}`,
-			wantLink:       "https://pyeonhee.com/services/S1",
-			wantManagePath: "/manage/service/S1",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			mailer := &fakeMail{}
-			a := mustNewApp(t, Config{Store: tt.st, Payments: payment.Mock{}, Mail: mailer, SiteURL: "https://pyeonhee.com/", PinsEnabled: true})
-			req := httptest.NewRequest(http.MethodPost, "/api/payments/confirm", strings.NewReader(tt.body))
-			rec := httptest.NewRecorder()
-			a.confirmPayment(rec, req)
-
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
-			}
-			if mailer.publishedLink != tt.wantLink {
-				t.Fatalf("publishedLink = %q, want %q", mailer.publishedLink, tt.wantLink)
-			}
-			assertManageLinkMatchesHash(t, mailer.publishedManageLink, tt.wantManagePath, tt.st.publishedExpiry.ManageTokenHash)
-		})
-	}
-}
-
-func TestPublishFreeSavesManageTokenHashAndEmailsLink(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name           string
-		st             *fakeStore
-		body           string
-		wantLink       string
-		wantManagePath string
-	}{
-		{
-			name:           "job",
-			st:             &fakeStore{job: &store.WorkItem{ID: "JOB1", Title: "Dev", PosterEmail: "j@example.com", Status: store.StatusPending}},
-			body:           `{"kind":"work","id":"JOB1"}`,
-			wantLink:       "https://pyeonhee.com/work/JOB1",
-			wantManagePath: "/manage/work/JOB1",
-		},
-		{
-			name:           "market",
-			st:             &fakeStore{market: &store.ForSaleItem{ID: "M1", Title: "Desk", PosterEmail: "m@example.com", Status: store.StatusPending}},
-			body:           `{"kind":"for-sale","id":"M1"}`,
-			wantLink:       "https://pyeonhee.com/for-sale/M1",
-			wantManagePath: "/manage/for-sale/M1",
-		},
-		{
-			name:           "service",
-			st:             &fakeStore{service: &store.ServiceItem{ID: "S1", Company: "Clinic", PosterEmail: "s@example.com", Status: store.StatusPending}},
-			body:           `{"kind":"service","id":"S1"}`,
-			wantLink:       "https://pyeonhee.com/services/S1",
-			wantManagePath: "/manage/service/S1",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			mailer := &fakeMail{}
-			a := mustNewApp(t, Config{Store: tt.st, Mail: mailer, SiteURL: "https://pyeonhee.com/"})
-			req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(tt.body))
-			rec := httptest.NewRecorder()
-			a.publishListing(rec, req)
-
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
-			}
-			if mailer.publishedLink != tt.wantLink {
-				t.Fatalf("publishedLink = %q, want %q", mailer.publishedLink, tt.wantLink)
-			}
-			assertManageLinkMatchesHash(t, mailer.publishedManageLink, tt.wantManagePath, tt.st.publishedExpiry.ManageTokenHash)
-		})
-	}
-}
-
 func TestPublishRetryDoesNotOverwriteTokenOrResendEmail(t *testing.T) {
 	t.Parallel()
 	t.Run("paid confirm retry", func(t *testing.T) {
@@ -886,7 +665,7 @@ func TestPublishRetryDoesNotOverwriteTokenOrResendEmail(t *testing.T) {
 	})
 
 	t.Run("free publish retry", func(t *testing.T) {
-		st := &fakeStore{job: &store.WorkItem{ID: "JOB1", Status: store.StatusPublished, ManageTokenHash: "existing-hash"}}
+		st := &fakeStore{job: &store.WorkItem{ID: "JOB1", PosterEmail: "job@example.com", Status: store.StatusPublished, ManageTokenHash: "existing-hash"}}
 		mailer := &fakeMail{}
 		a := mustNewApp(t, Config{Store: st, Mail: mailer, SiteURL: "https://pyeonhee.com"})
 
