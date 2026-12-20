@@ -10,5 +10,4 @@
 
 .bottom {
   fill: var(--color-placeholder-bottom);
-  filter: drop-shadow(0 -2.5px 3px var(--color-placeholder-shadow));
 }
