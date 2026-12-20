@@ -177,14 +177,14 @@ func TestTakedownListingRemovesByKind(t *testing.T) {
 			st:      &fakeStore{job: &store.WorkItem{ID: "JOB1", Title: "Dev", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}},
 			body:    `{"kind":"work","id":"JOB1","token":"secret-manage-token"}`,
 			wantPK:  store.WorkPK("JOB1"),
-			getPath: "/api/jobs/JOB1",
+			getPath: "/api/work/JOB1",
 		},
 		{
 			name:    "market",
 			st:      &fakeStore{market: &store.ForSaleItem{ID: "M1", Title: "Desk", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}},
 			body:    `{"kind":"for-sale","id":"M1","token":"secret-manage-token"}`,
 			wantPK:  store.ForSalePK("M1"),
-			getPath: "/api/market/M1",
+			getPath: "/api/for-sale/M1",
 		},
 		{
 			name:    "service",
@@ -198,6 +198,13 @@ func TestTakedownListingRemovesByKind(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			a := mustNewApp(t, Config{Store: tt.st})
+			beforeReq := httptest.NewRequest(http.MethodGet, tt.getPath, nil)
+			beforeRec := httptest.NewRecorder()
+			a.NewRouter().ServeHTTP(beforeRec, beforeReq)
+			if beforeRec.Code != http.StatusOK {
+				t.Fatalf("GET %s before takedown = %d, want 200", tt.getPath, beforeRec.Code)
+			}
+
 			before := time.Now()
 			rec := postManageRoute(a, "/api/listings/takedown", tt.body)
 			after := time.Now()
