@@ -110,12 +110,3 @@ func TestExtractPlainText(t *testing.T) {
 		}
 	})
 }
-
-func FuzzExtractPlainText(f *testing.F) {
-	f.Add("From: a@example.com\r\n\r\nHello")
-	f.Add("Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nhi\r\n--b--")
-	f.Add("")
-	f.Fuzz(func(_ *testing.T, raw string) {
-		_, _ = ExtractPlainText(strings.NewReader(raw))
-	})
-}

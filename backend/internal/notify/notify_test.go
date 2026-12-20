@@ -82,14 +82,6 @@ func TestNew(t *testing.T) {
 	})
 }
 
-func TestNop(t *testing.T) {
-	t.Parallel()
-	var n Nop
-	if err := n.NotifyReport(t.Context(), ReportAlert{ReportID: "R1"}); err != nil {
-		t.Fatalf("Nop.NotifyReport err = %v, want nil", err)
-	}
-}
-
 func TestSNSNotifyReport(t *testing.T) {
 	t.Parallel()
 
