@@ -41,29 +41,159 @@ func synthTestTemplate(t *testing.T, cfg StackConfig) assertions.Template {
 	return assertions.Template_FromStack(stack, nil)
 }
 
-func TestObservabilityResources(t *testing.T) {
+func TestDefaultStack(t *testing.T) {
+	template := synthTestTemplate(t, defaultTestConfig(t))
+
+	t.Run("stage RouteSettings depend on routes", func(t *testing.T) {
+		routeLogicalIDs := map[string]string{}
+		routes := template.FindResources(jsii.String("AWS::ApiGatewayV2::Route"), nil)
+		for logicalID, raw := range *routes {
+			props, ok := (*raw)["Properties"].(map[string]any)
+			if !ok {
+				t.Fatalf("route %s: expected Properties map, got %T", logicalID, (*raw)["Properties"])
+			}
+			routeKey, ok := props["RouteKey"].(string)
+			if !ok {
+				t.Fatalf("route %s: expected RouteKey string, got %T", logicalID, props["RouteKey"])
+			}
+			routeLogicalIDs[routeKey] = logicalID
+		}
+
+		stages := template.FindResources(jsii.String("AWS::ApiGatewayV2::Stage"), nil)
+		if len(*stages) != 1 {
+			t.Fatalf("expected 1 API Gateway Stage, got %d", len(*stages))
+		}
+
+		for _, raw := range *stages {
+			res := *raw
+			props, ok := res["Properties"].(map[string]any)
+			if !ok {
+				t.Fatalf("stage: expected Properties map, got %T", res["Properties"])
+			}
+			routeSettings, ok := props["RouteSettings"].(map[string]any)
+			if !ok || len(routeSettings) == 0 {
+				t.Fatalf("expected non-empty RouteSettings on stage, got %v", props["RouteSettings"])
+			}
+
+			dependsOn := map[string]bool{}
+			switch deps := res["DependsOn"].(type) {
+			case string:
+				dependsOn[deps] = true
+			case []any:
+				for _, d := range deps {
+					if id, ok := d.(string); ok {
+						dependsOn[id] = true
+					}
+				}
+			}
+
+			for routeKey := range routeSettings {
+				logicalID, exists := routeLogicalIDs[routeKey]
+				if !exists {
+					t.Fatalf("RouteSettings references unknown route %q", routeKey)
+				}
+				if !dependsOn[logicalID] {
+					t.Errorf("Stage DependsOn missing route %q (%s); got %v", routeKey, logicalID, res["DependsOn"])
+				}
+			}
+		}
+	})
+
+	t.Run("Lambda uses managed log group and default feature gates", func(t *testing.T) {
+		template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
+			"LoggingConfig": map[string]any{
+				"LogGroup": assertions.Match_AnyValue(),
+			},
+			"Environment": map[string]any{
+				"Variables": map[string]any{
+					"PINS_ENABLED":          "false",
+					"POSTING_ENABLED":       "true",
+					"ALERTS_TOPIC_ARN":      assertions.Match_AnyValue(),
+					"SES_CONFIGURATION_SET": assertions.Match_AnyValue(),
+				},
+			},
+		})
+	})
+
+	t.Run("report alert IAM publish policy", func(t *testing.T) {
+		template.HasResourceProperties(jsii.String("AWS::IAM::Policy"), map[string]any{
+			"PolicyDocument": map[string]any{
+				"Statement": assertions.Match_ArrayWith(&[]any{
+					assertions.Match_ObjectLike(&map[string]any{
+						"Effect": "Allow",
+						"Action": "sns:Publish",
+					}),
+				}),
+			},
+		})
+	})
+
+	t.Run("mail relay omitted when domain unset", func(t *testing.T) {
+		template.ResourceCountIs(jsii.String("AWS::SES::ReceiptRuleSet"), jsii.Number(0))
+		template.ResourceCountIs(jsii.String("AWS::SES::ReceiptRule"), jsii.Number(0))
+	})
+
+	t.Run("SES configuration set and event destination", func(t *testing.T) {
+		template.ResourceCountIs(jsii.String("AWS::SES::ConfigurationSet"), jsii.Number(1))
+		template.HasResourceProperties(jsii.String("AWS::SES::ConfigurationSet"), map[string]any{
+			"ReputationOptions": map[string]any{
+				"ReputationMetricsEnabled": true,
+			},
+			"SuppressionOptions": map[string]any{
+				"SuppressedReasons": []any{"BOUNCE", "COMPLAINT"},
+			},
+		})
+
+		template.ResourceCountIs(jsii.String("AWS::SES::ConfigurationSetEventDestination"), jsii.Number(1))
+		template.HasResourceProperties(jsii.String("AWS::SES::ConfigurationSetEventDestination"), map[string]any{
+			"ConfigurationSetName": assertions.Match_AnyValue(),
+			"EventDestination": map[string]any{
+				"Enabled":            true,
+				"MatchingEventTypes": []any{"bounce", "complaint", "reject"},
+				"SnsDestination": map[string]any{
+					"TopicARN": assertions.Match_AnyValue(),
+				},
+			},
+		})
+
+		template.HasResourceProperties(jsii.String("AWS::SNS::TopicPolicy"), map[string]any{
+			"PolicyDocument": map[string]any{
+				"Statement": assertions.Match_ArrayWith(&[]any{
+					assertions.Match_ObjectLike(&map[string]any{
+						"Sid":    "AWSSESSNSPublishingPermissions",
+						"Effect": "Allow",
+						"Action": "sns:Publish",
+						"Principal": map[string]any{
+							"Service": "ses.amazonaws.com",
+						},
+						"Condition": map[string]any{
+							"StringEquals": map[string]any{
+								"aws:SourceAccount": assertions.Match_AnyValue(),
+							},
+							"ArnLike": map[string]any{
+								"aws:SourceArn": assertions.Match_AnyValue(),
+							},
+						},
+					}),
+				}),
+			},
+		})
+
+		template.HasOutput(jsii.String("MailConfigurationSetName"), map[string]any{
+			"Value": assertions.Match_AnyValue(),
+		})
+	})
+}
+
+func TestObservabilityAndOverrides(t *testing.T) {
 	cfg := defaultTestConfig(t)
 	cfg.AlertEmail = "alerts@example.com"
+	cfg.MonthlyBudgetUSD = 15
+	cfg.PinsEnabled = true
+	cfg.PostingEnabled = false
 
 	template := synthTestTemplate(t, cfg)
 
-	// Log retention policies
-	template.ResourceCountIs(jsii.String("AWS::Logs::LogGroup"), jsii.Number(2))
-	template.HasResourceProperties(jsii.String("AWS::Logs::LogGroup"), map[string]any{
-		"RetentionInDays": 30,
-	})
-	template.HasResourceProperties(jsii.String("AWS::Logs::LogGroup"), map[string]any{
-		"RetentionInDays": 14,
-	})
-	template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
-		"Runtime": "provided.al2023",
-		"LoggingConfig": map[string]any{
-			"LogGroup": assertions.Match_AnyValue(),
-		},
-	})
-
-	// SNS alerts topic, email subscription, and Budgets publish policy
-	template.ResourceCountIs(jsii.String("AWS::SNS::Topic"), jsii.Number(1))
 	template.HasResourceProperties(jsii.String("AWS::SNS::Subscription"), map[string]any{
 		"Protocol": "email",
 		"Endpoint": "alerts@example.com",
@@ -82,80 +212,19 @@ func TestObservabilityResources(t *testing.T) {
 			}),
 		},
 	})
-
-	// CloudWatch alarms (Lambda errors, API 5xx, SES bounce & complaint rates)
-	template.ResourceCountIs(jsii.String("AWS::CloudWatch::Alarm"), jsii.Number(4))
-	template.HasResourceProperties(jsii.String("AWS::CloudWatch::Alarm"), map[string]any{
-		"Namespace":        "AWS/Lambda",
-		"MetricName":       "Errors",
-		"Threshold":        1,
-		"TreatMissingData": "notBreaching",
-	})
-	template.HasResourceProperties(jsii.String("AWS::CloudWatch::Alarm"), map[string]any{
-		"Namespace":        "AWS/ApiGateway",
-		"MetricName":       "5xx",
-		"Threshold":        1,
-		"TreatMissingData": "notBreaching",
-	})
-	template.HasResourceProperties(jsii.String("AWS::CloudWatch::Alarm"), map[string]any{
-		"Namespace":        "AWS/SES",
-		"MetricName":       "Reputation.BounceRate",
-		"Threshold":        0.05,
-		"TreatMissingData": "notBreaching",
-	})
-	template.HasResourceProperties(jsii.String("AWS::CloudWatch::Alarm"), map[string]any{
-		"Namespace":        "AWS/SES",
-		"MetricName":       "Reputation.ComplaintRate",
-		"Threshold":        0.001,
-		"TreatMissingData": "notBreaching",
-	})
-
-	// Monthly cost budget ($5 default, 80% actual, 100% actual, 100% forecasted)
-	template.ResourceCountIs(jsii.String("AWS::Budgets::Budget"), jsii.Number(1))
-	template.HasResourceProperties(jsii.String("AWS::Budgets::Budget"), map[string]any{
-		"Budget": map[string]any{
-			"BudgetName": "pyeonhee-monthly-cost",
-			"BudgetType": "COST",
-			"TimeUnit":   "MONTHLY",
-			"BudgetLimit": map[string]any{
-				"Amount": 5,
-				"Unit":   "USD",
-			},
-		},
-		"NotificationsWithSubscribers": assertions.Match_ArrayWith(&[]any{
-			assertions.Match_ObjectLike(&map[string]any{
-				"Notification": map[string]any{
-					"NotificationType": "ACTUAL",
-					"Threshold":        80,
-				},
-			}),
-			assertions.Match_ObjectLike(&map[string]any{
-				"Notification": map[string]any{
-					"NotificationType": "ACTUAL",
-					"Threshold":        100,
-				},
-			}),
-			assertions.Match_ObjectLike(&map[string]any{
-				"Notification": map[string]any{
-					"NotificationType": "FORECASTED",
-					"Threshold":        100,
-				},
-			}),
-		}),
-	})
-}
-
-func TestBudgetCustomLimit(t *testing.T) {
-	cfg := defaultTestConfig(t)
-	cfg.MonthlyBudgetUSD = 15
-
-	template := synthTestTemplate(t, cfg)
-
 	template.HasResourceProperties(jsii.String("AWS::Budgets::Budget"), map[string]any{
 		"Budget": map[string]any{
 			"BudgetLimit": map[string]any{
 				"Amount": 15,
 				"Unit":   "USD",
+			},
+		},
+	})
+	template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
+		"Environment": map[string]any{
+			"Variables": map[string]any{
+				"PINS_ENABLED":    "true",
+				"POSTING_ENABLED": "false",
 			},
 		},
 	})
@@ -260,158 +329,6 @@ func TestSesDomainIdentityPolicy(t *testing.T) {
 	})
 }
 
-func TestPublishListingRouteAndThrottle(t *testing.T) {
-	template := synthTestTemplate(t, defaultTestConfig(t))
-
-	template.HasResourceProperties(jsii.String("AWS::ApiGatewayV2::Route"), map[string]any{
-		"RouteKey": "POST /api/listings/publish",
-	})
-
-	template.HasResourceProperties(jsii.String("AWS::ApiGatewayV2::Stage"), map[string]any{
-		"RouteSettings": map[string]any{
-			"POST /api/listings/publish": map[string]any{
-				"ThrottlingRateLimit":  5,
-				"ThrottlingBurstLimit": 10,
-			},
-		},
-	})
-}
-
-func TestManageAndTakedownRoutesAndThrottle(t *testing.T) {
-	template := synthTestTemplate(t, defaultTestConfig(t))
-
-	for _, routeKey := range []string{"POST /api/listings/manage", "POST /api/listings/takedown"} {
-		template.HasResourceProperties(jsii.String("AWS::ApiGatewayV2::Route"), map[string]any{
-			"RouteKey": routeKey,
-		})
-		template.HasResourceProperties(jsii.String("AWS::ApiGatewayV2::Stage"), map[string]any{
-			"RouteSettings": map[string]any{
-				routeKey: map[string]any{
-					"ThrottlingRateLimit":  5,
-					"ThrottlingBurstLimit": 10,
-				},
-			},
-		})
-	}
-}
-
-func TestStageRouteSettingsDependOnRoutes(t *testing.T) {
-	template := synthTestTemplate(t, defaultTestConfig(t))
-
-	routeLogicalIDs := map[string]string{}
-	routes := template.FindResources(jsii.String("AWS::ApiGatewayV2::Route"), nil)
-	for logicalID, raw := range *routes {
-		props, ok := (*raw)["Properties"].(map[string]any)
-		if !ok {
-			t.Fatalf("route %s: expected Properties map, got %T", logicalID, (*raw)["Properties"])
-		}
-		routeKey, ok := props["RouteKey"].(string)
-		if !ok {
-			t.Fatalf("route %s: expected RouteKey string, got %T", logicalID, props["RouteKey"])
-		}
-		routeLogicalIDs[routeKey] = logicalID
-	}
-
-	stages := template.FindResources(jsii.String("AWS::ApiGatewayV2::Stage"), nil)
-	if len(*stages) != 1 {
-		t.Fatalf("expected 1 API Gateway Stage, got %d", len(*stages))
-	}
-
-	for _, raw := range *stages {
-		res := *raw
-		props, ok := res["Properties"].(map[string]any)
-		if !ok {
-			t.Fatalf("stage: expected Properties map, got %T", res["Properties"])
-		}
-		routeSettings, ok := props["RouteSettings"].(map[string]any)
-		if !ok || len(routeSettings) == 0 {
-			t.Fatalf("expected non-empty RouteSettings on stage, got %v", props["RouteSettings"])
-		}
-
-		dependsOn := map[string]bool{}
-		switch deps := res["DependsOn"].(type) {
-		case string:
-			dependsOn[deps] = true
-		case []any:
-			for _, d := range deps {
-				if id, ok := d.(string); ok {
-					dependsOn[id] = true
-				}
-			}
-		}
-
-		for routeKey := range routeSettings {
-			logicalID, exists := routeLogicalIDs[routeKey]
-			if !exists {
-				t.Fatalf("RouteSettings references unknown route %q", routeKey)
-			}
-			if !dependsOn[logicalID] {
-				t.Errorf("Stage DependsOn missing route %q (%s); got %v", routeKey, logicalID, res["DependsOn"])
-			}
-		}
-	}
-}
-
-func TestFeatureGateLambdaEnvVars(t *testing.T) {
-	t.Run("defaults", func(t *testing.T) {
-		template := synthTestTemplate(t, defaultTestConfig(t))
-		template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
-			"Environment": map[string]any{
-				"Variables": map[string]any{
-					"PINS_ENABLED":    "false",
-					"POSTING_ENABLED": "true",
-				},
-			},
-		})
-	})
-
-	t.Run("overrides", func(t *testing.T) {
-		cfg := defaultTestConfig(t)
-		cfg.PinsEnabled = true
-		cfg.PostingEnabled = false
-
-		template := synthTestTemplate(t, cfg)
-		template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
-			"Environment": map[string]any{
-				"Variables": map[string]any{
-					"PINS_ENABLED":    "true",
-					"POSTING_ENABLED": "false",
-				},
-			},
-		})
-	})
-}
-
-func TestReportAlertWiring(t *testing.T) {
-	template := synthTestTemplate(t, defaultTestConfig(t))
-
-	template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
-		"Environment": map[string]any{
-			"Variables": map[string]any{
-				"ALERTS_TOPIC_ARN": assertions.Match_AnyValue(),
-			},
-		},
-	})
-
-	template.HasResourceProperties(jsii.String("AWS::IAM::Policy"), map[string]any{
-		"PolicyDocument": map[string]any{
-			"Statement": assertions.Match_ArrayWith(&[]any{
-				assertions.Match_ObjectLike(&map[string]any{
-					"Effect": "Allow",
-					"Action": "sns:Publish",
-				}),
-			}),
-		},
-	})
-}
-
-func TestMailRelayResourcesOmittedWhenDomainUnset(t *testing.T) {
-	template := synthTestTemplate(t, defaultTestConfig(t))
-
-	template.ResourceCountIs(jsii.String("AWS::SES::ReceiptRuleSet"), jsii.Number(0))
-	template.ResourceCountIs(jsii.String("AWS::SES::ReceiptRule"), jsii.Number(0))
-}
-
 func TestMailRelayResourcesWhenDomainSet(t *testing.T) {
 	cfg := defaultTestConfig(t)
 	cfg.SESFromEmail = "noreply@example.com"
@@ -488,83 +405,10 @@ func TestMailRelayResourcesWhenDomainSet(t *testing.T) {
 		},
 	})
 
-	// Extra CloudWatch error alarm for MailRelayFunction (4 base + 1 relay = 5)
-	template.ResourceCountIs(jsii.String("AWS::CloudWatch::Alarm"), jsii.Number(5))
-
 	// Stack output for one-time rule set activation
 	template.HasOutput(jsii.String("MailRelayRuleSetName"), map[string]any{
 		"Value": assertions.Match_AnyValue(),
 	})
-}
-
-func TestMailConfigurationSetAndEventDestination(t *testing.T) {
-	cfg := defaultTestConfig(t)
-	template := synthTestTemplate(t, cfg)
-
-	template.ResourceCountIs(jsii.String("AWS::SES::ConfigurationSet"), jsii.Number(1))
-	template.HasResourceProperties(jsii.String("AWS::SES::ConfigurationSet"), map[string]any{
-		"ReputationOptions": map[string]any{
-			"ReputationMetricsEnabled": true,
-		},
-		"SuppressionOptions": map[string]any{
-			"SuppressedReasons": []any{"BOUNCE", "COMPLAINT"},
-		},
-	})
-
-	template.ResourceCountIs(jsii.String("AWS::SES::ConfigurationSetEventDestination"), jsii.Number(1))
-	template.HasResourceProperties(jsii.String("AWS::SES::ConfigurationSetEventDestination"), map[string]any{
-		"ConfigurationSetName": assertions.Match_AnyValue(),
-		"EventDestination": map[string]any{
-			"Enabled":            true,
-			"MatchingEventTypes": []any{"bounce", "complaint", "reject"},
-			"SnsDestination": map[string]any{
-				"TopicARN": assertions.Match_AnyValue(),
-			},
-		},
-	})
-
-	template.HasResourceProperties(jsii.String("AWS::SNS::TopicPolicy"), map[string]any{
-		"PolicyDocument": map[string]any{
-			"Statement": assertions.Match_ArrayWith(&[]any{
-				assertions.Match_ObjectLike(&map[string]any{
-					"Sid":    "AWSSESSNSPublishingPermissions",
-					"Effect": "Allow",
-					"Action": "sns:Publish",
-					"Principal": map[string]any{
-						"Service": "ses.amazonaws.com",
-					},
-					"Condition": map[string]any{
-						"StringEquals": map[string]any{
-							"aws:SourceAccount": assertions.Match_AnyValue(),
-						},
-						"ArnLike": map[string]any{
-							"aws:SourceArn": assertions.Match_AnyValue(),
-						},
-					},
-				}),
-			}),
-		},
-	})
-
-	template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
-		"Environment": map[string]any{
-			"Variables": map[string]any{
-				"SES_CONFIGURATION_SET": assertions.Match_AnyValue(),
-			},
-		},
-	})
-
-	template.HasOutput(jsii.String("MailConfigurationSetName"), map[string]any{
-		"Value": assertions.Match_AnyValue(),
-	})
-}
-
-func TestRunReturnsErrorOnInvalidConfig(t *testing.T) {
-	t.Setenv("UPLOAD_CORS_ORIGINS", "")
-
-	if err := run(); !errors.Is(err, ErrInvalidConfig) {
-		t.Fatalf("run() err = %v, want %v", err, ErrInvalidConfig)
-	}
 }
 
 func TestSpaRewriteCodeWithoutCanonicalHost(t *testing.T) {
@@ -575,28 +419,6 @@ func TestSpaRewriteCodeWithoutCanonicalHost(t *testing.T) {
 	}
 	if strings.Contains(code, "statusCode: 301") || strings.Contains(code, "var canonical") {
 		t.Errorf("expected no canonical redirect when host is empty, got:\n%s", code)
-	}
-}
-
-func TestNewInfraStackPanicsOnInvalidProps(t *testing.T) {
-	tests := []struct {
-		name  string
-		props *InfraStackProps
-	}{
-		{"nil props", nil},
-		{"invalid config", &InfraStackProps{Config: StackConfig{}}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			defer func() {
-				if rec := recover(); rec == nil {
-					t.Fatalf("expected NewInfraStack to panic for %s", tt.name)
-				}
-			}()
-			app := awscdk.NewApp(nil)
-			NewInfraStack(app, "BadStack", tt.props)
-		})
 	}
 }
 

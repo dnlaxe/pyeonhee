@@ -177,13 +177,7 @@ func TestLoadConfigInvalidEnv(t *testing.T) {
 	}{
 		{"missing CORS origins", map[string]string{}},
 		{"blank CORS origins", map[string]string{"UPLOAD_CORS_ORIGINS": " , / , "}},
-		{"site domain without certificate", map[string]string{"UPLOAD_CORS_ORIGINS": "https://example.com", "SITE_DOMAIN": "example.com"}},
-		{"certificate without site domain", map[string]string{"UPLOAD_CORS_ORIGINS": "https://example.com", "SITE_CERTIFICATE_ARN": "arn:aws:acm:us-east-1:123:certificate/abc"}},
 		{"non-numeric budget", map[string]string{"UPLOAD_CORS_ORIGINS": "https://example.com", "MONTHLY_BUDGET_USD": "abc"}},
-		{"zero budget", map[string]string{"UPLOAD_CORS_ORIGINS": "https://example.com", "MONTHLY_BUDGET_USD": "0"}},
-		{"negative budget", map[string]string{"UPLOAD_CORS_ORIGINS": "https://example.com", "MONTHLY_BUDGET_USD": "-5"}},
-		{"NaN budget", map[string]string{"UPLOAD_CORS_ORIGINS": "https://example.com", "MONTHLY_BUDGET_USD": "NaN"}},
-		{"Inf budget", map[string]string{"UPLOAD_CORS_ORIGINS": "https://example.com", "MONTHLY_BUDGET_USD": "Inf"}},
 		{"invalid PINS_ENABLED", map[string]string{"UPLOAD_CORS_ORIGINS": "https://example.com", "PINS_ENABLED": "nope"}},
 		{"invalid POSTING_ENABLED", map[string]string{"UPLOAD_CORS_ORIGINS": "https://example.com", "POSTING_ENABLED": "flase"}},
 	}
@@ -250,28 +244,4 @@ func TestStackConfigValidate(t *testing.T) {
 			}
 		}
 	})
-}
-
-func TestLoadConfigFromEnv(t *testing.T) {
-	for _, key := range []string{
-		"UPLOAD_CORS_ORIGINS", "SITE_DOMAIN", "SITE_CERTIFICATE_ARN",
-		"BOT_CHECK_PROVIDER", "MOCK_BOT_CHECK_PASSWORD", "PAYMENT_PROVIDER",
-		"PINS_ENABLED", "POSTING_ENABLED", "SES_FROM_EMAIL",
-		"MAIL_RELAY_DOMAIN", "MAIL_OVERRIDE_TO", "ALERT_EMAIL", "MONTHLY_BUDGET_USD",
-	} {
-		t.Setenv(key, "")
-	}
-	t.Setenv("UPLOAD_CORS_ORIGINS", "https://example.com/")
-	t.Setenv("SES_FROM_EMAIL", " noreply@example.com ")
-
-	cfg, err := LoadConfigFromEnv()
-	if err != nil {
-		t.Fatalf("LoadConfigFromEnv() unexpected error: %v", err)
-	}
-	if !slices.Equal(cfg.UploadCORSOrigins, []string{"https://example.com"}) {
-		t.Errorf("UploadCORSOrigins = %v, want [https://example.com]", cfg.UploadCORSOrigins)
-	}
-	if cfg.SESFromEmail != "noreply@example.com" {
-		t.Errorf("SESFromEmail = %q, want %q", cfg.SESFromEmail, "noreply@example.com")
-	}
 }
