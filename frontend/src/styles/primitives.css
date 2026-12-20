@@ -103,7 +103,7 @@
     font-weight: 600;
     line-height: var(--leading-tight);
     letter-spacing: var(--tracking-section);
-    color: var(--color-bg);
+    color: var(--color-cta-heading);
   }
 
   @media (min-width: 768px) {

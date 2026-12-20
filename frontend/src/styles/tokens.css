@@ -17,6 +17,7 @@
 
   --color-focus: #1d84a6;
   --color-on-accent: #1a1a1a;
+  --color-cta-heading: #ffffff;
   --color-elevated: #ffffff;
   --color-scrim: #000000;
   --color-choice-bg: color-mix(in srgb, var(--color-ink) 50%, transparent);
