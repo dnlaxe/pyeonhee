@@ -1,15 +1,21 @@
 import { useRef, useState } from "react";
 import { suggestedSearches } from "../../config";
-import { SparkleIcon } from "../../shared";
+import {
+  BagIcon,
+  BriefcaseIcon,
+  GridIcon,
+  SparkleIcon,
+  UsersIcon,
+} from "../../shared";
 import { listingKindLabel, type FeedKindFilter } from "../listings/types";
 import { parseKindParam } from "./feedFilters";
 import styles from "./FeedSearchBar.module.css";
 
 const KIND_OPTIONS = [
-  { value: "", label: "All" },
-  { value: "work", label: listingKindLabel.work },
-  { value: "for-sale", label: listingKindLabel["for-sale"] },
-  { value: "service", label: listingKindLabel.service },
+  { value: "", label: "All", Icon: GridIcon },
+  { value: "work", label: listingKindLabel.work, Icon: BriefcaseIcon },
+  { value: "for-sale", label: listingKindLabel["for-sale"], Icon: BagIcon },
+  { value: "service", label: listingKindLabel.service, Icon: UsersIcon },
 ] as const;
 
 type Props = {
@@ -41,17 +47,18 @@ export function FeedSearchBar({
       <div className={styles.inner}>
         <fieldset className={styles.kindRadios}>
           <legend className="sr-only">Filter by type</legend>
-          {KIND_OPTIONS.map((opt) => (
-            <label key={opt.value || "all"} className={styles.kindRadio}>
+          {KIND_OPTIONS.map(({ value, label, Icon }) => (
+            <label key={value || "all"} className={styles.kindRadio}>
               <input
                 type="radio"
                 name="kind-mobile"
-                value={opt.value}
-                checked={kind === opt.value}
-                onChange={() => onKindChange(opt.value)}
+                value={value}
+                checked={kind === value}
+                onChange={() => onKindChange(value)}
                 className="sr-only"
               />
-              <span>{opt.label}</span>
+              <Icon size={18} strokeWidth={1.75} />
+              <span>{label}</span>
             </label>
           ))}
         </fieldset>
