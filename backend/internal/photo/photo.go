@@ -59,6 +59,7 @@ type Upload struct {
 type ObjectClient interface {
 	GetObject(ctx context.Context, params *s3.GetObjectInput, optFns ...func(*s3.Options)) (*s3.GetObjectOutput, error)
 	PutObject(ctx context.Context, params *s3.PutObjectInput, optFns ...func(*s3.Options)) (*s3.PutObjectOutput, error)
+	DeleteObject(ctx context.Context, params *s3.DeleteObjectInput, optFns ...func(*s3.Options)) (*s3.DeleteObjectOutput, error)
 }
 
 type PresignClient interface {
@@ -175,6 +176,20 @@ func (s *Store) Promote(ctx context.Context, mediaKey string) error {
 	})
 	if err != nil {
 		return fmt.Errorf("promote photo: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) Delete(ctx context.Context, mediaKey string) error {
+	if _, err := tmpKeyFor(mediaKey); err != nil {
+		return err
+	}
+	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
+		Bucket: new(s.bucket),
+		Key:    new(mediaKey),
+	})
+	if err != nil {
+		return fmt.Errorf("delete photo: %w", err)
 	}
 	return nil
 }

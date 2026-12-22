@@ -126,6 +126,9 @@ type fakeS3 struct {
 	putBody []byte
 	putErr  error
 
+	deleteIn  *s3.DeleteObjectInput
+	deleteErr error
+
 	presignIn      *s3.PutObjectInput
 	presignExpires time.Duration
 	presignURL     string
@@ -160,6 +163,14 @@ func (f *fakeS3) PutObject(_ context.Context, in *s3.PutObjectInput, _ ...func(*
 		return nil, f.putErr
 	}
 	return &s3.PutObjectOutput{}, nil
+}
+
+func (f *fakeS3) DeleteObject(_ context.Context, in *s3.DeleteObjectInput, _ ...func(*s3.Options)) (*s3.DeleteObjectOutput, error) {
+	f.deleteIn = in
+	if f.deleteErr != nil {
+		return nil, f.deleteErr
+	}
+	return &s3.DeleteObjectOutput{}, nil
 }
 
 func (f *fakeS3) PresignPutObject(_ context.Context, in *s3.PutObjectInput, optFns ...func(*s3.PresignOptions)) (*v4.PresignedHTTPRequest, error) {
@@ -475,6 +486,50 @@ func TestStorePromote(t *testing.T) {
 		st := mustNewStore(t, fake)
 
 		if err := st.Promote(t.Context(), "media/abc.jpg"); !errors.Is(err, boom) || err.Error() == boom.Error() {
+			t.Fatalf("err = %v, want wrapped %v", err, boom)
+		}
+	})
+}
+
+func TestStoreDelete(t *testing.T) {
+	t.Parallel()
+	t.Run("valid media key deletes object", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeS3{}
+		st := mustNewStore(t, fake)
+
+		if err := st.Delete(t.Context(), "media/abc.jpg"); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if fake.deleteIn == nil ||
+			aws.ToString(fake.deleteIn.Bucket) != "test-bucket" ||
+			aws.ToString(fake.deleteIn.Key) != "media/abc.jpg" {
+			t.Fatalf("deleteIn = %+v", fake.deleteIn)
+		}
+	})
+
+	t.Run("invalid keys skip delete", func(t *testing.T) {
+		t.Parallel()
+		bad := []string{"", "media/", "tmp/abc.jpg", "media/sub/a.jpg", "media/../a.jpg", "other/a.jpg"}
+		for _, key := range bad {
+			fake := &fakeS3{}
+			st := mustNewStore(t, fake)
+			if err := st.Delete(t.Context(), key); !errors.Is(err, ErrBadPhoto) {
+				t.Fatalf("Delete(%q) err = %v, want ErrBadPhoto", key, err)
+			}
+			if fake.deleteIn != nil {
+				t.Fatalf("Delete(%q) unexpectedly called DeleteObject", key)
+			}
+		}
+	})
+
+	t.Run("delete error propagates", func(t *testing.T) {
+		t.Parallel()
+		boom := errors.New("delete failed")
+		fake := &fakeS3{deleteErr: boom}
+		st := mustNewStore(t, fake)
+
+		if err := st.Delete(t.Context(), "media/abc.jpg"); !errors.Is(err, boom) || err.Error() == boom.Error() {
 			t.Fatalf("err = %v, want wrapped %v", err, boom)
 		}
 	})

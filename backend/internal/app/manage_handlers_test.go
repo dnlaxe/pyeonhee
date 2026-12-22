@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -171,38 +172,43 @@ func TestTakedownListingRemovesByKind(t *testing.T) {
 	future := time.Now().Add(24 * time.Hour).Unix()
 
 	tests := []struct {
-		name    string
-		st      *fakeStore
-		body    string
-		wantPK  string
-		getPath string
+		name       string
+		st         *fakeStore
+		body       string
+		wantPK     string
+		wantPhotos []string
+		getPath    string
 	}{
 		{
-			name:    "job",
-			st:      &fakeStore{job: &store.WorkItem{ID: "JOB1", Title: "Dev", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}},
-			body:    `{"kind":"work","id":"JOB1","token":"secret-manage-token"}`,
-			wantPK:  store.WorkPK("JOB1"),
-			getPath: "/api/work/JOB1",
+			name:       "job",
+			st:         &fakeStore{job: &store.WorkItem{ID: "JOB1", Title: "Dev", Logo: "media/job.png", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}},
+			body:       `{"kind":"work","id":"JOB1","token":"secret-manage-token"}`,
+			wantPK:     store.WorkPK("JOB1"),
+			wantPhotos: []string{"media/job.png"},
+			getPath:    "/api/work/JOB1",
 		},
 		{
-			name:    "market",
-			st:      &fakeStore{market: &store.ForSaleItem{ID: "M1", Title: "Desk", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}},
-			body:    `{"kind":"for-sale","id":"M1","token":"secret-manage-token"}`,
-			wantPK:  store.ForSalePK("M1"),
-			getPath: "/api/for-sale/M1",
+			name:       "market",
+			st:         &fakeStore{market: &store.ForSaleItem{ID: "M1", Title: "Desk", Images: []string{"media/a.jpg", "media/b.jpg"}, Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}},
+			body:       `{"kind":"for-sale","id":"M1","token":"secret-manage-token"}`,
+			wantPK:     store.ForSalePK("M1"),
+			wantPhotos: []string{"media/a.jpg", "media/b.jpg"},
+			getPath:    "/api/for-sale/M1",
 		},
 		{
-			name:    "service",
-			st:      &fakeStore{service: &store.ServiceItem{ID: "S1", Company: "Clinic", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}},
-			body:    `{"kind":"service","id":"S1","token":"secret-manage-token"}`,
-			wantPK:  store.ServicePK("S1"),
-			getPath: "/api/services/S1",
+			name:       "service",
+			st:         &fakeStore{service: &store.ServiceItem{ID: "S1", Company: "Clinic", Logo: "media/svc.webp", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}},
+			body:       `{"kind":"service","id":"S1","token":"secret-manage-token"}`,
+			wantPK:     store.ServicePK("S1"),
+			wantPhotos: []string{"media/svc.webp"},
+			getPath:    "/api/services/S1",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			a := mustNewApp(t, Config{Store: tt.st})
+			photos := &fakePhotoStore{}
+			a := mustNewApp(t, Config{Store: tt.st, Photos: photos})
 			beforeReq := httptest.NewRequest(http.MethodGet, tt.getPath, nil)
 			beforeRec := httptest.NewRecorder()
 			a.NewRouter().ServeHTTP(beforeRec, beforeReq)
@@ -222,6 +228,9 @@ func TestTakedownListingRemovesByKind(t *testing.T) {
 			}
 			if tt.st.removeCalls != 1 || tt.st.removedPK != tt.wantPK || tt.st.removedHash != hash {
 				t.Fatalf("Remove calls=%d pk=%q hash=%q", tt.st.removeCalls, tt.st.removedPK, tt.st.removedHash)
+			}
+			if !slices.Equal(photos.deleted, tt.wantPhotos) {
+				t.Fatalf("deleted photos = %v, want %v", photos.deleted, tt.wantPhotos)
 			}
 			if _, err := time.Parse(time.RFC3339, tt.st.removedAt); err != nil {
 				t.Fatalf("removedAt %q not RFC3339: %v", tt.st.removedAt, err)
@@ -291,6 +300,39 @@ func TestTakedownListingEdgeCases(t *testing.T) {
 		rec := postManageRoute(mustNewApp(t, Config{Store: st}), "/api/listings/takedown", `{"kind":"work","id":"J1","token":"good-token"}`)
 		if rec.Code != http.StatusInternalServerError {
 			t.Fatalf("status = %d, want 500, body = %q", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("photo delete error still completes takedown for all photos", func(t *testing.T) {
+		st := &fakeStore{market: &store.ForSaleItem{
+			ID:              "M1",
+			Images:          []string{"media/a.jpg", "media/b.jpg"},
+			Status:          store.StatusPublished,
+			ExpiresAt:       future,
+			ManageTokenHash: hash,
+		}}
+		photos := &fakePhotoStore{deleteErr: errors.New("s3 down")}
+		rec := postManageRoute(mustNewApp(t, Config{Store: st, Photos: photos}), "/api/listings/takedown", `{"kind":"for-sale","id":"M1","token":"good-token"}`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200, body = %q", rec.Code, rec.Body.String())
+		}
+		if !slices.Equal(photos.deleted, []string{"media/a.jpg", "media/b.jpg"}) {
+			t.Fatalf("deleted = %v, want all photos attempted", photos.deleted)
+		}
+	})
+
+	t.Run("store error skips photo deletion", func(t *testing.T) {
+		st := &fakeStore{
+			job:       &store.WorkItem{ID: "J1", Logo: "media/logo.png", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash},
+			removeErr: errors.New("dynamo down"),
+		}
+		photos := &fakePhotoStore{}
+		rec := postManageRoute(mustNewApp(t, Config{Store: st, Photos: photos}), "/api/listings/takedown", `{"kind":"work","id":"J1","token":"good-token"}`)
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500, body = %q", rec.Code, rec.Body.String())
+		}
+		if len(photos.deleted) != 0 {
+			t.Fatalf("deleted = %v, want none", photos.deleted)
 		}
 	})
 }

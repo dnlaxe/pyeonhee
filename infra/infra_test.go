@@ -101,6 +101,7 @@ func TestDefaultStack(t *testing.T) {
 
 	t.Run("Lambda uses managed log group and default feature gates", func(t *testing.T) {
 		template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
+			"MemorySize": 512,
 			"LoggingConfig": map[string]any{
 				"LogGroup": assertions.Match_AnyValue(),
 			},
@@ -122,6 +123,25 @@ func TestDefaultStack(t *testing.T) {
 					assertions.Match_ObjectLike(&map[string]any{
 						"Effect": "Allow",
 						"Action": "sns:Publish",
+					}),
+				}),
+			},
+		})
+	})
+
+	t.Run("ApiFunction can delete media objects", func(t *testing.T) {
+		template.HasResourceProperties(jsii.String("AWS::IAM::Policy"), map[string]any{
+			"PolicyDocument": map[string]any{
+				"Statement": assertions.Match_ArrayWith(&[]any{
+					assertions.Match_ObjectLike(&map[string]any{
+						"Effect": "Allow",
+						"Action": "s3:DeleteObject*",
+						"Resource": map[string]any{
+							"Fn::Join": []any{
+								"",
+								assertions.Match_ArrayWith(&[]any{"/media/*"}),
+							},
+						},
 					}),
 				}),
 			},
