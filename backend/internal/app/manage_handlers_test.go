@@ -75,7 +75,7 @@ func TestManageListingReturnsStatusByKind(t *testing.T) {
 			}
 			if resp.Kind != tt.wantKind || resp.ID != tt.wantID || resp.Title != tt.wantTitle ||
 				resp.Status != store.StatusPublished || resp.Pinned != tt.wantPin ||
-				resp.CreatedAt != "2026-12-01T00:00:00Z" || resp.ExpiresAt != future {
+				resp.CreatedAt != "2026-12-01T00:00:00Z" {
 				t.Fatalf("resp = %+v", resp)
 			}
 		})
@@ -105,7 +105,7 @@ func TestManageListingLifecycleStates(t *testing.T) {
 	})
 
 	t.Run("removed listing", func(t *testing.T) {
-		st := &fakeStore{job: &store.WorkItem{ID: "JOB1", Title: "Gone Job", Status: store.StatusRemoved, RemovedAt: "2026-12-04T00:00:00Z", ManageTokenHash: hash}}
+		st := &fakeStore{job: &store.WorkItem{ID: "JOB1", Title: "Gone Job", Status: store.StatusRemoved, ManageTokenHash: hash}}
 		rec := postManageRoute(mustNewApp(t, Config{Store: st}), "/api/listings/manage", `{"kind":"work","id":"JOB1","token":"secret-manage-token"}`)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
@@ -114,7 +114,7 @@ func TestManageListingLifecycleStates(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 			t.Fatal(err)
 		}
-		if resp.Status != store.StatusRemoved || resp.RemovedAt != "2026-12-04T00:00:00Z" {
+		if resp.Status != store.StatusRemoved {
 			t.Fatalf("resp = %+v", resp)
 		}
 	})

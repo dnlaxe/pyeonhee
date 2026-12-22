@@ -8,16 +8,15 @@ import (
 )
 
 type WorkResponse struct {
-	ID          string       `json:"id"`
-	Title       string       `json:"title"`
-	Location    string       `json:"location"`
-	Description string       `json:"description"`
-	Tags        []string     `json:"tags"`
-	Logo        string       `json:"logo,omitempty"`
-	Pinned      bool         `json:"pinned"`
-	Email       string       `json:"email,omitempty"`
-	Status      store.Status `json:"status"`
-	CreatedAt   string       `json:"createdAt"`
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	Location    string   `json:"location"`
+	Description string   `json:"description"`
+	Tags        []string `json:"tags"`
+	Logo        string   `json:"logo,omitempty"`
+	Pinned      bool     `json:"pinned"`
+	Email       string   `json:"email,omitempty"`
+	CreatedAt   string   `json:"createdAt"`
 }
 
 type CreateWorkRequest struct {
@@ -48,7 +47,6 @@ func toWorkResponse(item store.WorkItem, now time.Time) WorkResponse {
 		Tags:        tags,
 		Logo:        item.Logo,
 		Pinned:      isListingPinned(item.Pinned, item.PinnedUntil, now),
-		Status:      item.Status,
 		CreatedAt:   item.CreatedAt,
 	}
 	if item.EmailOption == store.EmailOptionShow {

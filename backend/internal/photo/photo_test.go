@@ -168,7 +168,7 @@ func TestStorePresignUpload(t *testing.T) {
 		if !strings.HasPrefix(mediaKey, MediaPrefix) || !strings.HasSuffix(mediaKey, ".jpg") {
 			t.Fatalf("mediaKey = %q, want media/*.jpg", mediaKey)
 		}
-		if upload.Key != mediaKey || upload.UploadURL != "https://s3.example/signed-put" {
+		if upload.UploadURL != "https://s3.example/signed-put" {
 			t.Fatalf("upload = %+v", upload)
 		}
 		if fake.presignIn == nil {

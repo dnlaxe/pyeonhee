@@ -15,7 +15,6 @@ import (
 )
 
 type fakeDB struct {
-	DynamoDB
 	get       *dynamodb.GetItemInput
 	item      map[string]types.AttributeValue
 	put       *dynamodb.PutItemInput
@@ -506,7 +505,7 @@ func TestPutRelay(t *testing.T) {
 			ListingKind:  EntityForSale,
 			ListingID:    "M1",
 			ListingTitle: "Used Bike",
-			ListingURL:   "https://pyeonhee.com/market/M1",
+			ListingURL:   "https://pyeonhee.com/for-sale/M1",
 			SenderEmail:  "alice@example.com",
 			PosterEmail:  " Bob@Example.com ",
 			CreatedAt:    "2026-12-07T00:00:00Z",
@@ -527,7 +526,7 @@ func TestPutRelay(t *testing.T) {
 			str(db.put.Item["entityType"]) != string(EntityRelay) ||
 			str(db.put.Item["posterEmail"]) != "bob@example.com" ||
 			str(db.put.Item["senderEmail"]) != "alice@example.com" ||
-			str(db.put.Item["listingUrl"]) != "https://pyeonhee.com/market/M1" ||
+			str(db.put.Item["listingUrl"]) != "https://pyeonhee.com/for-sale/M1" ||
 			str(db.put.Item["ttl"]) != "1800000000" {
 			t.Fatalf("put item = %v", db.put.Item)
 		}
@@ -556,7 +555,7 @@ func TestClaimRelay(t *testing.T) {
 		ListingKind:  EntityForSale,
 		ListingID:    "M1",
 		ListingTitle: "Used Bike",
-		ListingURL:   "https://pyeonhee.com/market/M1",
+		ListingURL:   "https://pyeonhee.com/for-sale/M1",
 		SenderEmail:  "alice@example.com",
 		PosterEmail:  "bob@example.com",
 		CreatedAt:    "2026-12-07T00:00:00Z",

@@ -7,7 +7,6 @@ type PhotoSpec = {
 };
 
 type PhotoUpload = {
-  key: string;
   uploadUrl: string;
 };
 

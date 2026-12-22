@@ -35,7 +35,7 @@ type Mock struct {
 	Password string
 }
 
-func (m Mock) Verify(ctx context.Context, token string) error {
+func (m Mock) Verify(_ context.Context, token string) error {
 	if m.Password == "" {
 		return ErrNotConfigured
 	}

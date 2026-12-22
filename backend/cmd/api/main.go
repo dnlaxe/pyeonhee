@@ -99,7 +99,6 @@ func main() {
 		Mail:            mailer,
 		Notifier:        notifier,
 		Logger:          logger,
-		CORSOrigins:     cfg.CORSOrigins,
 		SiteURL:         cfg.SiteURL,
 		MailRelayDomain: cfg.MailRelayDomain,
 		PinsEnabled:     cfg.PinsEnabled,

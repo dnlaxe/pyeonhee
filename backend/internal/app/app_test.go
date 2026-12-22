@@ -20,7 +20,6 @@ import (
 )
 
 type fakeStore struct {
-	Store
 	listings    store.PublishedListings
 	listingsErr error
 
@@ -540,7 +539,7 @@ func (f *fakePhotoStore) PresignUpload(_ context.Context, spec photo.Spec) (stri
 	f.next++
 	ext, _ := spec.Validate()
 	key := photo.MediaPrefix + "p" + string(rune('0'+f.next)) + "." + ext
-	return key, photo.Upload{Key: key, UploadURL: "https://s3.example/tmp/" + key}, nil
+	return key, photo.Upload{UploadURL: "https://s3.example/tmp/" + key}, nil
 }
 
 func (f *fakePhotoStore) CheckUpload(_ context.Context, mediaKey string) error {
@@ -593,7 +592,9 @@ func TestCreateMarketPresignsPhotosOnce(t *testing.T) {
 	if resp.ID == "" || len(resp.Uploads) != 2 {
 		t.Fatalf("resp = %+v", resp)
 	}
-	if st.market == nil || len(st.market.Images) != 2 || st.market.Images[0] != resp.Uploads[0].Key {
+	if st.market == nil || len(st.market.Images) != 2 ||
+		st.market.Images[0] != "media/p1.jpg" ||
+		resp.Uploads[0].UploadURL != "https://s3.example/tmp/media/p1.jpg" {
 		t.Fatalf("saved market = %+v", st.market)
 	}
 	if st.market.TTL == 0 {

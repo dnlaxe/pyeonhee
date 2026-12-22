@@ -8,21 +8,20 @@ import (
 )
 
 type ServiceResponse struct {
-	ID        string       `json:"id"`
-	Company   string       `json:"company"`
-	Location  string       `json:"location"`
-	Address   string       `json:"address,omitempty"`
-	Logo      string       `json:"logo"`
-	Blurb     string       `json:"blurb"`
-	Contact   string       `json:"contact,omitempty"`
-	Webpage   string       `json:"webpage,omitempty"`
-	KakaoTalk string       `json:"kakaoTalk,omitempty"`
-	WhatsApp  string       `json:"whatsApp,omitempty"`
-	Instagram string       `json:"instagram,omitempty"`
-	Tags      []string     `json:"tags"`
-	Pinned    bool         `json:"pinned"`
-	Status    store.Status `json:"status"`
-	CreatedAt string       `json:"createdAt"`
+	ID        string   `json:"id"`
+	Company   string   `json:"company"`
+	Location  string   `json:"location"`
+	Address   string   `json:"address,omitempty"`
+	Logo      string   `json:"logo"`
+	Blurb     string   `json:"blurb"`
+	Contact   string   `json:"contact,omitempty"`
+	Webpage   string   `json:"webpage,omitempty"`
+	KakaoTalk string   `json:"kakaoTalk,omitempty"`
+	WhatsApp  string   `json:"whatsApp,omitempty"`
+	Instagram string   `json:"instagram,omitempty"`
+	Tags      []string `json:"tags"`
+	Pinned    bool     `json:"pinned"`
+	CreatedAt string   `json:"createdAt"`
 }
 
 type CreateServiceRequest struct {
@@ -61,7 +60,6 @@ func toServiceResponse(item store.ServiceItem, now time.Time) ServiceResponse {
 		Instagram: item.Instagram,
 		Tags:      tags,
 		Pinned:    isListingPinned(item.Pinned, item.PinnedUntil, now),
-		Status:    item.Status,
 		CreatedAt: item.CreatedAt,
 	}
 }

@@ -97,7 +97,7 @@ func TestNewEmptyFromReturnsNop(t *testing.T) {
 func TestNop(t *testing.T) {
 	t.Parallel()
 	var n Nop
-	if err := n.SendPublished(t.Context(), "a@example.com", "Title", "https://example.com", "https://example.com/manage/job/1?token=secret"); err != nil {
+	if err := n.SendPublished(t.Context(), "a@example.com", "Title", "https://example.com", "https://example.com/manage/work/1?token=secret"); err != nil {
 		t.Fatalf("SendPublished err = %v, want nil", err)
 	}
 	if err := n.SendContact(t.Context(), "a@example.com", "b@example.com", "Title", "https://example.com", "hi"); !errors.Is(err, ErrNotConfigured) {
@@ -115,7 +115,7 @@ func TestSESSendPublished(t *testing.T) {
 		fake := &fakeSES{}
 		s := mustNewSES(t, fake, "noreply@example.com")
 
-		manageURL := "https://example.com/manage/job/1?token=secret123"
+		manageURL := "https://example.com/manage/work/1?token=secret123"
 		err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/work/1", manageURL)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -166,7 +166,7 @@ func TestSESSendPublished(t *testing.T) {
 		fake := &fakeSES{}
 		s := mustNewSES(t, fake, "noreply@example.com")
 
-		if err := s.SendPublished(t.Context(), "", "Go Engineer", "https://example.com/work/1", "https://example.com/manage/job/1?token=secret123"); err != nil {
+		if err := s.SendPublished(t.Context(), "", "Go Engineer", "https://example.com/work/1", "https://example.com/manage/work/1?token=secret123"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if fake.in != nil {
@@ -180,7 +180,7 @@ func TestSESSendPublished(t *testing.T) {
 		fake := &fakeSES{err: boom}
 		s := mustNewSES(t, fake, "noreply@example.com")
 
-		err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/work/1", "https://example.com/manage/job/1?token=secret123")
+		err := s.SendPublished(t.Context(), "poster@example.com", "Go Engineer", "https://example.com/work/1", "https://example.com/manage/work/1?token=secret123")
 		if !errors.Is(err, boom) || err.Error() == boom.Error() {
 			t.Fatalf("err = %v, want wrapped %v", err, boom)
 		}
