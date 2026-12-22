@@ -328,6 +328,22 @@ func TestConfirmPromotesPhotos(t *testing.T) {
 	}
 }
 
+func TestConfirmRejectsBadPhotoOnPromote(t *testing.T) {
+	t.Parallel()
+	job := storedJob(store.StatusPending, "ORDER1")
+	job.Logo = "media/logo.png"
+	st := &fakeStore{job: job}
+	photos := &fakePhotoStore{promoteErr: photo.ErrBadPhoto}
+
+	rec := postConfirm(t, st, photos, goodConfirm)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want %d, body = %q", rec.Code, http.StatusUnprocessableEntity, rec.Body.String())
+	}
+	if st.published {
+		t.Fatal("job published despite bad photo")
+	}
+}
+
 func TestConfirmRejects(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

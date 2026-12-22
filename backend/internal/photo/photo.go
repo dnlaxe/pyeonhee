@@ -1,10 +1,12 @@
 package photo
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -18,6 +20,8 @@ const (
 	MediaPrefix          = "media/"
 	TmpPrefix            = "tmp/"
 	MaxBytes             = 2 << 20
+	MaxDimension         = 6000
+	MaxPixels            = 20_000_000
 	DefaultPresignExpiry = 5 * time.Minute
 )
 
@@ -53,8 +57,8 @@ type Upload struct {
 }
 
 type ObjectClient interface {
-	HeadObject(ctx context.Context, params *s3.HeadObjectInput, optFns ...func(*s3.Options)) (*s3.HeadObjectOutput, error)
-	CopyObject(ctx context.Context, params *s3.CopyObjectInput, optFns ...func(*s3.Options)) (*s3.CopyObjectOutput, error)
+	GetObject(ctx context.Context, params *s3.GetObjectInput, optFns ...func(*s3.Options)) (*s3.GetObjectOutput, error)
+	PutObject(ctx context.Context, params *s3.PutObjectInput, optFns ...func(*s3.Options)) (*s3.PutObjectOutput, error)
 }
 
 type PresignClient interface {
@@ -135,45 +139,77 @@ func (s *Store) PresignUpload(ctx context.Context, spec Spec) (string, Upload, e
 }
 
 func (s *Store) CheckUpload(ctx context.Context, mediaKey string) error {
-	tmpKey, err := tmpKeyFor(mediaKey)
+	wantFormat, err := formatForKey(mediaKey)
 	if err != nil {
 		return err
 	}
-	out, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{
-		Bucket: new(s.bucket),
-		Key:    new(tmpKey),
-	})
+	raw, err := s.fetchTmpObject(ctx, mediaKey)
 	if err != nil {
-		if _, ok := errors.AsType[*types.NotFound](err); ok {
-			return ErrBadPhoto
-		}
-		return fmt.Errorf("head uploaded photo: %w", err)
+		return err
 	}
-	ext, ok := contentTypeExt[aws.ToString(out.ContentType)]
-	if !ok || !strings.HasSuffix(tmpKey, "."+ext) {
-		return ErrBadPhoto
-	}
-	n := aws.ToInt64(out.ContentLength)
-	if n < 1 || n > MaxBytes {
-		return ErrBadPhoto
+	if _, err := validateAndDecode(raw, wantFormat); err != nil {
+		return err
 	}
 	return nil
 }
 
 func (s *Store) Promote(ctx context.Context, mediaKey string) error {
-	tmpKey, err := tmpKeyFor(mediaKey)
+	wantFormat, err := formatForKey(mediaKey)
 	if err != nil {
 		return err
 	}
-	_, err = s.client.CopyObject(ctx, &s3.CopyObjectInput{
-		Bucket:     new(s.bucket),
-		CopySource: new(s.bucket + "/" + tmpKey),
-		Key:        new(mediaKey),
+	raw, err := s.fetchTmpObject(ctx, mediaKey)
+	if err != nil {
+		return err
+	}
+	clean, contentType, err := sanitizeImage(raw, wantFormat)
+	if err != nil {
+		return err
+	}
+	_, err = s.client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket:        new(s.bucket),
+		Key:           new(mediaKey),
+		Body:          bytes.NewReader(clean),
+		ContentType:   new(contentType),
+		ContentLength: new(int64(len(clean))),
 	})
 	if err != nil {
 		return fmt.Errorf("promote photo: %w", err)
 	}
 	return nil
+}
+
+func (s *Store) fetchTmpObject(ctx context.Context, mediaKey string) ([]byte, error) {
+	tmpKey, err := tmpKeyFor(mediaKey)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: new(s.bucket),
+		Key:    new(tmpKey),
+	})
+	if err != nil {
+		if _, ok := errors.AsType[*types.NoSuchKey](err); ok {
+			return nil, ErrBadPhoto
+		}
+		if _, ok := errors.AsType[*types.NotFound](err); ok {
+			return nil, ErrBadPhoto
+		}
+		return nil, fmt.Errorf("get uploaded photo: %w", err)
+	}
+	defer func() { _ = out.Body.Close() }()
+
+	if out.ContentLength != nil && (*out.ContentLength < 1 || *out.ContentLength > MaxBytes) {
+		return nil, ErrBadPhoto
+	}
+	data, err := io.ReadAll(io.LimitReader(out.Body, MaxBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read uploaded photo: %w", err)
+	}
+	if len(data) < 1 || len(data) > MaxBytes {
+		return nil, ErrBadPhoto
+	}
+	return data, nil
 }
 
 func tmpKeyFor(mediaKey string) (string, error) {

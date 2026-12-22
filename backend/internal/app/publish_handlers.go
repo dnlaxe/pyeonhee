@@ -205,6 +205,10 @@ func (a *App) promoteListingPhotos(ctx context.Context, w http.ResponseWriter, o
 	}
 	for _, key := range photos {
 		if err := a.photos.Promote(ctx, key); err != nil {
+			if errors.Is(err, photo.ErrBadPhoto) {
+				http.Error(w, "photo upload invalid", http.StatusUnprocessableEntity)
+				return false
+			}
 			a.writeInternalError(ctx, w, op+": promote photo", err)
 			return false
 		}

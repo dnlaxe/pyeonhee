@@ -15,6 +15,7 @@ require (
 	github.com/awslabs/aws-lambda-go-api-proxy v0.16.2
 	github.com/go-chi/cors v1.2.2
 	github.com/jhillyerd/enmime v1.3.0
+	golang.org/x/image v0.49.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 

@@ -1,8 +1,16 @@
 package photo
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
+	"hash/crc32"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -109,12 +117,14 @@ func TestTmpKeyFor(t *testing.T) {
 }
 
 type fakeS3 struct {
-	headIn  *s3.HeadObjectInput
-	headOut *s3.HeadObjectOutput
-	headErr error
+	getIn     *s3.GetObjectInput
+	getBody   []byte
+	getLength *int64
+	getErr    error
 
-	copyIn  *s3.CopyObjectInput
-	copyErr error
+	putIn   *s3.PutObjectInput
+	putBody []byte
+	putErr  error
 
 	presignIn      *s3.PutObjectInput
 	presignExpires time.Duration
@@ -122,20 +132,34 @@ type fakeS3 struct {
 	presignErr     error
 }
 
-func (f *fakeS3) HeadObject(_ context.Context, in *s3.HeadObjectInput, _ ...func(*s3.Options)) (*s3.HeadObjectOutput, error) {
-	f.headIn = in
-	if f.headErr != nil {
-		return nil, f.headErr
+func (f *fakeS3) GetObject(_ context.Context, in *s3.GetObjectInput, _ ...func(*s3.Options)) (*s3.GetObjectOutput, error) {
+	f.getIn = in
+	if f.getErr != nil {
+		return nil, f.getErr
 	}
-	return f.headOut, nil
+	length := int64(len(f.getBody))
+	if f.getLength != nil {
+		length = *f.getLength
+	}
+	return &s3.GetObjectOutput{
+		Body:          io.NopCloser(bytes.NewReader(f.getBody)),
+		ContentLength: new(length),
+	}, nil
 }
 
-func (f *fakeS3) CopyObject(_ context.Context, in *s3.CopyObjectInput, _ ...func(*s3.Options)) (*s3.CopyObjectOutput, error) {
-	f.copyIn = in
-	if f.copyErr != nil {
-		return nil, f.copyErr
+func (f *fakeS3) PutObject(_ context.Context, in *s3.PutObjectInput, _ ...func(*s3.Options)) (*s3.PutObjectOutput, error) {
+	f.putIn = in
+	if in.Body != nil {
+		data, err := io.ReadAll(in.Body)
+		if err != nil {
+			return nil, err
+		}
+		f.putBody = data
 	}
-	return &s3.CopyObjectOutput{}, nil
+	if f.putErr != nil {
+		return nil, f.putErr
+	}
+	return &s3.PutObjectOutput{}, nil
 }
 
 func (f *fakeS3) PresignPutObject(_ context.Context, in *s3.PutObjectInput, optFns ...func(*s3.PresignOptions)) (*v4.PresignedHTTPRequest, error) {
@@ -221,27 +245,34 @@ func TestStorePresignUpload(t *testing.T) {
 
 func TestStoreCheckUpload(t *testing.T) {
 	t.Parallel()
-	t.Run("valid upload", func(t *testing.T) {
-		t.Parallel()
-		fake := &fakeS3{
-			headOut: &s3.HeadObjectOutput{
-				ContentType:   new("image/jpeg"),
-				ContentLength: new(int64(2048)),
-			},
-		}
-		st := mustNewStore(t, fake)
+	validUploads := []struct {
+		name string
+		key  string
+		body []byte
+	}{
+		{"valid jpeg", "media/abc.jpg", makeTestJPEG(t, 4, 2)},
+		{"valid png", "media/abc.png", makeTestPNG(t, 4, 2)},
+		{"valid webp", "media/abc.webp", makeTestWebP(64, 128, 192, 255)},
+	}
+	for _, tt := range validUploads {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			fake := &fakeS3{getBody: tt.body}
+			st := mustNewStore(t, fake)
 
-		if err := st.CheckUpload(t.Context(), "media/abc.jpg"); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if fake.headIn == nil ||
-			aws.ToString(fake.headIn.Bucket) != "test-bucket" ||
-			aws.ToString(fake.headIn.Key) != "tmp/abc.jpg" {
-			t.Fatalf("headIn = %+v", fake.headIn)
-		}
-	})
+			if err := st.CheckUpload(t.Context(), tt.key); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			wantTmpKey := TmpPrefix + strings.TrimPrefix(tt.key, MediaPrefix)
+			if fake.getIn == nil ||
+				aws.ToString(fake.getIn.Bucket) != "test-bucket" ||
+				aws.ToString(fake.getIn.Key) != wantTmpKey {
+				t.Fatalf("getIn = %+v", fake.getIn)
+			}
+		})
+	}
 
-	t.Run("invalid media key skips head", func(t *testing.T) {
+	t.Run("invalid media key skips get", func(t *testing.T) {
 		t.Parallel()
 		fake := &fakeS3{}
 		st := mustNewStore(t, fake)
@@ -249,14 +280,14 @@ func TestStoreCheckUpload(t *testing.T) {
 		if err := st.CheckUpload(t.Context(), "../evil.jpg"); !errors.Is(err, ErrBadPhoto) {
 			t.Fatalf("err = %v, want ErrBadPhoto", err)
 		}
-		if fake.headIn != nil {
-			t.Fatal("expected HeadObject not to be called")
+		if fake.getIn != nil {
+			t.Fatal("expected GetObject not to be called")
 		}
 	})
 
-	t.Run("not found maps to ErrBadPhoto", func(t *testing.T) {
+	t.Run("no such key maps to ErrBadPhoto", func(t *testing.T) {
 		t.Parallel()
-		fake := &fakeS3{headErr: &types.NotFound{}}
+		fake := &fakeS3{getErr: &types.NoSuchKey{}}
 		st := mustNewStore(t, fake)
 
 		if err := st.CheckUpload(t.Context(), "media/abc.jpg"); !errors.Is(err, ErrBadPhoto) {
@@ -267,7 +298,7 @@ func TestStoreCheckUpload(t *testing.T) {
 	t.Run("unexpected s3 error propagates", func(t *testing.T) {
 		t.Parallel()
 		boom := errors.New("access denied")
-		fake := &fakeS3{headErr: boom}
+		fake := &fakeS3{getErr: boom}
 		st := mustNewStore(t, fake)
 
 		err := st.CheckUpload(t.Context(), "media/abc.jpg")
@@ -276,26 +307,27 @@ func TestStoreCheckUpload(t *testing.T) {
 		}
 	})
 
-	badMeta := []struct {
-		name   string
-		key    string
-		ctype  string
-		length int64
+	badPayloads := []struct {
+		name      string
+		key       string
+		body      []byte
+		getLength *int64
 	}{
-		{"unsupported type", "media/abc.jpg", "image/gif", 100},
-		{"extension mismatch", "media/abc.jpg", "image/png", 100},
-		{"zero bytes", "media/abc.jpg", "image/jpeg", 0},
-		{"too large", "media/abc.jpg", "image/jpeg", MaxBytes + 1},
+		{"html disguised as jpg", "media/abc.jpg", []byte("<html><script>alert(1)</script></html>"), nil},
+		{"svg disguised as png", "media/abc.png", []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`), nil},
+		{"random bytes as webp", "media/abc.webp", []byte("not-a-webp-image"), nil},
+		{"png bytes under jpg key", "media/abc.jpg", makeTestPNG(t, 4, 2), nil},
+		{"jpeg bytes under png key", "media/abc.png", makeTestJPEG(t, 4, 2), nil},
+		{"unsupported key extension", "media/abc.gif", makeTestJPEG(t, 4, 2), nil},
+		{"empty body", "media/abc.jpg", nil, nil},
+		{"content-length exceeds max", "media/abc.jpg", makeTestJPEG(t, 4, 2), new(int64(MaxBytes + 1))},
+		{"body exceeds max", "media/abc.jpg", bytes.Repeat([]byte{0}, MaxBytes+1), new(int64(100))},
+		{"decompression bomb dimensions", "media/abc.png", makeDecompressionBombPNG(MaxDimension+1, 10), nil},
 	}
-	for _, tt := range badMeta {
+	for _, tt := range badPayloads {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			fake := &fakeS3{
-				headOut: &s3.HeadObjectOutput{
-					ContentType:   new(tt.ctype),
-					ContentLength: new(tt.length),
-				},
-			}
+			fake := &fakeS3{getBody: tt.body, getLength: tt.getLength}
 			st := mustNewStore(t, fake)
 
 			if err := st.CheckUpload(t.Context(), tt.key); !errors.Is(err, ErrBadPhoto) {
@@ -307,23 +339,112 @@ func TestStoreCheckUpload(t *testing.T) {
 
 func TestStorePromote(t *testing.T) {
 	t.Parallel()
-	t.Run("valid promote", func(t *testing.T) {
+	t.Run("jpeg strips exif and normalizes orientation", func(t *testing.T) {
 		t.Parallel()
-		fake := &fakeS3{}
+		const gpsSecret = "GPS_HOME_37.5665_126.9780"
+		raw := makeTestJPEGWithEXIF(t, 4, 2, 6, gpsSecret)
+		if !bytes.Contains(raw, []byte(gpsSecret)) {
+			t.Fatal("test fixture missing EXIF marker")
+		}
+		fake := &fakeS3{getBody: raw}
 		st := mustNewStore(t, fake)
 
 		if err := st.Promote(t.Context(), "media/abc.jpg"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if fake.copyIn == nil ||
-			aws.ToString(fake.copyIn.Bucket) != "test-bucket" ||
-			aws.ToString(fake.copyIn.CopySource) != "test-bucket/tmp/abc.jpg" ||
-			aws.ToString(fake.copyIn.Key) != "media/abc.jpg" {
-			t.Fatalf("copyIn = %+v", fake.copyIn)
+		if fake.putIn == nil ||
+			aws.ToString(fake.putIn.Bucket) != "test-bucket" ||
+			aws.ToString(fake.putIn.Key) != "media/abc.jpg" ||
+			aws.ToString(fake.putIn.ContentType) != "image/jpeg" {
+			t.Fatalf("putIn = %+v", fake.putIn)
+		}
+		if bytes.Contains(fake.putBody, []byte(gpsSecret)) || bytes.Contains(fake.putBody, []byte("Exif")) {
+			t.Fatal("promoted JPEG still contains EXIF metadata")
+		}
+		img, err := jpeg.Decode(bytes.NewReader(fake.putBody))
+		if err != nil {
+			t.Fatalf("promoted JPEG invalid: %v", err)
+		}
+		if b := img.Bounds(); b.Dx() != 2 || b.Dy() != 4 {
+			t.Fatalf("promoted bounds = %v, want 2x4", b)
 		}
 	})
 
-	t.Run("invalid media key skips copy", func(t *testing.T) {
+	t.Run("png strips metadata chunks", func(t *testing.T) {
+		t.Parallel()
+		const secret = "PRIVATE_PNG_COMMENT"
+		raw := makeTestPNGWithText(t, 4, 2, secret)
+		if !bytes.Contains(raw, []byte(secret)) {
+			t.Fatal("test fixture missing tEXt chunk")
+		}
+		fake := &fakeS3{getBody: raw}
+		st := mustNewStore(t, fake)
+
+		if err := st.Promote(t.Context(), "media/abc.png"); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if aws.ToString(fake.putIn.ContentType) != "image/png" {
+			t.Fatalf("ContentType = %q, want image/png", aws.ToString(fake.putIn.ContentType))
+		}
+		if bytes.Contains(fake.putBody, []byte(secret)) {
+			t.Fatal("promoted PNG still contains tEXt metadata")
+		}
+		if _, err := png.Decode(bytes.NewReader(fake.putBody)); err != nil {
+			t.Fatalf("promoted PNG invalid: %v", err)
+		}
+	})
+
+	t.Run("opaque webp re-encodes to jpeg", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeS3{getBody: makeTestWebP(64, 128, 192, 255)}
+		st := mustNewStore(t, fake)
+
+		if err := st.Promote(t.Context(), "media/abc.webp"); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if aws.ToString(fake.putIn.ContentType) != "image/jpeg" {
+			t.Fatalf("ContentType = %q, want image/jpeg", aws.ToString(fake.putIn.ContentType))
+		}
+		if _, err := jpeg.Decode(bytes.NewReader(fake.putBody)); err != nil {
+			t.Fatalf("promoted opaque WebP is not valid JPEG: %v", err)
+		}
+	})
+
+	t.Run("transparent webp re-encodes to png preserving alpha", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeS3{getBody: makeTestWebP(64, 128, 192, 128)}
+		st := mustNewStore(t, fake)
+
+		if err := st.Promote(t.Context(), "media/abc.webp"); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if aws.ToString(fake.putIn.ContentType) != "image/png" {
+			t.Fatalf("ContentType = %q, want image/png", aws.ToString(fake.putIn.ContentType))
+		}
+		img, err := png.Decode(bytes.NewReader(fake.putBody))
+		if err != nil {
+			t.Fatalf("promoted transparent WebP is not valid PNG: %v", err)
+		}
+		_, _, _, a := img.At(0, 0).RGBA()
+		if a == 0xffff {
+			t.Fatalf("expected non-opaque alpha, got %#x", a)
+		}
+	})
+
+	t.Run("invalid bytes return ErrBadPhoto without put", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeS3{getBody: []byte("<html>not an image</html>")}
+		st := mustNewStore(t, fake)
+
+		if err := st.Promote(t.Context(), "media/abc.jpg"); !errors.Is(err, ErrBadPhoto) {
+			t.Fatalf("err = %v, want ErrBadPhoto", err)
+		}
+		if fake.putIn != nil {
+			t.Fatal("expected PutObject not to be called")
+		}
+	})
+
+	t.Run("invalid media key skips get and put", func(t *testing.T) {
 		t.Parallel()
 		fake := &fakeS3{}
 		st := mustNewStore(t, fake)
@@ -331,19 +452,186 @@ func TestStorePromote(t *testing.T) {
 		if err := st.Promote(t.Context(), "other/abc.jpg"); !errors.Is(err, ErrBadPhoto) {
 			t.Fatalf("err = %v, want ErrBadPhoto", err)
 		}
-		if fake.copyIn != nil {
-			t.Fatal("expected CopyObject not to be called")
+		if fake.getIn != nil || fake.putIn != nil {
+			t.Fatal("expected GetObject and PutObject not to be called")
 		}
 	})
 
-	t.Run("copy error propagates", func(t *testing.T) {
+	t.Run("get error propagates", func(t *testing.T) {
 		t.Parallel()
-		boom := errors.New("copy failed")
-		fake := &fakeS3{copyErr: boom}
+		boom := errors.New("get failed")
+		fake := &fakeS3{getErr: boom}
 		st := mustNewStore(t, fake)
 
 		if err := st.Promote(t.Context(), "media/abc.jpg"); !errors.Is(err, boom) || err.Error() == boom.Error() {
 			t.Fatalf("err = %v, want wrapped %v", err, boom)
 		}
 	})
+
+	t.Run("put error propagates", func(t *testing.T) {
+		t.Parallel()
+		boom := errors.New("put failed")
+		fake := &fakeS3{getBody: makeTestJPEG(t, 4, 2), putErr: boom}
+		st := mustNewStore(t, fake)
+
+		if err := st.Promote(t.Context(), "media/abc.jpg"); !errors.Is(err, boom) || err.Error() == boom.Error() {
+			t.Fatalf("err = %v, want wrapped %v", err, boom)
+		}
+	})
+}
+
+func makeTestImage(w, h int) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			img.SetRGBA(x, y, color.RGBA{R: uint8(x * 40), G: uint8(y * 80), B: 120, A: 255})
+		}
+	}
+	return img
+}
+
+func makeTestJPEG(t *testing.T, w, h int) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, makeTestImage(w, h), &jpeg.Options{Quality: 85}); err != nil {
+		t.Fatalf("encode jpeg: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func makeTestJPEGWithEXIF(t *testing.T, w, h int, orientation uint16, comment string) []byte {
+	t.Helper()
+	base := makeTestJPEG(t, w, h)
+
+	var tiff bytes.Buffer
+	tiff.WriteString("II")
+	_ = binary.Write(&tiff, binary.LittleEndian, uint16(42))
+	_ = binary.Write(&tiff, binary.LittleEndian, uint32(8))
+	// IFD0: 2 entries (Orientation + ImageDescription) + 4-byte next-IFD pointer (0).
+	_ = binary.Write(&tiff, binary.LittleEndian, uint16(2))
+	// Entry 1: Orientation (0x0112), SHORT (3), count 1, inline value.
+	_ = binary.Write(&tiff, binary.LittleEndian, uint16(0x0112))
+	_ = binary.Write(&tiff, binary.LittleEndian, uint16(3))
+	_ = binary.Write(&tiff, binary.LittleEndian, uint32(1))
+	_ = binary.Write(&tiff, binary.LittleEndian, orientation)
+	_ = binary.Write(&tiff, binary.LittleEndian, uint16(0))
+	// Entry 2: ImageDescription (0x010E), ASCII (2), offset right after IFD0 (8 + 2 + 24 + 4 = 38).
+	commentBytes := append([]byte(comment), 0)
+	_ = binary.Write(&tiff, binary.LittleEndian, uint16(0x010E))
+	_ = binary.Write(&tiff, binary.LittleEndian, uint16(2))
+	_ = binary.Write(&tiff, binary.LittleEndian, uint32(len(commentBytes)))
+	_ = binary.Write(&tiff, binary.LittleEndian, uint32(38))
+	_ = binary.Write(&tiff, binary.LittleEndian, uint32(0))
+	tiff.Write(commentBytes)
+
+	payload := append([]byte("Exif\x00\x00"), tiff.Bytes()...)
+	var out bytes.Buffer
+	out.Write(base[:2]) // SOI (0xFF 0xD8)
+	out.Write([]byte{0xFF, 0xE1})
+	_ = binary.Write(&out, binary.BigEndian, uint16(len(payload)+2))
+	out.Write(payload)
+	out.Write(base[2:])
+	return out.Bytes()
+}
+
+func makeTestPNG(t *testing.T, w, h int) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, makeTestImage(w, h)); err != nil {
+		t.Fatalf("encode png: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func makePNGChunk(typ string, data []byte) []byte {
+	var buf bytes.Buffer
+	_ = binary.Write(&buf, binary.BigEndian, uint32(len(data)))
+	buf.WriteString(typ)
+	buf.Write(data)
+	crc := crc32.NewIEEE()
+	_, _ = crc.Write([]byte(typ))
+	_, _ = crc.Write(data)
+	_ = binary.Write(&buf, binary.BigEndian, crc.Sum32())
+	return buf.Bytes()
+}
+
+func makeTestPNGWithText(t *testing.T, w, h int, secret string) []byte {
+	t.Helper()
+	base := makeTestPNG(t, w, h)
+	const iendLen = 12
+	chunk := makePNGChunk("tEXt", append([]byte("Comment\x00"), []byte(secret)...))
+	var out bytes.Buffer
+	out.Write(base[:len(base)-iendLen])
+	out.Write(chunk)
+	out.Write(base[len(base)-iendLen:])
+	return out.Bytes()
+}
+
+func makeDecompressionBombPNG(w, h int) []byte {
+	var ihdr bytes.Buffer
+	_ = binary.Write(&ihdr, binary.BigEndian, uint32(w))
+	_ = binary.Write(&ihdr, binary.BigEndian, uint32(h))
+	ihdr.Write([]byte{8, 6, 0, 0, 0}) // 8-bit RGBA
+
+	var out bytes.Buffer
+	out.Write([]byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'})
+	out.Write(makePNGChunk("IHDR", ihdr.Bytes()))
+	out.Write(makePNGChunk("IEND", nil))
+	return out.Bytes()
+}
+
+// makeTestWebP constructs a minimal valid 1x1 lossless WebP (VP8L) with RGBA color (r, g, b, a).
+func makeTestWebP(r, g, b, a uint8) []byte {
+	var bits uint64
+	var nbits uint
+	var stream []byte
+	writeBits := func(v uint64, n uint) {
+		bits |= v << nbits
+		nbits += n
+		for nbits >= 8 {
+			stream = append(stream, byte(bits&0xff))
+			bits >>= 8
+			nbits -= 8
+		}
+	}
+	writeBits(0, 1) // has_transform = 0
+	writeBits(0, 1) // color_cache_used = 0
+	writeBits(0, 1) // use_meta_huffman = 0
+	for _, sym := range []uint8{g, r, b, a} {
+		writeBits(1, 1) // simple prefix code
+		writeBits(0, 1) // 1 symbol
+		writeBits(1, 1) // 8-bit symbol
+		writeBits(uint64(sym), 8)
+	}
+	// Distance code: 1 symbol (0) encoded in 1 bit.
+	writeBits(1, 1)
+	writeBits(0, 1)
+	writeBits(0, 1)
+	writeBits(0, 1)
+	if nbits > 0 {
+		stream = append(stream, byte(bits&0xff))
+	}
+
+	var vp8l bytes.Buffer
+	vp8l.WriteByte(0x2f) // VP8L signature
+	var header uint32
+	if a < 255 {
+		header |= 1 << 28 // alpha_is_used
+	}
+	_ = binary.Write(&vp8l, binary.LittleEndian, header)
+	vp8l.Write(stream)
+
+	vp8lBytes := vp8l.Bytes()
+	var out bytes.Buffer
+	out.WriteString("RIFF")
+	riffSize := uint32(4 + 8 + len(vp8lBytes) + (len(vp8lBytes) & 1))
+	_ = binary.Write(&out, binary.LittleEndian, riffSize)
+	out.WriteString("WEBP")
+	out.WriteString("VP8L")
+	_ = binary.Write(&out, binary.LittleEndian, uint32(len(vp8lBytes)))
+	out.Write(vp8lBytes)
+	if len(vp8lBytes)%2 == 1 {
+		out.WriteByte(0)
+	}
+	return out.Bytes()
 }
