@@ -44,7 +44,7 @@ export function MenuIsland({ open, onClose }: IslandProps) {
               <Link
                 to={l.path}
                 aria-current={isCurrent ? "page" : undefined}
-                className={`${menu.item}${l.accent ? ` ${menu.accentItem}` : ""}`}
+                className={`${menu.item}${l.accent ? ` ${menu.accentItem}` : ""}${l.primary ? ` ${menu.primaryItem}` : ""}`}
                 onClick={handleClick}
               >
                 {l.label}

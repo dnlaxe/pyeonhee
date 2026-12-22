@@ -1,13 +1,12 @@
 import { AppError, throwIfNotOk } from "../../lib/httpError";
 import type { ListingKind } from "../listings/types";
 
-export type PhotoSpec = {
+type PhotoSpec = {
   contentType: string;
   contentLength: number;
 };
 
-export type PhotoUpload = {
-  key: string;
+type PhotoUpload = {
   uploadUrl: string;
 };
 

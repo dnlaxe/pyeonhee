@@ -59,7 +59,6 @@ func newAPIResources(stack awscdk.Stack, storage storageResources, cfg apiConfig
 	storage.uploadsBucket.GrantPut(fn, jsii.String("tmp/*"))
 	storage.uploadsBucket.GrantRead(fn, jsii.String("tmp/*"))
 	storage.uploadsBucket.GrantPut(fn, jsii.String("media/*"))
-	storage.uploadsBucket.GrantRead(fn, jsii.String("media/*"))
 	fn.AddEnvironment(jsii.String("UPLOADS_BUCKET"), storage.uploadsBucket.BucketName(), nil)
 
 	httpApi := awsapigatewayv2.NewHttpApi(stack, jsii.String("HttpApi"), &awsapigatewayv2.HttpApiProps{

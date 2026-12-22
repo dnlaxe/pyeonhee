@@ -98,7 +98,7 @@ func (Nop) SendPublished(_ context.Context, _, _, _, _ string) error {
 	return nil
 }
 
-func (Nop) SendContact(ctx context.Context, to, reply, title, link, message string) error {
+func (Nop) SendContact(_ context.Context, _, _, _, _, _ string) error {
 	return ErrNotConfigured
 }
 

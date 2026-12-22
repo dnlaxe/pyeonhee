@@ -4,13 +4,13 @@ import {
   Container,
   ListingLogo,
   Prose,
-  ContactForm,
   TagList,
   formatTimeSince,
   ErrorMessage,
   PinIcon,
   useDocumentTitle,
 } from "../../shared";
+import { ContactForm } from "./ContactForm";
 import { workDetailQueryOptions } from "./queries";
 import { DetailSkeleton } from "./DetailSkeleton";
 import { withLocationTag } from "./tags";

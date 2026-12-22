@@ -18,24 +18,10 @@
     background-color: var(--color-bg);
   }
 
-  .surface-muted {
-    background-color: var(--color-surface);
-  }
-
-  .divider-top {
-    border-top: var(--border-subtle);
-  }
-
   .card-bordered {
     border: var(--border-strong);
     border-radius: var(--radius-sm);
     background-color: var(--color-bg);
-  }
-
-  .card-surface {
-    border: var(--border-subtle);
-    border-radius: var(--radius-sm);
-    background-color: var(--color-surface);
   }
 
   .cta-banner {

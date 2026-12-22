@@ -49,7 +49,6 @@ func (s Spec) Validate() (string, string) {
 }
 
 type Upload struct {
-	Key       string `json:"key"`
 	UploadURL string `json:"uploadUrl"`
 }
 
@@ -132,7 +131,7 @@ func (s *Store) PresignUpload(ctx context.Context, spec Spec) (string, Upload, e
 	if err != nil {
 		return "", Upload{}, fmt.Errorf("presign photo upload: %w", err)
 	}
-	return mediaKey, Upload{Key: mediaKey, UploadURL: out.URL}, nil
+	return mediaKey, Upload{UploadURL: out.URL}, nil
 }
 
 func (s *Store) CheckUpload(ctx context.Context, mediaKey string) error {

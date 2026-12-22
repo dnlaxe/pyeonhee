@@ -136,7 +136,7 @@ export function validateForSale(data: FormData): ForSaleErrors {
     errors.location = "Shorten the location.";
   }
 
-  if (!rules.category.options.includes(category)) {
+  if (!rules.category.options.some((o) => o === category)) {
     errors.category = "Choose a category.";
   }
 
@@ -197,7 +197,7 @@ export function validateService(data: FormData): ServiceErrors {
     errors.company = "Shorten the company name.";
   }
 
-  if (!rules.category.options.includes(category)) {
+  if (!rules.category.options.some((o) => o === category)) {
     errors.category = "Choose a service.";
   }
 

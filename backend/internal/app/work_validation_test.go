@@ -28,7 +28,7 @@ func TestCreateWorkRequestValidate(t *testing.T) {
 		modify    func(r *CreateWorkRequest)
 		wantField string
 	}{
-		{"valid", func(r *CreateWorkRequest) {}, ""},
+		{"valid", func(*CreateWorkRequest) {}, ""},
 		{"missing email", func(r *CreateWorkRequest) { r.Email = "" }, "email"},
 		{"incomplete email", func(r *CreateWorkRequest) { r.Email = "name@" }, "email"},
 		{"email too long", func(r *CreateWorkRequest) { r.Email = strings.Repeat("a", maxEmailLength) + "@b.co" }, "email"},

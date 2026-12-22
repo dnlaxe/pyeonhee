@@ -91,7 +91,7 @@ export function latestFirst(posts: readonly FeedItem[]): FeedItem[] {
   });
 }
 
-export function matchesSearch(item: FeedItem, query: string): boolean {
+function matchesSearch(item: FeedItem, query: string): boolean {
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return true;
 

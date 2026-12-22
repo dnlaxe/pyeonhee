@@ -1,4 +1,7 @@
-import type { ForSaleTag, ServiceTag } from "./constants";
+import type { formRules } from "../../config";
+
+type ForSaleTag = (typeof formRules.forSale.category.options)[number];
+type ServiceTag = (typeof formRules.service.category.options)[number];
 
 export type WorkItem = {
   id: string;
@@ -9,7 +12,6 @@ export type WorkItem = {
   logo?: string;
   email?: string;
   pinned: boolean;
-  status: string;
   createdAt: string;
 };
 

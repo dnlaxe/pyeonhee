@@ -2,7 +2,7 @@ import { richText } from "../../shared";
 import type { Faq, FaqSection } from "./types";
 import styles from "./FaqItem.module.css";
 
-export function FaqItem({ faq }: { faq: Faq }) {
+function FaqItem({ faq }: { faq: Faq }) {
   return (
     <details className={styles.item}>
       <summary className={styles.q}>{faq.question}</summary>

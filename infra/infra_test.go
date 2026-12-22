@@ -500,7 +500,6 @@ func TestCDKNag(t *testing.T) {
 	var report struct {
 		PluginReports []struct {
 			PluginName string `json:"pluginName"`
-			Conclusion string `json:"conclusion"`
 			Violations []struct {
 				RuleName            string `json:"ruleName"`
 				Severity            string `json:"severity"`

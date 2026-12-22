@@ -1,10 +1,10 @@
 import { formRules } from "../../config";
 
-export type KakaoContact =
+type KakaoContact =
   | { kind: "link"; href: string; label: string }
   | { kind: "id"; value: string };
 
-export type ExternalContact = {
+type ExternalContact = {
   href: string;
   label: string;
 };

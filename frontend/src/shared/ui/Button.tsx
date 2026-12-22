@@ -18,7 +18,7 @@ type NativeButtonProps = SharedProps &
     to?: undefined;
   };
 
-export type ButtonProps = LinkButtonProps | NativeButtonProps;
+type ButtonProps = LinkButtonProps | NativeButtonProps;
 
 export function Button(props: ButtonProps) {
   const variant = props.variant ?? "primary";

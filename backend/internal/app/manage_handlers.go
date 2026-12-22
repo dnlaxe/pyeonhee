@@ -26,8 +26,6 @@ type manageListingResponse struct {
 	Status    store.Status     `json:"status"`
 	Pinned    bool             `json:"pinned"`
 	CreatedAt string           `json:"createdAt"`
-	ExpiresAt int64            `json:"expiresAt,omitzero"`
-	RemovedAt string           `json:"removedAt,omitempty"`
 }
 
 type manageListing struct {
@@ -38,7 +36,6 @@ type manageListing struct {
 	pinnedUntil     int64
 	createdAt       string
 	expiresAt       int64
-	removedAt       string
 	manageTokenHash string
 }
 
@@ -66,8 +63,6 @@ func (a *App) manageListing(w http.ResponseWriter, r *http.Request) {
 		Status:    status,
 		Pinned:    status == store.StatusPublished && isListingPinned(listing.pinned, listing.pinnedUntil, now),
 		CreatedAt: listing.createdAt,
-		ExpiresAt: listing.expiresAt,
-		RemovedAt: listing.removedAt,
 	})
 }
 
@@ -170,7 +165,6 @@ func (a *App) getManageListing(ctx context.Context, kind store.EntityType, id st
 			pinnedUntil:     item.PinnedUntil,
 			createdAt:       item.CreatedAt,
 			expiresAt:       item.ExpiresAt,
-			removedAt:       item.RemovedAt,
 			manageTokenHash: item.ManageTokenHash,
 		}, nil
 	case store.EntityForSale:
@@ -186,7 +180,6 @@ func (a *App) getManageListing(ctx context.Context, kind store.EntityType, id st
 			pinnedUntil:     item.PinnedUntil,
 			createdAt:       item.CreatedAt,
 			expiresAt:       item.ExpiresAt,
-			removedAt:       item.RemovedAt,
 			manageTokenHash: item.ManageTokenHash,
 		}, nil
 	case store.EntityService:
@@ -202,7 +195,6 @@ func (a *App) getManageListing(ctx context.Context, kind store.EntityType, id st
 			pinnedUntil:     item.PinnedUntil,
 			createdAt:       item.CreatedAt,
 			expiresAt:       item.ExpiresAt,
-			removedAt:       item.RemovedAt,
 			manageTokenHash: item.ManageTokenHash,
 		}, nil
 	default:

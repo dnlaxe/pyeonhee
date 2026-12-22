@@ -20,7 +20,6 @@ import (
 )
 
 type fakeStore struct {
-	Store
 	listings    store.PublishedListings
 	listingsErr error
 
@@ -211,17 +210,17 @@ func (f *fakeStore) Remove(_ context.Context, pk, manageTokenHash, removedAt str
 		if f.job.Status != store.StatusPublished || f.job.ManageTokenHash != manageTokenHash {
 			return store.ErrNotPublished
 		}
-		f.job.Status, f.job.RemovedAt, f.job.TTL = store.StatusRemoved, removedAt, ttl
+		f.job.Status, f.job.TTL = store.StatusRemoved, ttl
 	case f.market != nil && pk == store.ForSalePK(f.market.ID):
 		if f.market.Status != store.StatusPublished || f.market.ManageTokenHash != manageTokenHash {
 			return store.ErrNotPublished
 		}
-		f.market.Status, f.market.RemovedAt, f.market.TTL = store.StatusRemoved, removedAt, ttl
+		f.market.Status, f.market.TTL = store.StatusRemoved, ttl
 	case f.service != nil && pk == store.ServicePK(f.service.ID):
 		if f.service.Status != store.StatusPublished || f.service.ManageTokenHash != manageTokenHash {
 			return store.ErrNotPublished
 		}
-		f.service.Status, f.service.RemovedAt, f.service.TTL = store.StatusRemoved, removedAt, ttl
+		f.service.Status, f.service.TTL = store.StatusRemoved, ttl
 	default:
 		return store.ErrNotPublished
 	}
@@ -540,7 +539,7 @@ func (f *fakePhotoStore) PresignUpload(_ context.Context, spec photo.Spec) (stri
 	f.next++
 	ext, _ := spec.Validate()
 	key := photo.MediaPrefix + "p" + string(rune('0'+f.next)) + "." + ext
-	return key, photo.Upload{Key: key, UploadURL: "https://s3.example/tmp/" + key}, nil
+	return key, photo.Upload{UploadURL: "https://s3.example/tmp/" + key}, nil
 }
 
 func (f *fakePhotoStore) CheckUpload(_ context.Context, mediaKey string) error {
@@ -593,7 +592,9 @@ func TestCreateMarketPresignsPhotosOnce(t *testing.T) {
 	if resp.ID == "" || len(resp.Uploads) != 2 {
 		t.Fatalf("resp = %+v", resp)
 	}
-	if st.market == nil || len(st.market.Images) != 2 || st.market.Images[0] != resp.Uploads[0].Key {
+	if st.market == nil || len(st.market.Images) != 2 ||
+		st.market.Images[0] != "media/p1.jpg" ||
+		resp.Uploads[0].UploadURL != "https://s3.example/tmp/media/p1.jpg" {
 		t.Fatalf("saved market = %+v", st.market)
 	}
 	if st.market.TTL == 0 {

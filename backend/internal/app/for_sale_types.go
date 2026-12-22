@@ -8,17 +8,16 @@ import (
 )
 
 type ForSaleResponse struct {
-	ID          string       `json:"id"`
-	Title       string       `json:"title"`
-	Location    string       `json:"location"`
-	Price       string       `json:"price"`
-	Description string       `json:"description"`
-	Images      []string     `json:"images"`
-	Tags        []string     `json:"tags"`
-	Email       string       `json:"email,omitempty"`
-	Pinned      bool         `json:"pinned"`
-	Status      store.Status `json:"status"`
-	CreatedAt   string       `json:"createdAt"`
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	Location    string   `json:"location"`
+	Price       string   `json:"price"`
+	Description string   `json:"description"`
+	Images      []string `json:"images"`
+	Tags        []string `json:"tags"`
+	Email       string   `json:"email,omitempty"`
+	Pinned      bool     `json:"pinned"`
+	CreatedAt   string   `json:"createdAt"`
 }
 
 type CreateForSaleRequest struct {
@@ -52,7 +51,6 @@ func toForSaleResponse(item store.ForSaleItem, now time.Time) ForSaleResponse {
 		Images:      images,
 		Tags:        tags,
 		Pinned:      isListingPinned(item.Pinned, item.PinnedUntil, now),
-		Status:      item.Status,
 		CreatedAt:   item.CreatedAt,
 	}
 	if item.EmailOption == store.EmailOptionShow {

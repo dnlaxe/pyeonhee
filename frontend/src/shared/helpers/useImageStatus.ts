@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 
-export type ImageStatus = "empty" | "loading" | "loaded" | "error";
+type ImageStatus = "empty" | "loading" | "loaded" | "error";
 
 export function useImageStatus(url: string) {
   const [result, setResult] = useState<{
