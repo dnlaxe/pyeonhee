@@ -34,7 +34,9 @@ export function FeedSearchBar({
   onSuggestionSelect,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const sentinelRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLElement>(null);
+  const searchBarRef = useRef<HTMLFormElement>(null);
+  const pillsBarRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState(query);
   const [prevQuery, setPrevQuery] = useState(query);
 
@@ -44,23 +46,30 @@ export function FeedSearchBar({
   }
 
   function scrollToFeedTop() {
-    const el = sentinelRef.current;
-    if (!el) return;
-    const { top } = el.getBoundingClientRect();
-    if (top >= 0) return;
+    const bar = barRef.current;
+    const searchBar = searchBarRef.current;
+    const pillsBar = pillsBarRef.current;
+    if (!bar || !searchBar || !pillsBar) return;
+    const offset =
+      getComputedStyle(bar).position === "sticky"
+        ? pillsBar.getBoundingClientRect().bottom -
+          searchBar.getBoundingClientRect().bottom
+        : searchBar.getBoundingClientRect().top < 0
+          ? bar.getBoundingClientRect().top
+          : 0;
+    if (offset >= 0) return;
     const reduced = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
     window.scrollTo({
-      top: Math.max(0, window.scrollY + top),
+      top: Math.max(0, window.scrollY + offset),
       behavior: reduced ? "auto" : "smooth",
     });
   }
 
   return (
     <>
-      <div ref={sentinelRef} className={styles.sentinel} aria-hidden="true" />
-      <search className={styles.bar}>
+      <search ref={barRef} className={styles.bar}>
         <div className={styles.inner}>
           <fieldset className={styles.kindRadios}>
             <legend className="sr-only">Filter by type</legend>
@@ -82,6 +91,7 @@ export function FeedSearchBar({
           </fieldset>
 
           <form
+            ref={searchBarRef}
             className={styles.searchBar}
             onSubmit={(e) => {
               e.preventDefault();
@@ -184,7 +194,7 @@ export function FeedSearchBar({
         </div>
       </search>
 
-      <div className={styles.pillsBar}>
+      <div ref={pillsBarRef} className={styles.pillsBar}>
         <div className={styles.inner}>
           <div className={styles.pills} aria-label="Suggested searches">
             <span className={styles.pillsIcon} aria-hidden>
