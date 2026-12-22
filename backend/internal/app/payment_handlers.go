@@ -174,7 +174,7 @@ func (a *App) confirmPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !a.promoteListingPhotos(r.Context(), w, "confirm", listing.photos) {
+	if !a.promoteListingPhotos(r.Context(), w, "confirm", kind, listing.photos) {
 		return
 	}
 

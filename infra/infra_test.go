@@ -101,6 +101,7 @@ func TestDefaultStack(t *testing.T) {
 
 	t.Run("Lambda uses managed log group and default feature gates", func(t *testing.T) {
 		template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
+			"MemorySize": 512,
 			"LoggingConfig": map[string]any{
 				"LogGroup": assertions.Match_AnyValue(),
 			},
@@ -122,6 +123,157 @@ func TestDefaultStack(t *testing.T) {
 					assertions.Match_ObjectLike(&map[string]any{
 						"Effect": "Allow",
 						"Action": "sns:Publish",
+					}),
+				}),
+			},
+		})
+	})
+
+	t.Run("ApiFunction can delete media objects", func(t *testing.T) {
+		template.HasResourceProperties(jsii.String("AWS::IAM::Policy"), map[string]any{
+			"PolicyDocument": map[string]any{
+				"Statement": assertions.Match_ArrayWith(&[]any{
+					assertions.Match_ObjectLike(&map[string]any{
+						"Effect": "Allow",
+						"Action": "s3:DeleteObject*",
+						"Resource": map[string]any{
+							"Fn::Join": []any{
+								"",
+								assertions.Match_ArrayWith(&[]any{"/media/*"}),
+							},
+						},
+					}),
+				}),
+			},
+		})
+	})
+
+	t.Run("UploadsBucket expires media objects by retention tag and 180d cap", func(t *testing.T) {
+		template.HasResourceProperties(jsii.String("AWS::S3::Bucket"), map[string]any{
+			"LifecycleConfiguration": map[string]any{
+				"Rules": assertions.Match_ArrayWith(&[]any{
+					assertions.Match_ObjectLike(&map[string]any{
+						"Id":               "ExpireMedia14d",
+						"Prefix":           "media/",
+						"ExpirationInDays": 14,
+						"Status":           "Enabled",
+						"TagFilters": []any{
+							map[string]any{"Key": "retention", "Value": "14d"},
+						},
+					}),
+					assertions.Match_ObjectLike(&map[string]any{
+						"Id":               "ExpireMedia60d",
+						"Prefix":           "media/",
+						"ExpirationInDays": 60,
+						"Status":           "Enabled",
+						"TagFilters": []any{
+							map[string]any{"Key": "retention", "Value": "60d"},
+						},
+					}),
+					assertions.Match_ObjectLike(&map[string]any{
+						"Id":               "ExpireMediaMax180d",
+						"Prefix":           "media/",
+						"ExpirationInDays": 180,
+						"Status":           "Enabled",
+					}),
+				}),
+			},
+		})
+	})
+
+	t.Run("ApiFunction can tag media objects", func(t *testing.T) {
+		template.HasResourceProperties(jsii.String("AWS::IAM::Policy"), map[string]any{
+			"PolicyDocument": map[string]any{
+				"Statement": assertions.Match_ArrayWith(&[]any{
+					assertions.Match_ObjectLike(&map[string]any{
+						"Effect": "Allow",
+						"Action": assertions.Match_ArrayWith(&[]any{"s3:PutObjectTagging"}),
+						"Resource": map[string]any{
+							"Fn::Join": []any{
+								"",
+								assertions.Match_ArrayWith(&[]any{"/media/*"}),
+							},
+						},
+					}),
+				}),
+			},
+		})
+	})
+
+	t.Run("CloudFront security headers policies attached to all behaviors", func(t *testing.T) {
+		template.ResourceCountIs(jsii.String("AWS::CloudFront::ResponseHeadersPolicy"), jsii.Number(3))
+
+		commonSecurity := func(referrerPolicy string, csp any) map[string]any {
+			return map[string]any{
+				"ContentSecurityPolicy": map[string]any{
+					"ContentSecurityPolicy": csp,
+					"Override":              true,
+				},
+				"ContentTypeOptions": map[string]any{
+					"Override": true,
+				},
+				"FrameOptions": map[string]any{
+					"FrameOption": "DENY",
+					"Override":    true,
+				},
+				"ReferrerPolicy": map[string]any{
+					"ReferrerPolicy": referrerPolicy,
+					"Override":       true,
+				},
+				"StrictTransportSecurity": map[string]any{
+					"AccessControlMaxAgeSec": 31536000,
+					"IncludeSubdomains":      true,
+					"Override":               true,
+				},
+			}
+		}
+
+		// Site (/*) policy
+		template.HasResourceProperties(jsii.String("AWS::CloudFront::ResponseHeadersPolicy"), map[string]any{
+			"ResponseHeadersPolicyConfig": map[string]any{
+				"SecurityHeadersConfig": commonSecurity(
+					"strict-origin-when-cross-origin",
+					map[string]any{
+						"Fn::Join": []any{
+							"",
+							assertions.Match_ArrayWith(&[]any{
+								"default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' blob:; connect-src 'self' https://",
+								"; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests",
+							}),
+						},
+					},
+				),
+			},
+		})
+
+		// Media (/media/*) policy
+		template.HasResourceProperties(jsii.String("AWS::CloudFront::ResponseHeadersPolicy"), map[string]any{
+			"ResponseHeadersPolicyConfig": map[string]any{
+				"SecurityHeadersConfig": commonSecurity("no-referrer", "default-src 'none'; sandbox"),
+			},
+		})
+
+		// API (/api/*) policy
+		template.HasResourceProperties(jsii.String("AWS::CloudFront::ResponseHeadersPolicy"), map[string]any{
+			"ResponseHeadersPolicyConfig": map[string]any{
+				"SecurityHeadersConfig": commonSecurity("no-referrer", "default-src 'none'; frame-ancestors 'none'"),
+			},
+		})
+
+		// Distribution attaches policies to /*, /media/*, and /api/*
+		template.HasResourceProperties(jsii.String("AWS::CloudFront::Distribution"), map[string]any{
+			"DistributionConfig": map[string]any{
+				"DefaultCacheBehavior": map[string]any{
+					"ResponseHeadersPolicyId": assertions.Match_AnyValue(),
+				},
+				"CacheBehaviors": assertions.Match_ArrayWith(&[]any{
+					assertions.Match_ObjectLike(&map[string]any{
+						"PathPattern":             "/media/*",
+						"ResponseHeadersPolicyId": assertions.Match_AnyValue(),
+					}),
+					assertions.Match_ObjectLike(&map[string]any{
+						"PathPattern":             "/api/*",
+						"ResponseHeadersPolicyId": assertions.Match_AnyValue(),
 					}),
 				}),
 			},
@@ -242,7 +394,8 @@ func TestCustomDomainAndRedirect(t *testing.T) {
 		"DistributionConfig": map[string]any{
 			"Aliases": []any{"example.com", "www.example.com"},
 			"ViewerCertificate": map[string]any{
-				"AcmCertificateArn": certArn,
+				"AcmCertificateArn":      certArn,
+				"MinimumProtocolVersion": "TLSv1.2_2021",
 			},
 		},
 	})
@@ -424,6 +577,8 @@ func TestSpaRewriteCodeWithoutCanonicalHost(t *testing.T) {
 
 func TestCDKNag(t *testing.T) {
 	cfg := defaultTestConfig(t)
+	cfg.SiteDomain = "example.com"
+	cfg.SiteCertificateARN = "arn:aws:acm:us-east-1:123456789012:certificate/test-cert"
 	cfg.AlertEmail = "alerts@example.com"
 	cfg.SESFromEmail = "noreply@example.com"
 	cfg.MailRelayDomain = "reply.example.com"
@@ -479,10 +634,6 @@ func TestCDKNag(t *testing.T) {
 		&awscdk.Acknowledgment{
 			Id:     jsii.String("AwsSolutions-APIG1"),
 			Reason: jsii.String("Deferred: add CloudWatch access logs to HttpApi DefaultStage."),
-		},
-		&awscdk.Acknowledgment{
-			Id:     jsii.String("AwsSolutions-CFR4"),
-			Reason: jsii.String("Deferred: enforce TLS_V1_2_2021 on SiteDistribution when custom domain is set."),
 		},
 	)
 

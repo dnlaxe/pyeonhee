@@ -48,6 +48,23 @@ func newStorageResources(stack awscdk.Stack, uploadCORSOrigins []string) storage
 				Expiration:                          awscdk.Duration_Days(jsii.Number(1)),
 				AbortIncompleteMultipartUploadAfter: awscdk.Duration_Days(jsii.Number(1)),
 			},
+			{
+				Id:         jsii.String("ExpireMedia14d"),
+				Prefix:     jsii.String("media/"),
+				TagFilters: &map[string]any{"retention": "14d"},
+				Expiration: awscdk.Duration_Days(jsii.Number(14)),
+			},
+			{
+				Id:         jsii.String("ExpireMedia60d"),
+				Prefix:     jsii.String("media/"),
+				TagFilters: &map[string]any{"retention": "60d"},
+				Expiration: awscdk.Duration_Days(jsii.Number(60)),
+			},
+			{
+				Id:         jsii.String("ExpireMediaMax180d"),
+				Prefix:     jsii.String("media/"),
+				Expiration: awscdk.Duration_Days(jsii.Number(180)),
+			},
 		},
 		Cors: &[]*awss3.CorsRule{
 			{

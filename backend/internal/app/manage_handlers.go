@@ -37,6 +37,7 @@ type manageListing struct {
 	createdAt       string
 	expiresAt       int64
 	manageTokenHash string
+	photos          []string
 }
 
 func (a *App) manageListing(w http.ResponseWriter, r *http.Request) {
@@ -104,7 +105,19 @@ func (a *App) takedownListing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	a.deleteListingPhotos(r.Context(), req.Kind, listing.id, listing.photos)
 	a.writeJSON(r.Context(), w, http.StatusOK, map[string]store.Status{"status": store.StatusRemoved})
+}
+
+func (a *App) deleteListingPhotos(ctx context.Context, kind store.EntityType, id string, photos []string) {
+	if len(photos) == 0 || a.photos == nil {
+		return
+	}
+	for _, key := range photos {
+		if err := a.photos.Delete(ctx, key); err != nil {
+			a.log.ErrorContext(ctx, "takedown: delete photo failed", "kind", kind, "listing_id", id, "key", key, "err", err)
+		}
+	}
 }
 
 func decodeManageRequest(w http.ResponseWriter, r *http.Request) (manageRequest, string, bool) {
@@ -157,6 +170,10 @@ func (a *App) getManageListing(ctx context.Context, kind store.EntityType, id st
 		if err != nil {
 			return manageListing{}, err
 		}
+		var photos []string
+		if item.Logo != "" {
+			photos = []string{item.Logo}
+		}
 		return manageListing{
 			id:              item.ID,
 			title:           item.Title,
@@ -166,6 +183,7 @@ func (a *App) getManageListing(ctx context.Context, kind store.EntityType, id st
 			createdAt:       item.CreatedAt,
 			expiresAt:       item.ExpiresAt,
 			manageTokenHash: item.ManageTokenHash,
+			photos:          photos,
 		}, nil
 	case store.EntityForSale:
 		item, err := a.store.GetForSale(ctx, id)
@@ -181,11 +199,16 @@ func (a *App) getManageListing(ctx context.Context, kind store.EntityType, id st
 			createdAt:       item.CreatedAt,
 			expiresAt:       item.ExpiresAt,
 			manageTokenHash: item.ManageTokenHash,
+			photos:          item.Images,
 		}, nil
 	case store.EntityService:
 		item, err := a.store.GetService(ctx, id)
 		if err != nil {
 			return manageListing{}, err
+		}
+		var photos []string
+		if item.Logo != "" {
+			photos = []string{item.Logo}
 		}
 		return manageListing{
 			id:              item.ID,
@@ -196,6 +219,7 @@ func (a *App) getManageListing(ctx context.Context, kind store.EntityType, id st
 			createdAt:       item.CreatedAt,
 			expiresAt:       item.ExpiresAt,
 			manageTokenHash: item.ManageTokenHash,
+			photos:          photos,
 		}, nil
 	default:
 		return manageListing{}, store.ErrNotFound

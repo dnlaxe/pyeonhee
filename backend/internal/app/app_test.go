@@ -529,10 +529,14 @@ func TestCreateListingRejectsOversizedBody(t *testing.T) {
 }
 
 type fakePhotoStore struct {
-	next     int
-	checkErr error
-	checked  []string
-	promoted []string
+	next               int
+	checkErr           error
+	promoteErr         error
+	deleteErr          error
+	checked            []string
+	promoted           []string
+	promotedRetentions []photo.Retention
+	deleted            []string
 }
 
 func (f *fakePhotoStore) PresignUpload(_ context.Context, spec photo.Spec) (string, photo.Upload, error) {
@@ -547,9 +551,15 @@ func (f *fakePhotoStore) CheckUpload(_ context.Context, mediaKey string) error {
 	return f.checkErr
 }
 
-func (f *fakePhotoStore) Promote(_ context.Context, mediaKey string) error {
+func (f *fakePhotoStore) Promote(_ context.Context, mediaKey string, retention photo.Retention) error {
 	f.promoted = append(f.promoted, mediaKey)
-	return nil
+	f.promotedRetentions = append(f.promotedRetentions, retention)
+	return f.promoteErr
+}
+
+func (f *fakePhotoStore) Delete(_ context.Context, mediaKey string) error {
+	f.deleted = append(f.deleted, mediaKey)
+	return f.deleteErr
 }
 
 func TestCreateMarketPresignsPhotosOnce(t *testing.T) {

@@ -11,19 +11,7 @@
       href="https://fonts.googleapis.com/css2?family=Lexend+Deca:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600&display=swap"
     />
     <title>Pyeonhee</title>
-    <script>
-      (function () {
-        try {
-          var t = localStorage.getItem("pyeonhee-theme");
-          if (t !== "dark" && t !== "light") {
-            t = matchMedia("(prefers-color-scheme: dark)").matches
-              ? "dark"
-              : "light";
-          }
-          document.documentElement.dataset.theme = t;
-        } catch (e) {}
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

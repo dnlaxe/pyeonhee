@@ -40,6 +40,7 @@ func newAPIResources(stack awscdk.Stack, storage storageResources, cfg apiConfig
 		Entry:        jsii.String("../backend/cmd/api"),
 		Runtime:      awslambda.Runtime_PROVIDED_AL2023(),
 		Architecture: awslambda.Architecture_ARM_64(),
+		MemorySize:   jsii.Number(512),
 		Timeout:      awscdk.Duration_Seconds(jsii.Number(15)),
 		LogGroup:     fnLogGroup,
 		Environment: &map[string]*string{
@@ -59,6 +60,7 @@ func newAPIResources(stack awscdk.Stack, storage storageResources, cfg apiConfig
 	storage.uploadsBucket.GrantPut(fn, jsii.String("tmp/*"))
 	storage.uploadsBucket.GrantRead(fn, jsii.String("tmp/*"))
 	storage.uploadsBucket.GrantPut(fn, jsii.String("media/*"))
+	storage.uploadsBucket.GrantDelete(fn, jsii.String("media/*"))
 	fn.AddEnvironment(jsii.String("UPLOADS_BUCKET"), storage.uploadsBucket.BucketName(), nil)
 
 	httpApi := awsapigatewayv2.NewHttpApi(stack, jsii.String("HttpApi"), &awsapigatewayv2.HttpApiProps{
