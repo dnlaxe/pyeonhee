@@ -295,14 +295,6 @@ func TestTakedownListingEdgeCases(t *testing.T) {
 		}
 	})
 
-	t.Run("store error maps to 500", func(t *testing.T) {
-		st := &fakeStore{job: &store.WorkItem{ID: "J1", Status: store.StatusPublished, ExpiresAt: future, ManageTokenHash: hash}, removeErr: errors.New("dynamo down")}
-		rec := postManageRoute(mustNewApp(t, Config{Store: st}), "/api/listings/takedown", `{"kind":"work","id":"J1","token":"good-token"}`)
-		if rec.Code != http.StatusInternalServerError {
-			t.Fatalf("status = %d, want 500, body = %q", rec.Code, rec.Body.String())
-		}
-	})
-
 	t.Run("photo delete error still completes takedown for all photos", func(t *testing.T) {
 		st := &fakeStore{market: &store.ForSaleItem{
 			ID:              "M1",

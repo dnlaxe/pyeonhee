@@ -333,7 +333,7 @@ func TestStoreCheckUpload(t *testing.T) {
 		{"empty body", "media/abc.jpg", nil, nil},
 		{"content-length exceeds max", "media/abc.jpg", makeTestJPEG(t, 4, 2), new(int64(MaxBytes + 1))},
 		{"body exceeds max", "media/abc.jpg", bytes.Repeat([]byte{0}, MaxBytes+1), new(int64(100))},
-		{"decompression bomb dimensions", "media/abc.png", makeDecompressionBombPNG(MaxDimension+1, 10), nil},
+		{"decompression bomb dimensions", "media/abc.png", makeDecompressionBombPNG(maxDimension+1, 10), nil},
 	}
 	for _, tt := range badPayloads {
 		t.Run(tt.name, func(t *testing.T) {
@@ -499,7 +499,7 @@ func TestStorePromote(t *testing.T) {
 			if err := st.Promote(t.Context(), "media/abc.jpg", retention); err != nil {
 				t.Fatalf("Promote(%q) unexpected error: %v", retention, err)
 			}
-			wantTag := RetentionTagKey + "=" + string(retention)
+			wantTag := retentionTagKey + "=" + string(retention)
 			if aws.ToString(fake.putIn.Tagging) != wantTag {
 				t.Fatalf("Tagging = %q, want %q", aws.ToString(fake.putIn.Tagging), wantTag)
 			}

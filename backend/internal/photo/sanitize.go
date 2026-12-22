@@ -20,30 +20,28 @@ var extFormat = map[string]string{
 	".webp": "webp",
 }
 
-func formatForKey(mediaKey string) (string, error) {
-	if _, err := tmpKeyFor(mediaKey); err != nil {
-		return "", err
+func parseMediaKey(mediaKey string) (string, string, error) {
+	tmpKey, err := tmpKeyFor(mediaKey)
+	if err != nil {
+		return "", "", err
 	}
 	format, ok := extFormat[strings.ToLower(path.Ext(mediaKey))]
 	if !ok {
-		return "", ErrBadPhoto
+		return "", "", ErrBadPhoto
 	}
-	return format, nil
+	return tmpKey, format, nil
 }
 
-// validateAndDecode verifies byte size, header dimensions (blocking decompression
-// bombs before allocating pixels), and full image decoding against wantFormat.
+// validateAndDecode verifies header dimensions (blocking decompression bombs
+// before allocating pixels) and full image decoding against wantFormat.
 func validateAndDecode(raw []byte, wantFormat string) (image.Image, error) {
-	if len(raw) < 1 || len(raw) > MaxBytes {
-		return nil, ErrBadPhoto
-	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil || format != wantFormat {
 		return nil, ErrBadPhoto
 	}
 	if cfg.Width < 1 || cfg.Height < 1 ||
-		cfg.Width > MaxDimension || cfg.Height > MaxDimension ||
-		int64(cfg.Width)*int64(cfg.Height) > MaxPixels {
+		cfg.Width > maxDimension || cfg.Height > maxDimension ||
+		int64(cfg.Width)*int64(cfg.Height) > maxPixels {
 		return nil, ErrBadPhoto
 	}
 	img, format, err := image.Decode(bytes.NewReader(raw))

@@ -20,11 +20,11 @@ const (
 	MediaPrefix          = "media/"
 	TmpPrefix            = "tmp/"
 	MaxBytes             = 2 << 20
-	MaxDimension         = 6000
-	MaxPixels            = 20_000_000
 	DefaultPresignExpiry = 5 * time.Minute
 
-	RetentionTagKey = "retention"
+	maxDimension    = 6000
+	maxPixels       = 20_000_000
+	retentionTagKey = "retention"
 )
 
 type Retention string
@@ -159,11 +159,11 @@ func (s *Store) PresignUpload(ctx context.Context, spec Spec) (string, Upload, e
 }
 
 func (s *Store) CheckUpload(ctx context.Context, mediaKey string) error {
-	wantFormat, err := formatForKey(mediaKey)
+	tmpKey, wantFormat, err := parseMediaKey(mediaKey)
 	if err != nil {
 		return err
 	}
-	raw, err := s.fetchTmpObject(ctx, mediaKey)
+	raw, err := s.fetchTmpObject(ctx, tmpKey)
 	if err != nil {
 		return err
 	}
@@ -177,11 +177,11 @@ func (s *Store) Promote(ctx context.Context, mediaKey string, retention Retentio
 	if !retention.valid() {
 		return fmt.Errorf("%w: unsupported retention %q", ErrInvalidConfig, retention)
 	}
-	wantFormat, err := formatForKey(mediaKey)
+	tmpKey, wantFormat, err := parseMediaKey(mediaKey)
 	if err != nil {
 		return err
 	}
-	raw, err := s.fetchTmpObject(ctx, mediaKey)
+	raw, err := s.fetchTmpObject(ctx, tmpKey)
 	if err != nil {
 		return err
 	}
@@ -195,7 +195,7 @@ func (s *Store) Promote(ctx context.Context, mediaKey string, retention Retentio
 		Body:          bytes.NewReader(clean),
 		ContentType:   new(contentType),
 		ContentLength: new(int64(len(clean))),
-		Tagging:       new(RetentionTagKey + "=" + string(retention)),
+		Tagging:       new(retentionTagKey + "=" + string(retention)),
 	})
 	if err != nil {
 		return fmt.Errorf("promote photo: %w", err)
@@ -217,20 +217,13 @@ func (s *Store) Delete(ctx context.Context, mediaKey string) error {
 	return nil
 }
 
-func (s *Store) fetchTmpObject(ctx context.Context, mediaKey string) ([]byte, error) {
-	tmpKey, err := tmpKeyFor(mediaKey)
-	if err != nil {
-		return nil, err
-	}
+func (s *Store) fetchTmpObject(ctx context.Context, tmpKey string) ([]byte, error) {
 	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{
 		Bucket: new(s.bucket),
 		Key:    new(tmpKey),
 	})
 	if err != nil {
 		if _, ok := errors.AsType[*types.NoSuchKey](err); ok {
-			return nil, ErrBadPhoto
-		}
-		if _, ok := errors.AsType[*types.NotFound](err); ok {
 			return nil, ErrBadPhoto
 		}
 		return nil, fmt.Errorf("get uploaded photo: %w", err)
