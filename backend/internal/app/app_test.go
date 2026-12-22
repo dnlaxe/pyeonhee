@@ -210,17 +210,17 @@ func (f *fakeStore) Remove(_ context.Context, pk, manageTokenHash, removedAt str
 		if f.job.Status != store.StatusPublished || f.job.ManageTokenHash != manageTokenHash {
 			return store.ErrNotPublished
 		}
-		f.job.Status, f.job.RemovedAt, f.job.TTL = store.StatusRemoved, removedAt, ttl
+		f.job.Status, f.job.TTL = store.StatusRemoved, ttl
 	case f.market != nil && pk == store.ForSalePK(f.market.ID):
 		if f.market.Status != store.StatusPublished || f.market.ManageTokenHash != manageTokenHash {
 			return store.ErrNotPublished
 		}
-		f.market.Status, f.market.RemovedAt, f.market.TTL = store.StatusRemoved, removedAt, ttl
+		f.market.Status, f.market.TTL = store.StatusRemoved, ttl
 	case f.service != nil && pk == store.ServicePK(f.service.ID):
 		if f.service.Status != store.StatusPublished || f.service.ManageTokenHash != manageTokenHash {
 			return store.ErrNotPublished
 		}
-		f.service.Status, f.service.RemovedAt, f.service.TTL = store.StatusRemoved, removedAt, ttl
+		f.service.Status, f.service.TTL = store.StatusRemoved, ttl
 	default:
 		return store.ErrNotPublished
 	}
