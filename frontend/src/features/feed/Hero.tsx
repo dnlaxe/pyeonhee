@@ -69,7 +69,7 @@ export function Hero() {
             ?
           </span>
         </h1>
-        <p className={styles.heroBannerJoin}>Join the community!</p>
+        <p className={styles.heroBannerLead}>Join the community!</p>
       </div>
     </div>
   );

@@ -88,12 +88,6 @@
     outline-offset: -2px;
   }
 
-  .item[aria-current="page"] {
-    text-decoration: underline;
-    text-underline-offset: 4px;
-    text-decoration-thickness: 2px;
-  }
-
   .item.accentItem {
     color: var(--color-accent);
   }
@@ -101,6 +95,18 @@
   .item.accentItem:hover {
     background: var(--color-surface);
     color: var(--color-accent-hover);
+  }
+
+  .item.primaryItem {
+    border-radius: var(--radius-lg);
+    background: var(--color-accent);
+    color: var(--color-cta-heading);
+    transition: background-color var(--duration-fast) var(--ease-default);
+  }
+
+  .item.primaryItem:hover {
+    background: var(--color-accent-hover);
+    color: var(--color-cta-heading);
   }
 
   @media (min-width: 640px) {

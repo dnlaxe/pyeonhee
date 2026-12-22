@@ -121,7 +121,7 @@ export function LatestPostsSection({
 
       <div className="surface-bg w-full pt-2 pb-20 max-md:pb-14">
         <Container>
-          <h2 className="heading-section m-0 mt-3 mb-2">Latest Posts</h2>
+          <h2 className="sr-only">Latest Posts</h2>
 
           {isPending ? <ListingCardSkeletonGrid /> : null}
 

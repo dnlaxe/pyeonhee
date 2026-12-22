@@ -268,6 +268,7 @@ type NavLink = {
   path: string;
   label: string;
   accent?: boolean;
+  primary?: boolean;
 };
 
 export const navLinks: NavLink[] = [
@@ -275,7 +276,7 @@ export const navLinks: NavLink[] = [
   { path: "/?kind=work", label: "Work", accent: true },
   { path: "/?kind=for-sale", label: "For Sale", accent: true },
   { path: "/?kind=service", label: "Services", accent: true },
-  { path: "/post", label: "Post" },
+  { path: "/post", label: "Post", primary: true },
   { path: "/faq", label: "FAQ" },
 ];
 
