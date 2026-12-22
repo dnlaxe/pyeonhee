@@ -174,8 +174,6 @@
   position: absolute;
   right: 12px;
   bottom: 12px;
-  left: auto;
-  transform: none;
   margin: 0;
   padding: 6px 12px;
   background: color-mix(in srgb, var(--color-bg) 92%, transparent);
