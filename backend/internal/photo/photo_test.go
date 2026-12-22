@@ -360,13 +360,14 @@ func TestStorePromote(t *testing.T) {
 		fake := &fakeS3{getBody: raw}
 		st := mustNewStore(t, fake)
 
-		if err := st.Promote(t.Context(), "media/abc.jpg"); err != nil {
+		if err := st.Promote(t.Context(), "media/abc.jpg", Retention60d); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if fake.putIn == nil ||
 			aws.ToString(fake.putIn.Bucket) != "test-bucket" ||
 			aws.ToString(fake.putIn.Key) != "media/abc.jpg" ||
-			aws.ToString(fake.putIn.ContentType) != "image/jpeg" {
+			aws.ToString(fake.putIn.ContentType) != "image/jpeg" ||
+			aws.ToString(fake.putIn.Tagging) != "retention=60d" {
 			t.Fatalf("putIn = %+v", fake.putIn)
 		}
 		if bytes.Contains(fake.putBody, []byte(gpsSecret)) || bytes.Contains(fake.putBody, []byte("Exif")) {
@@ -391,7 +392,7 @@ func TestStorePromote(t *testing.T) {
 		fake := &fakeS3{getBody: raw}
 		st := mustNewStore(t, fake)
 
-		if err := st.Promote(t.Context(), "media/abc.png"); err != nil {
+		if err := st.Promote(t.Context(), "media/abc.png", Retention60d); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if aws.ToString(fake.putIn.ContentType) != "image/png" {
@@ -410,7 +411,7 @@ func TestStorePromote(t *testing.T) {
 		fake := &fakeS3{getBody: makeTestWebP(64, 128, 192, 255)}
 		st := mustNewStore(t, fake)
 
-		if err := st.Promote(t.Context(), "media/abc.webp"); err != nil {
+		if err := st.Promote(t.Context(), "media/abc.webp", Retention14d); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if aws.ToString(fake.putIn.ContentType) != "image/jpeg" {
@@ -426,7 +427,7 @@ func TestStorePromote(t *testing.T) {
 		fake := &fakeS3{getBody: makeTestWebP(64, 128, 192, 128)}
 		st := mustNewStore(t, fake)
 
-		if err := st.Promote(t.Context(), "media/abc.webp"); err != nil {
+		if err := st.Promote(t.Context(), "media/abc.webp", Retention14d); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if aws.ToString(fake.putIn.ContentType) != "image/png" {
@@ -447,7 +448,7 @@ func TestStorePromote(t *testing.T) {
 		fake := &fakeS3{getBody: []byte("<html>not an image</html>")}
 		st := mustNewStore(t, fake)
 
-		if err := st.Promote(t.Context(), "media/abc.jpg"); !errors.Is(err, ErrBadPhoto) {
+		if err := st.Promote(t.Context(), "media/abc.jpg", Retention14d); !errors.Is(err, ErrBadPhoto) {
 			t.Fatalf("err = %v, want ErrBadPhoto", err)
 		}
 		if fake.putIn != nil {
@@ -460,7 +461,7 @@ func TestStorePromote(t *testing.T) {
 		fake := &fakeS3{}
 		st := mustNewStore(t, fake)
 
-		if err := st.Promote(t.Context(), "other/abc.jpg"); !errors.Is(err, ErrBadPhoto) {
+		if err := st.Promote(t.Context(), "other/abc.jpg", Retention14d); !errors.Is(err, ErrBadPhoto) {
 			t.Fatalf("err = %v, want ErrBadPhoto", err)
 		}
 		if fake.getIn != nil || fake.putIn != nil {
@@ -474,7 +475,7 @@ func TestStorePromote(t *testing.T) {
 		fake := &fakeS3{getErr: boom}
 		st := mustNewStore(t, fake)
 
-		if err := st.Promote(t.Context(), "media/abc.jpg"); !errors.Is(err, boom) || err.Error() == boom.Error() {
+		if err := st.Promote(t.Context(), "media/abc.jpg", Retention14d); !errors.Is(err, boom) || err.Error() == boom.Error() {
 			t.Fatalf("err = %v, want wrapped %v", err, boom)
 		}
 	})
@@ -485,8 +486,37 @@ func TestStorePromote(t *testing.T) {
 		fake := &fakeS3{getBody: makeTestJPEG(t, 4, 2), putErr: boom}
 		st := mustNewStore(t, fake)
 
-		if err := st.Promote(t.Context(), "media/abc.jpg"); !errors.Is(err, boom) || err.Error() == boom.Error() {
+		if err := st.Promote(t.Context(), "media/abc.jpg", Retention14d); !errors.Is(err, boom) || err.Error() == boom.Error() {
 			t.Fatalf("err = %v, want wrapped %v", err, boom)
+		}
+	})
+
+	t.Run("tags promoted objects by retention tier", func(t *testing.T) {
+		t.Parallel()
+		for _, retention := range []Retention{Retention14d, Retention60d, Retention180d} {
+			fake := &fakeS3{getBody: makeTestJPEG(t, 2, 2)}
+			st := mustNewStore(t, fake)
+			if err := st.Promote(t.Context(), "media/abc.jpg", retention); err != nil {
+				t.Fatalf("Promote(%q) unexpected error: %v", retention, err)
+			}
+			wantTag := RetentionTagKey + "=" + string(retention)
+			if aws.ToString(fake.putIn.Tagging) != wantTag {
+				t.Fatalf("Tagging = %q, want %q", aws.ToString(fake.putIn.Tagging), wantTag)
+			}
+		}
+	})
+
+	t.Run("invalid retention skips get and put", func(t *testing.T) {
+		t.Parallel()
+		for _, bad := range []Retention{"", "7d", "14d&foo=bar"} {
+			fake := &fakeS3{getBody: makeTestJPEG(t, 2, 2)}
+			st := mustNewStore(t, fake)
+			if err := st.Promote(t.Context(), "media/abc.jpg", bad); !errors.Is(err, ErrInvalidConfig) {
+				t.Fatalf("Promote(%q) err = %v, want ErrInvalidConfig", bad, err)
+			}
+			if fake.getIn != nil || fake.putIn != nil {
+				t.Fatalf("Promote(%q) unexpectedly called S3", bad)
+			}
 		}
 	})
 }

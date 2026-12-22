@@ -323,6 +323,9 @@ func TestConfirmPromotesPhotos(t *testing.T) {
 	if !slices.Equal(photos.promoted, []string{"media/logo.png"}) {
 		t.Fatalf("promoted = %v", photos.promoted)
 	}
+	if !slices.Equal(photos.promotedRetentions, []photo.Retention{photo.Retention60d}) {
+		t.Fatalf("promotedRetentions = %v, want [60d]", photos.promotedRetentions)
+	}
 	if !st.published {
 		t.Fatal("job not published")
 	}
@@ -569,6 +572,46 @@ func TestPublishFreeChecksAndPromotesPhotos(t *testing.T) {
 		}
 		if len(photos.promoted) > 0 || st.published {
 			t.Fatalf("should not promote or publish when photo is missing: promoted=%v published=%v", photos.promoted, st.published)
+		}
+	})
+
+	t.Run("promotes each kind with matching retention", func(t *testing.T) {
+		tests := []struct {
+			name           string
+			st             *fakeStore
+			body           string
+			wantRetentions []photo.Retention
+		}{
+			{
+				name:           "for-sale 14d",
+				st:             &fakeStore{market: &store.ForSaleItem{ID: "M1", Images: []string{"media/a.jpg", "media/b.jpg"}, Status: store.StatusPending}},
+				body:           `{"kind":"for-sale","id":"M1"}`,
+				wantRetentions: []photo.Retention{photo.Retention14d, photo.Retention14d},
+			},
+			{
+				name:           "work 60d",
+				st:             &fakeStore{job: &store.WorkItem{ID: "JOB1", Logo: "media/logo.png", Status: store.StatusPending}},
+				body:           `{"kind":"work","id":"JOB1"}`,
+				wantRetentions: []photo.Retention{photo.Retention60d},
+			},
+			{
+				name:           "service 180d",
+				st:             &fakeStore{service: &store.ServiceItem{ID: "S1", Logo: "media/svc.png", Status: store.StatusPending}},
+				body:           `{"kind":"service","id":"S1"}`,
+				wantRetentions: []photo.Retention{photo.Retention180d},
+			},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				photos := &fakePhotoStore{}
+				rec := postPublish(t, tt.st, photos, tt.body)
+				if rec.Code != http.StatusOK {
+					t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+				}
+				if !slices.Equal(photos.promotedRetentions, tt.wantRetentions) {
+					t.Fatalf("promotedRetentions = %v, want %v", photos.promotedRetentions, tt.wantRetentions)
+				}
+			})
 		}
 	})
 }

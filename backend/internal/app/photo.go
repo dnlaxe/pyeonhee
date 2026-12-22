@@ -10,7 +10,7 @@ import (
 type PhotoStore interface {
 	PresignUpload(ctx context.Context, spec photo.Spec) (mediaKey string, upload photo.Upload, err error)
 	CheckUpload(ctx context.Context, mediaKey string) error
-	Promote(ctx context.Context, mediaKey string) error
+	Promote(ctx context.Context, mediaKey string, retention photo.Retention) error
 	Delete(ctx context.Context, mediaKey string) error
 }
 

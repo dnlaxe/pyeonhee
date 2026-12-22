@@ -148,6 +148,58 @@ func TestDefaultStack(t *testing.T) {
 		})
 	})
 
+	t.Run("UploadsBucket expires media objects by retention tag and 180d cap", func(t *testing.T) {
+		template.HasResourceProperties(jsii.String("AWS::S3::Bucket"), map[string]any{
+			"LifecycleConfiguration": map[string]any{
+				"Rules": assertions.Match_ArrayWith(&[]any{
+					assertions.Match_ObjectLike(&map[string]any{
+						"Id":               "ExpireMedia14d",
+						"Prefix":           "media/",
+						"ExpirationInDays": 14,
+						"Status":           "Enabled",
+						"TagFilters": []any{
+							map[string]any{"Key": "retention", "Value": "14d"},
+						},
+					}),
+					assertions.Match_ObjectLike(&map[string]any{
+						"Id":               "ExpireMedia60d",
+						"Prefix":           "media/",
+						"ExpirationInDays": 60,
+						"Status":           "Enabled",
+						"TagFilters": []any{
+							map[string]any{"Key": "retention", "Value": "60d"},
+						},
+					}),
+					assertions.Match_ObjectLike(&map[string]any{
+						"Id":               "ExpireMediaMax180d",
+						"Prefix":           "media/",
+						"ExpirationInDays": 180,
+						"Status":           "Enabled",
+					}),
+				}),
+			},
+		})
+	})
+
+	t.Run("ApiFunction can tag media objects", func(t *testing.T) {
+		template.HasResourceProperties(jsii.String("AWS::IAM::Policy"), map[string]any{
+			"PolicyDocument": map[string]any{
+				"Statement": assertions.Match_ArrayWith(&[]any{
+					assertions.Match_ObjectLike(&map[string]any{
+						"Effect": "Allow",
+						"Action": assertions.Match_ArrayWith(&[]any{"s3:PutObjectTagging"}),
+						"Resource": map[string]any{
+							"Fn::Join": []any{
+								"",
+								assertions.Match_ArrayWith(&[]any{"/media/*"}),
+							},
+						},
+					}),
+				}),
+			},
+		})
+	})
+
 	t.Run("mail relay omitted when domain unset", func(t *testing.T) {
 		template.ResourceCountIs(jsii.String("AWS::SES::ReceiptRuleSet"), jsii.Number(0))
 		template.ResourceCountIs(jsii.String("AWS::SES::ReceiptRule"), jsii.Number(0))

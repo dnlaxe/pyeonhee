@@ -82,7 +82,7 @@ func (a *App) publishListing(w http.ResponseWriter, r *http.Request) {
 	if !a.checkListingPhotos(r.Context(), w, "publish", listing.photos) {
 		return
 	}
-	if !a.promoteListingPhotos(r.Context(), w, "publish", listing.photos) {
+	if !a.promoteListingPhotos(r.Context(), w, "publish", req.Kind, listing.photos) {
 		return
 	}
 
@@ -195,7 +195,20 @@ func (a *App) checkListingPhotos(ctx context.Context, w http.ResponseWriter, op 
 	return true
 }
 
-func (a *App) promoteListingPhotos(ctx context.Context, w http.ResponseWriter, op string, photos []string) bool {
+func photoRetention(kind store.EntityType) photo.Retention {
+	switch kind {
+	case store.EntityForSale:
+		return photo.Retention14d
+	case store.EntityWork:
+		return photo.Retention60d
+	case store.EntityService:
+		return photo.Retention180d
+	default:
+		return ""
+	}
+}
+
+func (a *App) promoteListingPhotos(ctx context.Context, w http.ResponseWriter, op string, kind store.EntityType, photos []string) bool {
 	if len(photos) == 0 {
 		return true
 	}
@@ -203,8 +216,9 @@ func (a *App) promoteListingPhotos(ctx context.Context, w http.ResponseWriter, o
 		a.writeInternalError(ctx, w, op, errors.New("UPLOADS_BUCKET not set"))
 		return false
 	}
+	retention := photoRetention(kind)
 	for _, key := range photos {
-		if err := a.photos.Promote(ctx, key); err != nil {
+		if err := a.photos.Promote(ctx, key, retention); err != nil {
 			if errors.Is(err, photo.ErrBadPhoto) {
 				http.Error(w, "photo upload invalid", http.StatusUnprocessableEntity)
 				return false

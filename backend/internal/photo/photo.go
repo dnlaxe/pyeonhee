@@ -23,7 +23,26 @@ const (
 	MaxDimension         = 6000
 	MaxPixels            = 20_000_000
 	DefaultPresignExpiry = 5 * time.Minute
+
+	RetentionTagKey = "retention"
 )
+
+type Retention string
+
+const (
+	Retention14d  Retention = "14d"
+	Retention60d  Retention = "60d"
+	Retention180d Retention = "180d"
+)
+
+func (r Retention) valid() bool {
+	switch r {
+	case Retention14d, Retention60d, Retention180d:
+		return true
+	default:
+		return false
+	}
+}
 
 var (
 	ErrBadPhoto      = errors.New("bad photo")
@@ -154,7 +173,10 @@ func (s *Store) CheckUpload(ctx context.Context, mediaKey string) error {
 	return nil
 }
 
-func (s *Store) Promote(ctx context.Context, mediaKey string) error {
+func (s *Store) Promote(ctx context.Context, mediaKey string, retention Retention) error {
+	if !retention.valid() {
+		return fmt.Errorf("%w: unsupported retention %q", ErrInvalidConfig, retention)
+	}
 	wantFormat, err := formatForKey(mediaKey)
 	if err != nil {
 		return err
@@ -173,6 +195,7 @@ func (s *Store) Promote(ctx context.Context, mediaKey string) error {
 		Body:          bytes.NewReader(clean),
 		ContentType:   new(contentType),
 		ContentLength: new(int64(len(clean))),
+		Tagging:       new(RetentionTagKey + "=" + string(retention)),
 	})
 	if err != nil {
 		return fmt.Errorf("promote photo: %w", err)
