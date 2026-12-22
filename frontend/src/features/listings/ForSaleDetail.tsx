@@ -3,13 +3,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Container,
   Prose,
-  ContactForm,
   TagList,
   ErrorMessage,
   formatTimeSince,
   PinIcon,
   useDocumentTitle,
 } from "../../shared";
+import { ContactForm } from "./ContactForm";
 import { forSaleDetailQueryOptions } from "./queries";
 import { DetailSkeleton } from "./DetailSkeleton";
 import { MediaGallery } from "./MediaGallery";

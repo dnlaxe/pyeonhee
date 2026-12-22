@@ -173,7 +173,7 @@ export const formRules = {
         "Books, Music & Hobbies",
         "Baby & Kids",
         "Other",
-      ] as readonly string[],
+      ],
     },
     price: { maxLength: 60 },
     description: BODY_RULE,
@@ -208,7 +208,7 @@ export const formRules = {
         "Hair & Barber",
         "Moving & Home",
         "Other",
-      ] as readonly string[],
+      ],
     },
     location: LOCATION_RULE,
     address: { maxLength: 200 },
@@ -253,7 +253,6 @@ export const formRules = {
   payment: {
     // Must match backend/internal/app/payment_handlers.go.
     pinsEnabled: import.meta.env.VITE_PINS_ENABLED === "true",
-    pinFeeKRW: 5000,
     pinFeeLabel: "₩5,000",
     options: [{ value: "mock", label: "Mock" }],
   },
@@ -265,7 +264,7 @@ export const postCopy = {
   service: formRules.service.copy,
 } as const;
 
-export type NavLink = {
+type NavLink = {
   path: string;
   label: string;
   accent?: boolean;
@@ -280,7 +279,7 @@ export const navLinks: NavLink[] = [
   { path: "/faq", label: "FAQ" },
 ];
 
-export type FooterLink = {
+type FooterLink = {
   to: string;
   label: string;
 };

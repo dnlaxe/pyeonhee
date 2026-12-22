@@ -278,7 +278,9 @@ export function ForSalePostForm() {
               required
               defaultValue={
                 draft?.category &&
-                formRules.forSale.category.options.includes(draft.category)
+                formRules.forSale.category.options.some(
+                  (c) => c === draft.category,
+                )
                   ? draft.category
                   : ""
               }
