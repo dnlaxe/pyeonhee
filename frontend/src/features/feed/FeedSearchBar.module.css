@@ -194,7 +194,7 @@
 .clearBtn::after {
   content: "";
   position: absolute;
-  inset: -8px;
+  inset: -8px -2px -8px -8px;
 }
 
 .clearBtn:hover {
@@ -248,7 +248,7 @@
   .bar::before {
     content: "";
     position: absolute;
-    inset: 0 0 -16px;
+    inset: 0;
     z-index: 0;
     pointer-events: none;
     background: linear-gradient(

@@ -65,7 +65,6 @@
     display: flex;
     align-items: center;
     justify-content: flex-start;
-    gap: 12px;
     width: 100%;
     padding: 12px;
     border-radius: var(--radius-sm);
