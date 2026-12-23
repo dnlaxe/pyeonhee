@@ -112,6 +112,7 @@ func newAPIResources(stack awscdk.Stack, storage storageResources, cfg apiConfig
 	}
 
 	configureAPIThrottling(httpApi, writePaths, writeRoutes)
+	configureAPIAccessLogging(stack, httpApi)
 
 	return apiResources{fn: fn, httpApi: httpApi}
 }
@@ -181,4 +182,23 @@ func configureAPIThrottling(httpApi awsapigatewayv2.HttpApi, writePaths []string
 			cfnStage.AddDependency(cfnRoute)
 		}
 	}
+}
+
+const apiAccessLogFormat = `{"requestId":"$context.requestId","ip":"$context.identity.sourceIp","requestTime":"$context.requestTime","httpMethod":"$context.httpMethod","routeKey":"$context.routeKey","path":"$context.path","status":"$context.status","protocol":"$context.protocol","responseLength":"$context.responseLength","responseLatency":"$context.responseLatency","integrationLatency":"$context.integrationLatency","integrationError":"$context.integrationErrorMessage","errorMessage":"$context.error.message"}`
+
+// configureAPIAccessLogging attaches a 14-day CloudWatch log group to the default stage
+// in place so CloudFormation updates the existing $default stage without replacing it.
+func configureAPIAccessLogging(stack awscdk.Stack, httpApi awsapigatewayv2.HttpApi) {
+	cfnStage, ok := httpApi.DefaultStage().Node().DefaultChild().(awsapigatewayv2.CfnStage)
+	if !ok {
+		return
+	}
+	accessLogGroup := awslogs.NewLogGroup(stack, jsii.String("ApiAccessLogGroup"), &awslogs.LogGroupProps{
+		Retention:     awslogs.RetentionDays_TWO_WEEKS,
+		RemovalPolicy: awscdk.RemovalPolicy_DESTROY,
+	})
+	cfnStage.SetAccessLogSettings(&awsapigatewayv2.CfnStage_AccessLogSettingsProperty{
+		DestinationArn: accessLogGroup.LogGroupArn(),
+		Format:         jsii.String(apiAccessLogFormat),
+	})
 }

@@ -99,6 +99,61 @@ func TestDefaultStack(t *testing.T) {
 		}
 	})
 
+	t.Run("HttpApi default stage logs access to 14-day CloudWatch log group", func(t *testing.T) {
+		logGroups := template.FindResources(jsii.String("AWS::Logs::LogGroup"), nil)
+		stages := template.FindResources(jsii.String("AWS::ApiGatewayV2::Stage"), nil)
+		if len(*stages) != 1 {
+			t.Fatalf("expected 1 API Gateway Stage, got %d", len(*stages))
+		}
+
+		for _, raw := range *stages {
+			props, ok := (*raw)["Properties"].(map[string]any)
+			if !ok {
+				t.Fatalf("stage: expected Properties map, got %T", (*raw)["Properties"])
+			}
+			accessLogs, ok := props["AccessLogSettings"].(map[string]any)
+			if !ok {
+				t.Fatalf("stage: expected AccessLogSettings map, got %v", props["AccessLogSettings"])
+			}
+
+			destArn, ok := accessLogs["DestinationArn"].(map[string]any)
+			if !ok {
+				t.Fatalf("expected DestinationArn Fn::GetAtt map, got %T (%v)", accessLogs["DestinationArn"], accessLogs["DestinationArn"])
+			}
+			getAtt, ok := destArn["Fn::GetAtt"].([]any)
+			if !ok || len(getAtt) != 2 || getAtt[1] != "Arn" {
+				t.Fatalf("expected DestinationArn Fn::GetAtt [<logGroup>, Arn], got %v", destArn)
+			}
+			logGroupID, _ := getAtt[0].(string)
+			lgRaw, exists := (*logGroups)[logGroupID]
+			if !exists {
+				t.Fatalf("DestinationArn references unknown LogGroup %q", logGroupID)
+			}
+			lgProps, _ := (*lgRaw)["Properties"].(map[string]any)
+			if lgProps["RetentionInDays"] != float64(14) {
+				t.Errorf("expected access log group RetentionInDays=14, got %v", lgProps["RetentionInDays"])
+			}
+
+			format, ok := accessLogs["Format"].(string)
+			if !ok || format == "" {
+				t.Fatalf("expected non-empty Format string, got %v", accessLogs["Format"])
+			}
+			if strings.ContainsAny(format, "\r\n") {
+				t.Errorf("expected single-line Format, got %q", format)
+			}
+			var fields map[string]string
+			if err := json.Unmarshal([]byte(format), &fields); err != nil {
+				t.Fatalf("expected Format to be valid JSON, got %q: %v", format, err)
+			}
+			if fields["requestId"] != "$context.requestId" {
+				t.Errorf("expected requestId=$context.requestId, got %q", fields["requestId"])
+			}
+			if fields["ip"] != "$context.identity.sourceIp" {
+				t.Errorf("expected ip=$context.identity.sourceIp, got %q", fields["ip"])
+			}
+		}
+	})
+
 	t.Run("Lambda uses managed log group and default feature gates", func(t *testing.T) {
 		template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
 			"MemorySize": 512,
@@ -636,12 +691,6 @@ func TestCDKNag(t *testing.T) {
 		&awscdk.Acknowledgment{
 			Id:     jsii.String("AwsSolutions-CFR3"),
 			Reason: jsii.String("CloudFront standard access logging omitted for a small site."),
-		},
-
-		// Deferred hardening items — remove each entry as it is implemented.
-		&awscdk.Acknowledgment{
-			Id:     jsii.String("AwsSolutions-APIG1"),
-			Reason: jsii.String("Deferred: add CloudWatch access logs to HttpApi DefaultStage."),
 		},
 	)
 
