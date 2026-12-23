@@ -148,6 +148,18 @@ func TestDefaultStack(t *testing.T) {
 		})
 	})
 
+	t.Run("AppTable retains data and enables PITR", func(t *testing.T) {
+		template.HasResource(jsii.String("AWS::DynamoDB::Table"), map[string]any{
+			"DeletionPolicy":      "Retain",
+			"UpdateReplacePolicy": "Retain",
+			"Properties": map[string]any{
+				"PointInTimeRecoverySpecification": map[string]any{
+					"PointInTimeRecoveryEnabled": true,
+				},
+			},
+		})
+	})
+
 	t.Run("UploadsBucket expires media objects by retention tag and 180d cap", func(t *testing.T) {
 		template.HasResourceProperties(jsii.String("AWS::S3::Bucket"), map[string]any{
 			"LifecycleConfiguration": map[string]any{
@@ -627,10 +639,6 @@ func TestCDKNag(t *testing.T) {
 		},
 
 		// Deferred hardening items — remove each entry as it is implemented.
-		&awscdk.Acknowledgment{
-			Id:     jsii.String("AwsSolutions-DDB3"),
-			Reason: jsii.String("Deferred: enable DynamoDB Point-in-Time Recovery on AppTable."),
-		},
 		&awscdk.Acknowledgment{
 			Id:     jsii.String("AwsSolutions-APIG1"),
 			Reason: jsii.String("Deferred: add CloudWatch access logs to HttpApi DefaultStage."),
