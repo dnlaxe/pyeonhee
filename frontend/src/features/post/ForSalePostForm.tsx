@@ -8,6 +8,7 @@ import {
   focusFirstInvalid,
   FormErrorSummary,
   FormField,
+  LoadingStatus,
   PhotoUpload,
   RadioGroup,
   SelectInput,
@@ -64,6 +65,7 @@ export function ForSalePostForm() {
   const [fields, setFields] = useState<ForSaleDraft | null>(null);
   const [ready, setReady] = useState(false);
   const [botCheckError, setBotCheckError] = useState("");
+  const [isUploadingPhotos, setIsUploadingPhotos] = useState(false);
   const [failedUpload, setFailedUpload] = useState<{
     id: string;
     remaining: PendingUpload[];
@@ -109,6 +111,7 @@ export function ForSalePostForm() {
         if (created.uploads.length !== files.length) {
           throw new Error("Missing upload URL.");
         }
+        setIsUploadingPhotos(true);
         const remaining = await uploadAllPhotos(
           files.map((file, i) => ({
             file,
@@ -120,6 +123,9 @@ export function ForSalePostForm() {
         }
       }
       return { kind: "created" as const, id: created.id };
+    },
+    onSettled: () => {
+      setIsUploadingPhotos(false);
     },
   });
 
@@ -375,7 +381,7 @@ export function ForSalePostForm() {
               disabled={isPublishing}
               onClick={retryPublish}
             >
-              {isPublishing ? "Publishing…" : "Retry publishing"}
+              {isPublishing ? "Checking for spam…" : "Retry publishing"}
             </Button>
             <Button
               type="button"
@@ -403,10 +409,10 @@ export function ForSalePostForm() {
             {retryUpload.isPending ? "Uploading…" : "Retry photo upload"}
           </Button>
         </div>
+      ) : ready && fields && isUploadingPhotos ? (
+        <LoadingStatus label="Uploading photos…" extraClass="pt-6" />
       ) : ready && fields && isPublishing ? (
-        <p className="pt-6 text-intro m-0" role="status">
-          Publishing your post…
-        </p>
+        <LoadingStatus label="Checking for spam…" extraClass="pt-6" />
       ) : ready && fields ? (
         <BotCheck
           onSubmit={submitForSale}

@@ -8,6 +8,7 @@ import {
   focusFirstInvalid,
   FormErrorSummary,
   FormField,
+  LoadingStatus,
   PhotoUpload,
   RadioGroup,
   SelectInput,
@@ -68,6 +69,7 @@ export function ServicePostForm() {
   const [fields, setFields] = useState<ServiceDraft | null>(null);
   const [ready, setReady] = useState(false);
   const [botCheckError, setBotCheckError] = useState("");
+  const [isUploadingPhotos, setIsUploadingPhotos] = useState(false);
   const [failedUpload, setFailedUpload] = useState<{
     id: string;
     remaining: PendingUpload[];
@@ -116,6 +118,7 @@ export function ServicePostForm() {
       if (file) {
         const upload = created.uploads[0];
         if (!upload) throw new Error("Missing upload URL.");
+        setIsUploadingPhotos(true);
         const remaining = await uploadAllPhotos([
           { file, uploadUrl: upload.uploadUrl },
         ]);
@@ -124,6 +127,9 @@ export function ServicePostForm() {
         }
       }
       return { kind: "created" as const, id: created.id };
+    },
+    onSettled: () => {
+      setIsUploadingPhotos(false);
     },
   });
 
@@ -473,7 +479,7 @@ export function ServicePostForm() {
               disabled={isPublishing}
               onClick={retryPublish}
             >
-              {isPublishing ? "Publishing…" : "Retry publishing"}
+              {isPublishing ? "Checking for spam…" : "Retry publishing"}
             </Button>
             <Button
               type="button"
@@ -501,10 +507,10 @@ export function ServicePostForm() {
             {retryUpload.isPending ? "Uploading…" : "Retry photo upload"}
           </Button>
         </div>
+      ) : ready && fields && isUploadingPhotos ? (
+        <LoadingStatus label="Uploading photos…" extraClass="pt-6" />
       ) : ready && fields && isPublishing ? (
-        <p className="pt-6 text-intro m-0" role="status">
-          Publishing your post…
-        </p>
+        <LoadingStatus label="Checking for spam…" extraClass="pt-6" />
       ) : ready && fields ? (
         <BotCheck
           onSubmit={submitService}
