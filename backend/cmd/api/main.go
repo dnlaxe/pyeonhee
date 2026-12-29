@@ -4,9 +4,11 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"time"
 
 	"github.com/aws/aws-lambda-go/lambda"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/bedrockruntime"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/sesv2"
 	"github.com/aws/aws-sdk-go-v2/service/sns"
@@ -19,6 +21,7 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/notify"
 	"github.com/dnlaxe/pyeonhee/backend/internal/payment"
 	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
+	"github.com/dnlaxe/pyeonhee/backend/internal/spamcheck"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
@@ -53,6 +56,17 @@ func main() {
 	})
 	if err != nil {
 		logger.Error("init bot check failed", "err", err)
+		os.Exit(1)
+	}
+
+	spamCheck, err := spamcheck.New(spamcheck.Config{
+		Provider: cfg.SpamCheckProvider,
+		Client:   bedrockruntime.NewFromConfig(awsCfg),
+		ModelID:  cfg.SpamCheckModelID,
+		Timeout:  time.Duration(cfg.SpamCheckTimeoutMS) * time.Millisecond,
+	})
+	if err != nil {
+		logger.Error("init spam check failed", "err", err)
 		os.Exit(1)
 	}
 
@@ -95,6 +109,7 @@ func main() {
 		Store:           st,
 		Payments:        payments,
 		BotCheck:        botCheck,
+		SpamCheck:       spamCheck,
 		Photos:          photos,
 		Mail:            mailer,
 		Notifier:        notifier,

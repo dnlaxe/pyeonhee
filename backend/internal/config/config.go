@@ -17,6 +17,9 @@ type Config struct {
 	SiteURL              string   `yaml:"site_url"`
 	BotCheckProvider     string   `yaml:"bot_check_provider"`
 	MockBotCheckPassword string   `yaml:"mock_bot_check_password"`
+	SpamCheckProvider    string   `yaml:"spam_check_provider"`
+	SpamCheckModelID     string   `yaml:"spam_check_model_id"`
+	SpamCheckTimeoutMS   int      `yaml:"spam_check_timeout_ms"`
 	PaymentProvider      string   `yaml:"payment_provider"`
 	UploadsBucket        string   `yaml:"uploads_bucket"`
 	SESFromEmail         string   `yaml:"ses_from_email"`
@@ -30,12 +33,13 @@ type Config struct {
 
 func Defaults() Config {
 	return Config{
-		Port:             "3000",
-		TableName:        "",
-		BotCheckProvider: "mock",
-		PaymentProvider:  "mock",
-		PinsEnabled:      false,
-		PostingEnabled:   true,
+		Port:              "3000",
+		TableName:         "",
+		BotCheckProvider:  "mock",
+		SpamCheckProvider: "none",
+		PaymentProvider:   "mock",
+		PinsEnabled:       false,
+		PostingEnabled:    true,
 	}
 }
 
@@ -76,6 +80,27 @@ func applyEnv(cfg *Config) error {
 
 	if v := os.Getenv("MOCK_BOT_CHECK_PASSWORD"); v != "" {
 		cfg.MockBotCheckPassword = v
+	}
+
+	if v := strings.TrimSpace(os.Getenv("SPAM_CHECK_PROVIDER")); v != "" {
+		cfg.SpamCheckProvider = v
+	}
+	cfg.SpamCheckProvider = strings.ToLower(strings.TrimSpace(cfg.SpamCheckProvider))
+
+	if v := strings.TrimSpace(os.Getenv("SPAM_CHECK_MODEL_ID")); v != "" {
+		cfg.SpamCheckModelID = v
+	}
+	cfg.SpamCheckModelID = strings.TrimSpace(cfg.SpamCheckModelID)
+
+	if v := strings.TrimSpace(os.Getenv("SPAM_CHECK_TIMEOUT_MS")); v != "" {
+		ms, err := strconv.Atoi(v)
+		if err != nil {
+			return fmt.Errorf("parse SPAM_CHECK_TIMEOUT_MS: %w", err)
+		}
+		cfg.SpamCheckTimeoutMS = ms
+	}
+	if cfg.SpamCheckTimeoutMS < 0 {
+		return fmt.Errorf("SPAM_CHECK_TIMEOUT_MS must be non-negative: %d", cfg.SpamCheckTimeoutMS)
 	}
 
 	if v := os.Getenv("PAYMENT_PROVIDER"); v != "" {
