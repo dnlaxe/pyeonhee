@@ -18,8 +18,22 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/mail"
 	"github.com/dnlaxe/pyeonhee/backend/internal/payment"
 	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
+	"github.com/dnlaxe/pyeonhee/backend/internal/spamcheck"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
+
+type fakeSpamChecker struct {
+	result spamcheck.Result
+	err    error
+	calls  int
+	gotIn  spamcheck.Input
+}
+
+func (f *fakeSpamChecker) Check(_ context.Context, input spamcheck.Input) (spamcheck.Result, error) {
+	f.calls++
+	f.gotIn = input
+	return f.result, f.err
+}
 
 func postCheckout(t *testing.T, st *fakeStore, photos PhotoStore, body string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -772,4 +786,275 @@ func TestPublishEmailFailureLogsWithoutSecretsOrPII(t *testing.T) {
 	if strings.Contains(logged, "private-poster@example.com") || (token != "" && strings.Contains(logged, token)) {
 		t.Fatalf("log leaked email or manage token: %s", logged)
 	}
+}
+
+func TestPublishFreeSpamCheck(t *testing.T) {
+	t.Parallel()
+
+	t.Run("forwards listing fields and validated photos without poster email", func(t *testing.T) {
+		t.Parallel()
+		tests := []struct {
+			name         string
+			st           *fakeStore
+			body         string
+			checkImages  map[string]photo.Image
+			wantKind     string
+			wantContains []string
+			wantImgCount int
+		}{
+			{
+				name: "work",
+				st: &fakeStore{job: &store.WorkItem{
+					ID:          "W1",
+					Title:       "Go Engineer",
+					Location:    "Seoul",
+					Description: "Build serverless Go APIs.",
+					Logo:        "media/logo.png",
+					PosterEmail: "secret-work@example.com",
+					Status:      store.StatusPending,
+				}},
+				body:         `{"kind":"work","id":"W1"}`,
+				checkImages:  map[string]photo.Image{"media/logo.png": {Format: "png", Bytes: []byte("png-data")}},
+				wantKind:     string(store.EntityWork),
+				wantContains: []string{"Go Engineer", "Seoul", "Build serverless Go APIs."},
+				wantImgCount: 1,
+			},
+			{
+				name: "for-sale",
+				st: &fakeStore{market: &store.ForSaleItem{
+					ID:          "M1",
+					Title:       "Standing Desk",
+					Location:    "Mapo-gu",
+					Price:       "120,000 KRW",
+					Description: "Clean IKEA desk.",
+					Images:      []string{"media/a.jpg", "media/b.webp"},
+					PosterEmail: "secret-sale@example.com",
+					Status:      store.StatusPending,
+				}},
+				body: `{"kind":"for-sale","id":"M1"}`,
+				checkImages: map[string]photo.Image{
+					"media/a.jpg":  {Format: "jpeg", Bytes: []byte("jpg-data")},
+					"media/b.webp": {Format: "webp", Bytes: []byte("webp-data")},
+				},
+				wantKind:     string(store.EntityForSale),
+				wantContains: []string{"Standing Desk", "120,000 KRW", "Clean IKEA desk."},
+				wantImgCount: 2,
+			},
+			{
+				name: "service",
+				st: &fakeStore{service: &store.ServiceItem{
+					ID:          "S1",
+					Company:     "Seoul Moving Co",
+					Location:    "Gangnam",
+					Blurb:       "English-friendly moving service.",
+					Webpage:     "https://moving.example.com",
+					Logo:        "media/svc.jpg",
+					PosterEmail: "secret-svc@example.com",
+					Status:      store.StatusPending,
+				}},
+				body:         `{"kind":"service","id":"S1"}`,
+				checkImages:  map[string]photo.Image{"media/svc.jpg": {Format: "jpeg", Bytes: []byte("svc-jpg")}},
+				wantKind:     string(store.EntityService),
+				wantContains: []string{"Seoul Moving Co", "English-friendly moving service.", "https://moving.example.com"},
+				wantImgCount: 1,
+			},
+		}
+
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+				spam := &fakeSpamChecker{result: spamcheck.Result{Decision: spamcheck.DecisionAllow, Confidence: 0.95}}
+				photos := &fakePhotoStore{checkImages: tt.checkImages}
+				a := mustNewApp(t, Config{Store: tt.st, Photos: photos, SpamCheck: spam})
+
+				req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(tt.body))
+				rec := httptest.NewRecorder()
+				a.NewRouter().ServeHTTP(rec, req)
+
+				if rec.Code != http.StatusOK {
+					t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
+				}
+				if spam.calls != 1 {
+					t.Fatalf("spam calls = %d, want 1", spam.calls)
+				}
+				if spam.gotIn.Kind != tt.wantKind {
+					t.Fatalf("Kind = %q, want %q", spam.gotIn.Kind, tt.wantKind)
+				}
+				if len(spam.gotIn.Images) != tt.wantImgCount {
+					t.Fatalf("Images len = %d, want %d", len(spam.gotIn.Images), tt.wantImgCount)
+				}
+				var joined strings.Builder
+				for _, f := range spam.gotIn.Fields {
+					joined.WriteString(f.Name + "=" + f.Value + "\n")
+				}
+				all := joined.String()
+				for _, want := range tt.wantContains {
+					if !strings.Contains(all, want) {
+						t.Errorf("spamcheck fields missing %q:\n%s", want, all)
+					}
+				}
+				if strings.Contains(all, "secret-") {
+					t.Errorf("spamcheck fields leaked poster email:\n%s", all)
+				}
+			})
+		}
+	})
+
+	t.Run("blocks spam before promoting photos or publishing", func(t *testing.T) {
+		t.Parallel()
+		st := &fakeStore{market: &store.ForSaleItem{
+			ID:     "M1",
+			Title:  "Buy crypto now",
+			Images: []string{"media/a.jpg"},
+			Status: store.StatusPending,
+		}}
+		photos := &fakePhotoStore{checkImages: map[string]photo.Image{"media/a.jpg": {Format: "jpeg", Bytes: []byte("jpg")}}}
+		mailer := &fakeMail{}
+		notifier := &fakeNotifier{}
+		spam := &fakeSpamChecker{result: spamcheck.Result{Decision: spamcheck.DecisionBlock, Confidence: 0.99, Reason: "crypto scam"}}
+		a := mustNewApp(t, Config{Store: st, Photos: photos, Mail: mailer, Notifier: notifier, SpamCheck: spam})
+
+		req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(`{"kind":"for-sale","id":"M1"}`))
+		rec := httptest.NewRecorder()
+		a.NewRouter().ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("status = %d, want 422, body = %q", rec.Code, rec.Body.String())
+		}
+		var body map[string]string
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("expected JSON body, got %q: %v", rec.Body.String(), err)
+		}
+		if body["code"] != "spam_blocked" || body["message"] == "" {
+			t.Fatalf("body = %+v, want code=spam_blocked and message", body)
+		}
+		if len(photos.promoted) > 0 || st.published || mailer.publishedTo != "" || notifier.spamCalls != 0 {
+			t.Fatalf("blocked listing should not promote/publish/email/alert: promoted=%v published=%v mail=%q alerts=%d",
+				photos.promoted, st.published, mailer.publishedTo, notifier.spamCalls)
+		}
+	})
+
+	t.Run("allows review verdict and sends SNS spam alert", func(t *testing.T) {
+		t.Parallel()
+		st := &fakeStore{market: &store.ForSaleItem{ID: "M1", Title: "Bulk phones", Status: store.StatusPending}}
+		notifier := &fakeNotifier{}
+		spam := &fakeSpamChecker{result: spamcheck.Result{Decision: spamcheck.DecisionReview, Confidence: 0.65, Reason: "possible commercial spam"}}
+		a := mustNewApp(t, Config{Store: st, Notifier: notifier, SpamCheck: spam, SiteURL: "https://pyeonhee.com"})
+
+		req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(`{"kind":"for-sale","id":"M1"}`))
+		rec := httptest.NewRecorder()
+		a.NewRouter().ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK || !st.published {
+			t.Fatalf("status = %d published = %v, want 200 and published", rec.Code, st.published)
+		}
+		if notifier.spamCalls != 1 {
+			t.Fatalf("spam alerts = %d, want 1", notifier.spamCalls)
+		}
+		got := notifier.spamAlert
+		if got.ListingKind != string(store.EntityForSale) || got.ListingID != "M1" || got.ListingTitle != "Bulk phones" ||
+			got.ListingURL != "https://pyeonhee.com/for-sale/M1" || got.Decision != string(spamcheck.DecisionReview) ||
+			got.Confidence != 0.65 || got.Reason != "possible commercial spam" || got.Err != "" {
+			t.Fatalf("spamAlert = %+v", got)
+		}
+	})
+
+	t.Run("fails open and sends SNS error alert when checker errors", func(t *testing.T) {
+		t.Parallel()
+		st := &fakeStore{job: &store.WorkItem{ID: "W1", Title: "Tutor", Status: store.StatusPending}}
+		notifier := &fakeNotifier{}
+		spam := &fakeSpamChecker{err: errors.New("bedrock timeout")}
+		a := mustNewApp(t, Config{Store: st, Notifier: notifier, SpamCheck: spam, SiteURL: "https://pyeonhee.com"})
+
+		req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(`{"kind":"work","id":"W1"}`))
+		rec := httptest.NewRecorder()
+		a.NewRouter().ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK || !st.published {
+			t.Fatalf("status = %d published = %v, want 200 fail-open", rec.Code, st.published)
+		}
+		if notifier.spamCalls != 1 || notifier.spamAlert.Decision != "error" || !strings.Contains(notifier.spamAlert.Err, "bedrock timeout") {
+			t.Fatalf("alerts=%d alert=%+v", notifier.spamCalls, notifier.spamAlert)
+		}
+	})
+
+	t.Run("publish still succeeds if review SNS alert fails", func(t *testing.T) {
+		t.Parallel()
+		st := &fakeStore{job: &store.WorkItem{ID: "W1", Title: "Tutor", Status: store.StatusPending}}
+		notifier := &fakeNotifier{err: errors.New("sns down")}
+		spam := &fakeSpamChecker{result: spamcheck.Result{Decision: spamcheck.DecisionReview, Confidence: 0.6, Reason: "borderline"}}
+		a := mustNewApp(t, Config{Store: st, Notifier: notifier, SpamCheck: spam})
+
+		req := httptest.NewRequest(http.MethodPost, "/api/listings/publish", strings.NewReader(`{"kind":"work","id":"W1"}`))
+		rec := httptest.NewRecorder()
+		a.NewRouter().ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK || !st.published {
+			t.Fatalf("status = %d published = %v, want 200", rec.Code, st.published)
+		}
+	})
+}
+
+func TestCheckoutSpamCheck(t *testing.T) {
+	t.Parallel()
+
+	t.Run("blocks spam before creating payment order", func(t *testing.T) {
+		t.Parallel()
+		st := &fakeStore{job: storedJob(store.StatusPending, "")}
+		spam := &fakeSpamChecker{result: spamcheck.Result{Decision: spamcheck.DecisionBlock, Confidence: 0.98, Reason: "scam job"}}
+		a := mustNewApp(t, Config{Store: st, Payments: payment.Mock{}, PinsEnabled: true, SpamCheck: spam})
+
+		req := httptest.NewRequest(http.MethodPost, "/api/payments/checkout", strings.NewReader(`{"kind":"work","id":"JOB1"}`))
+		rec := httptest.NewRecorder()
+		a.checkout(rec, req)
+
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("status = %d, want 422, body = %q", rec.Code, rec.Body.String())
+		}
+		var body map[string]string
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body["code"] != "spam_blocked" {
+			t.Fatalf("body = %q, want code=spam_blocked", rec.Body.String())
+		}
+		if st.orderID != "" {
+			t.Fatalf("SetOrder should not run when blocked, got %q", st.orderID)
+		}
+	})
+
+	t.Run("allows review verdict and sends SNS spam alert", func(t *testing.T) {
+		t.Parallel()
+		st := &fakeStore{job: storedJob(store.StatusPending, "")}
+		notifier := &fakeNotifier{}
+		spam := &fakeSpamChecker{result: spamcheck.Result{Decision: spamcheck.DecisionReview, Confidence: 0.6, Reason: "suspicious"}}
+		a := mustNewApp(t, Config{Store: st, Payments: payment.Mock{}, PinsEnabled: true, Notifier: notifier, SpamCheck: spam})
+
+		req := httptest.NewRequest(http.MethodPost, "/api/payments/checkout", strings.NewReader(`{"kind":"work","id":"JOB1"}`))
+		rec := httptest.NewRecorder()
+		a.checkout(rec, req)
+
+		if rec.Code != http.StatusOK || st.orderID == "" {
+			t.Fatalf("status = %d orderID = %q, want 200 with order", rec.Code, st.orderID)
+		}
+		if notifier.spamCalls != 1 || notifier.spamAlert.Decision != string(spamcheck.DecisionReview) {
+			t.Fatalf("alerts=%d alert=%+v", notifier.spamCalls, notifier.spamAlert)
+		}
+	})
+
+	t.Run("fails open and sends SNS error alert when checker errors", func(t *testing.T) {
+		t.Parallel()
+		st := &fakeStore{job: storedJob(store.StatusPending, "")}
+		notifier := &fakeNotifier{}
+		spam := &fakeSpamChecker{err: errors.New("bedrock 503")}
+		a := mustNewApp(t, Config{Store: st, Payments: payment.Mock{}, PinsEnabled: true, Notifier: notifier, SpamCheck: spam})
+
+		req := httptest.NewRequest(http.MethodPost, "/api/payments/checkout", strings.NewReader(`{"kind":"work","id":"JOB1"}`))
+		rec := httptest.NewRecorder()
+		a.checkout(rec, req)
+
+		if rec.Code != http.StatusOK || st.orderID == "" {
+			t.Fatalf("status = %d orderID = %q, want 200 fail-open", rec.Code, st.orderID)
+		}
+		if notifier.spamCalls != 1 || notifier.spamAlert.Decision != "error" || !strings.Contains(notifier.spamAlert.Err, "bedrock 503") {
+			t.Fatalf("alerts=%d alert=%+v", notifier.spamCalls, notifier.spamAlert)
+		}
+	})
 }

@@ -91,7 +91,11 @@ func (a *App) checkout(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "listing draft expired", http.StatusGone)
 		return
 	}
-	if !a.checkListingPhotos(r.Context(), w, "checkout", listing.photos) {
+	images, ok := a.checkListingPhotos(r.Context(), w, "checkout", listing.photos)
+	if !ok {
+		return
+	}
+	if !a.checkListingSpam(r.Context(), w, kind, listing, images) {
 		return
 	}
 

@@ -13,8 +13,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dnlaxe/pyeonhee/backend/internal/notify"
 	"github.com/dnlaxe/pyeonhee/backend/internal/photo"
+	"github.com/dnlaxe/pyeonhee/backend/internal/spamcheck"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
+)
+
+const (
+	spamBlockedCode    = "spam_blocked"
+	spamBlockedMessage = "This listing could not be published because it was flagged by our automated spam check."
 )
 
 type listingRef struct {
@@ -30,6 +37,7 @@ type publishListingInfo struct {
 	amount  int64
 	email   string
 	title   string
+	fields  []spamcheck.Field
 	photos  []string
 	ttl     int64
 }
@@ -79,7 +87,11 @@ func (a *App) publishListing(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "listing draft expired", http.StatusGone)
 		return
 	}
-	if !a.checkListingPhotos(r.Context(), w, "publish", listing.photos) {
+	images, ok := a.checkListingPhotos(r.Context(), w, "publish", listing.photos)
+	if !ok {
+		return
+	}
+	if !a.checkListingSpam(r.Context(), w, req.Kind, listing, images) {
 		return
 	}
 	if !a.promoteListingPhotos(r.Context(), w, "publish", req.Kind, listing.photos) {
@@ -111,13 +123,30 @@ func (a *App) getListingForPublish(ctx context.Context, kind store.EntityType, i
 		if item.Logo != "" {
 			photos = []string{item.Logo}
 		}
-		return publishListingInfo{id: item.ID, status: item.Status, pinned: item.Pinned, orderID: item.OrderID, amount: item.Amount, email: item.PosterEmail, title: item.Title, photos: photos, ttl: item.TTL}, nil
+		fields := []spamcheck.Field{
+			{Name: "title", Value: item.Title},
+			{Name: "location", Value: item.Location},
+			{Name: "employmentType", Value: item.EmploymentType},
+			{Name: "track", Value: item.Track},
+			{Name: "area", Value: item.Area},
+			{Name: "korean", Value: item.Korean},
+			{Name: "tags", Value: strings.Join(item.Tags, ", ")},
+			{Name: "description", Value: item.Description},
+		}
+		return publishListingInfo{id: item.ID, status: item.Status, pinned: item.Pinned, orderID: item.OrderID, amount: item.Amount, email: item.PosterEmail, title: item.Title, fields: fields, photos: photos, ttl: item.TTL}, nil
 	case store.EntityForSale:
 		item, err := a.store.GetForSale(ctx, id)
 		if err != nil {
 			return publishListingInfo{}, err
 		}
-		return publishListingInfo{id: item.ID, status: item.Status, pinned: item.Pinned, orderID: item.OrderID, amount: item.Amount, email: item.PosterEmail, title: item.Title, photos: item.Images, ttl: item.TTL}, nil
+		fields := []spamcheck.Field{
+			{Name: "title", Value: item.Title},
+			{Name: "location", Value: item.Location},
+			{Name: "price", Value: item.Price},
+			{Name: "tags", Value: strings.Join(item.Tags, ", ")},
+			{Name: "description", Value: item.Description},
+		}
+		return publishListingInfo{id: item.ID, status: item.Status, pinned: item.Pinned, orderID: item.OrderID, amount: item.Amount, email: item.PosterEmail, title: item.Title, fields: fields, photos: item.Images, ttl: item.TTL}, nil
 	case store.EntityService:
 		item, err := a.store.GetService(ctx, id)
 		if err != nil {
@@ -128,7 +157,18 @@ func (a *App) getListingForPublish(ctx context.Context, kind store.EntityType, i
 			photos = []string{item.Logo}
 		}
 		email := cmp.Or(item.PosterEmail, item.Contact)
-		return publishListingInfo{id: item.ID, status: item.Status, pinned: item.Pinned, orderID: item.OrderID, amount: item.Amount, email: email, title: item.Company, photos: photos, ttl: item.TTL}, nil
+		fields := []spamcheck.Field{
+			{Name: "company", Value: item.Company},
+			{Name: "location", Value: item.Location},
+			{Name: "address", Value: item.Address},
+			{Name: "tags", Value: strings.Join(item.Tags, ", ")},
+			{Name: "blurb", Value: item.Blurb},
+			{Name: "webpage", Value: item.Webpage},
+			{Name: "kakaoTalk", Value: item.KakaoTalk},
+			{Name: "whatsApp", Value: item.WhatsApp},
+			{Name: "instagram", Value: item.Instagram},
+		}
+		return publishListingInfo{id: item.ID, status: item.Status, pinned: item.Pinned, orderID: item.OrderID, amount: item.Amount, email: email, title: item.Company, fields: fields, photos: photos, ttl: item.TTL}, nil
 	default:
 		return publishListingInfo{}, store.ErrNotFound
 	}
@@ -174,22 +214,82 @@ func listingPK(kind store.EntityType, id string) (string, bool) {
 	}
 }
 
-func (a *App) checkListingPhotos(ctx context.Context, w http.ResponseWriter, op string, photos []string) bool {
+func (a *App) checkListingPhotos(ctx context.Context, w http.ResponseWriter, op string, photos []string) ([]photo.Image, bool) {
 	if len(photos) == 0 {
-		return true
+		return nil, true
 	}
 	if a.photos == nil {
 		a.writeInternalError(ctx, w, op, errors.New("UPLOADS_BUCKET not set"))
-		return false
+		return nil, false
 	}
+	images := make([]photo.Image, 0, len(photos))
 	for _, key := range photos {
-		if _, err := a.photos.CheckUpload(ctx, key); err != nil {
+		img, err := a.photos.CheckUpload(ctx, key)
+		if err != nil {
 			if errors.Is(err, photo.ErrBadPhoto) {
 				http.Error(w, "photo upload missing", http.StatusUnprocessableEntity)
-				return false
+				return nil, false
 			}
 			a.writeInternalError(ctx, w, op+": photo", err)
-			return false
+			return nil, false
+		}
+		images = append(images, img)
+	}
+	return images, true
+}
+
+func (a *App) checkListingSpam(ctx context.Context, w http.ResponseWriter, kind store.EntityType, listing publishListingInfo, images []photo.Image) bool {
+	spamImages := make([]spamcheck.Image, 0, len(images))
+	for _, img := range images {
+		if len(img.Bytes) == 0 {
+			continue
+		}
+		spamImages = append(spamImages, spamcheck.Image{
+			Format: spamcheck.ImageFormat(img.Format),
+			Bytes:  img.Bytes,
+		})
+	}
+
+	res, err := a.spamCheck.Check(ctx, spamcheck.Input{
+		Kind:   string(kind),
+		Fields: listing.fields,
+		Images: spamImages,
+	})
+	if err != nil {
+		a.log.ErrorContext(ctx, "spam check failed, allowing listing", "kind", kind, "listing_id", listing.id, "err", err)
+		if notifyErr := a.notifier.NotifySpamFlag(ctx, notify.SpamAlert{
+			ListingKind:  string(kind),
+			ListingID:    listing.id,
+			ListingTitle: listing.title,
+			ListingURL:   a.listingURL(kind, listing.id),
+			Decision:     "error",
+			Err:          err.Error(),
+		}); notifyErr != nil {
+			a.log.ErrorContext(ctx, "send spam error alert failed", "kind", kind, "listing_id", listing.id, "err", notifyErr)
+		}
+		return true
+	}
+
+	switch res.Decision {
+	case spamcheck.DecisionBlock:
+		a.log.WarnContext(ctx, "listing blocked by spam check", "kind", kind, "listing_id", listing.id, "confidence", res.Confidence, "reason", res.Reason)
+		a.writeJSON(ctx, w, http.StatusUnprocessableEntity, map[string]string{
+			"code":    spamBlockedCode,
+			"message": spamBlockedMessage,
+		})
+		return false
+	case spamcheck.DecisionReview:
+		a.log.WarnContext(ctx, "listing flagged for review by spam check", "kind", kind, "listing_id", listing.id, "confidence", res.Confidence, "reason", res.Reason)
+		if notifyErr := a.notifier.NotifySpamFlag(ctx, notify.SpamAlert{
+			ListingKind:  string(kind),
+			ListingID:    listing.id,
+			ListingTitle: listing.title,
+			ListingURL:   a.listingURL(kind, listing.id),
+			Decision:     string(res.Decision),
+			Confidence:   res.Confidence,
+			Reason:       res.Reason,
+		}); notifyErr != nil {
+			a.log.ErrorContext(ctx, "send spam review alert failed", "kind", kind, "listing_id", listing.id, "err", notifyErr)
 		}
 	}
 	return true
@@ -230,19 +330,23 @@ func (a *App) promoteListingPhotos(ctx context.Context, w http.ResponseWriter, o
 	return true
 }
 
-func (a *App) sendPublishedEmail(ctx context.Context, kind store.EntityType, listing publishListingInfo, manageToken string) {
+func (a *App) listingURL(kind store.EntityType, id string) string {
 	base := strings.TrimRight(a.siteURL, "/")
-	var link string
 	switch kind {
 	case store.EntityWork:
-		link = base + "/work/" + listing.id
+		return base + "/work/" + id
 	case store.EntityForSale:
-		link = base + "/for-sale/" + listing.id
+		return base + "/for-sale/" + id
 	case store.EntityService:
-		link = base + "/services/" + listing.id
+		return base + "/services/" + id
 	default:
-		link = base
+		return base
 	}
+}
+
+func (a *App) sendPublishedEmail(ctx context.Context, kind store.EntityType, listing publishListingInfo, manageToken string) {
+	base := strings.TrimRight(a.siteURL, "/")
+	link := a.listingURL(kind, listing.id)
 	var manageLink string
 	if manageToken != "" {
 		manageLink = base + "/manage/" + string(kind) + "/" + listing.id + "?token=" + url.QueryEscape(manageToken)
