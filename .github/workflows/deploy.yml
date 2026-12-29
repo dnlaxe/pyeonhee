@@ -72,4 +72,7 @@ jobs:
           SITE_CERTIFICATE_ARN: ${{ secrets.SITE_CERTIFICATE_ARN }}
           PINS_ENABLED: ${{ vars.PINS_ENABLED }}
           POSTING_ENABLED: ${{ vars.POSTING_ENABLED }}
+          SPAM_CHECK_PROVIDER: ${{ vars.SPAM_CHECK_PROVIDER }}
+          SPAM_CHECK_MODEL_ID: ${{ vars.SPAM_CHECK_MODEL_ID }}
+          SPAM_CHECK_TIMEOUT_MS: ${{ vars.SPAM_CHECK_TIMEOUT_MS }}
         run: cdk deploy --require-approval never --ci
