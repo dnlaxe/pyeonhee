@@ -72,3 +72,47 @@ export function throwIfNotOk(res: Response): void {
 			});
 	}
 }
+
+const DEFAULT_SPAM_BLOCKED_MESSAGE =
+	"This listing could not be published because it was flagged by our automated spam check.";
+
+function photoUploadMissingError(): AppError {
+	return new AppError(
+		"Your photo didn't finish uploading. Return to the form and try again.",
+		{
+			tone: "warning",
+			title: "Photo upload missing",
+			status: 422,
+		},
+	);
+}
+
+export async function listingUnprocessableError(res: Response): Promise<AppError> {
+	if (res.headers.get("Content-Type")?.includes("application/json")) {
+		try {
+			const body: unknown = await res.json();
+			if (
+				typeof body === "object" &&
+				body !== null &&
+				"code" in body &&
+				body.code === "spam_blocked"
+			) {
+				const message =
+					"message" in body &&
+					typeof body.message === "string" &&
+					body.message.trim() !== ""
+						? body.message.trim()
+						: DEFAULT_SPAM_BLOCKED_MESSAGE;
+				return new AppError(message, {
+					tone: "warning",
+					title: "Unable to publish",
+					status: 422,
+				});
+			}
+		} catch {
+			return photoUploadMissingError();
+		}
+	}
+
+	return photoUploadMissingError();
+}

@@ -2,7 +2,11 @@ import { useEffect, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Container, ErrorMessage, useDocumentTitle } from "../../shared";
-import { AppError, throwIfNotOk } from "../../lib/httpError";
+import {
+  AppError,
+  listingUnprocessableError,
+  throwIfNotOk,
+} from "../../lib/httpError";
 import { formRules } from "../../config";
 import { listingsQueryOptions } from "../listings";
 import type { ListingKind } from "../listings/types";
@@ -86,14 +90,7 @@ async function checkout(draft: PayDraft): Promise<Order> {
     body: JSON.stringify({ kind: draft.kind, id: draft.id }),
   });
   if (res.status === 422) {
-    throw new AppError(
-      "Your photo didn't finish uploading. Return to the form and try again.",
-      {
-        tone: "warning",
-        title: "Photo upload missing",
-        status: 422,
-      },
-    );
+    throw await listingUnprocessableError(res);
   }
   if (res.status === 410) {
     throw new AppError(
