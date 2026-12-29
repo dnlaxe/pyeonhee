@@ -183,7 +183,7 @@ func (a *App) checkListingPhotos(ctx context.Context, w http.ResponseWriter, op 
 		return false
 	}
 	for _, key := range photos {
-		if err := a.photos.CheckUpload(ctx, key); err != nil {
+		if _, err := a.photos.CheckUpload(ctx, key); err != nil {
 			if errors.Is(err, photo.ErrBadPhoto) {
 				http.Error(w, "photo upload missing", http.StatusUnprocessableEntity)
 				return false

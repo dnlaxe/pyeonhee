@@ -75,6 +75,11 @@ type Upload struct {
 	UploadURL string `json:"uploadUrl"`
 }
 
+type Image struct {
+	Format string
+	Bytes  []byte
+}
+
 type ObjectClient interface {
 	GetObject(ctx context.Context, params *s3.GetObjectInput, optFns ...func(*s3.Options)) (*s3.GetObjectOutput, error)
 	PutObject(ctx context.Context, params *s3.PutObjectInput, optFns ...func(*s3.Options)) (*s3.PutObjectOutput, error)
@@ -158,19 +163,19 @@ func (s *Store) PresignUpload(ctx context.Context, spec Spec) (string, Upload, e
 	return mediaKey, Upload{UploadURL: out.URL}, nil
 }
 
-func (s *Store) CheckUpload(ctx context.Context, mediaKey string) error {
+func (s *Store) CheckUpload(ctx context.Context, mediaKey string) (Image, error) {
 	tmpKey, wantFormat, err := parseMediaKey(mediaKey)
 	if err != nil {
-		return err
+		return Image{}, err
 	}
 	raw, err := s.fetchTmpObject(ctx, tmpKey)
 	if err != nil {
-		return err
+		return Image{}, err
 	}
 	if _, err := validateAndDecode(raw, wantFormat); err != nil {
-		return err
+		return Image{}, err
 	}
-	return nil
+	return Image{Format: wantFormat, Bytes: raw}, nil
 }
 
 func (s *Store) Promote(ctx context.Context, mediaKey string, retention Retention) error {
