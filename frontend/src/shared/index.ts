@@ -7,6 +7,7 @@ export { TagList } from "./ui/TagList";
 export { Prose } from "./ui/Prose";
 export { ErrorMessage } from "./ui/ErrorMessage";
 export { Skeleton } from "./ui/Skeleton";
+export { LoadingStatus } from "./ui/LoadingStatus";
 
 export { Form } from "./forms/Form";
 export { focusFirstInvalid } from "./forms/focusFirstInvalid";
