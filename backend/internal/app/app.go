@@ -12,6 +12,7 @@ import (
 	"github.com/dnlaxe/pyeonhee/backend/internal/mail"
 	"github.com/dnlaxe/pyeonhee/backend/internal/notify"
 	"github.com/dnlaxe/pyeonhee/backend/internal/payment"
+	"github.com/dnlaxe/pyeonhee/backend/internal/spamcheck"
 	"github.com/dnlaxe/pyeonhee/backend/internal/store"
 )
 
@@ -51,6 +52,7 @@ type Config struct {
 	Store           Store
 	Payments        payment.Provider
 	BotCheck        botcheck.Checker
+	SpamCheck       spamcheck.Checker
 	Photos          PhotoStore
 	Mail            mail.Sender
 	Notifier        notify.Notifier
@@ -69,6 +71,7 @@ type App struct {
 	mailRelayDomain string
 	payments        payment.Provider
 	botCheck        botcheck.Checker
+	spamCheck       spamcheck.Checker
 	photos          PhotoStore
 	mail            mail.Sender
 	notifier        notify.Notifier
@@ -97,6 +100,10 @@ func New(cfg Config) (*App, error) {
 	if checker == nil {
 		checker = botcheck.Mock{}
 	}
+	spam := cfg.SpamCheck
+	if spam == nil {
+		spam = spamcheck.Nop{}
+	}
 	logger := cfg.Logger
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
@@ -109,6 +116,7 @@ func New(cfg Config) (*App, error) {
 		mailRelayDomain: strings.ToLower(strings.TrimSpace(cfg.MailRelayDomain)),
 		payments:        cfg.Payments,
 		botCheck:        checker,
+		spamCheck:       spam,
 		photos:          cfg.Photos,
 		mail:            mailer,
 		notifier:        notifier,

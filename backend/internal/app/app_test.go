@@ -530,6 +530,7 @@ func TestCreateListingRejectsOversizedBody(t *testing.T) {
 
 type fakePhotoStore struct {
 	next               int
+	checkImages        map[string]photo.Image
 	checkErr           error
 	promoteErr         error
 	deleteErr          error
@@ -546,9 +547,12 @@ func (f *fakePhotoStore) PresignUpload(_ context.Context, spec photo.Spec) (stri
 	return key, photo.Upload{UploadURL: "https://s3.example/tmp/" + key}, nil
 }
 
-func (f *fakePhotoStore) CheckUpload(_ context.Context, mediaKey string) error {
+func (f *fakePhotoStore) CheckUpload(_ context.Context, mediaKey string) (photo.Image, error) {
 	f.checked = append(f.checked, mediaKey)
-	return f.checkErr
+	if f.checkErr != nil {
+		return photo.Image{}, f.checkErr
+	}
+	return f.checkImages[mediaKey], nil
 }
 
 func (f *fakePhotoStore) Promote(_ context.Context, mediaKey string, retention photo.Retention) error {

@@ -1,8 +1,18 @@
 import { useEffect, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Button, Container, ErrorMessage, useDocumentTitle } from "../../shared";
-import { AppError, throwIfNotOk } from "../../lib/httpError";
+import {
+  Button,
+  Container,
+  ErrorMessage,
+  LoadingStatus,
+  useDocumentTitle,
+} from "../../shared";
+import {
+  AppError,
+  listingUnprocessableError,
+  throwIfNotOk,
+} from "../../lib/httpError";
 import { formRules } from "../../config";
 import { listingsQueryOptions } from "../listings";
 import type { ListingKind } from "../listings/types";
@@ -86,14 +96,7 @@ async function checkout(draft: PayDraft): Promise<Order> {
     body: JSON.stringify({ kind: draft.kind, id: draft.id }),
   });
   if (res.status === 422) {
-    throw new AppError(
-      "Your photo didn't finish uploading. Return to the form and try again.",
-      {
-        tone: "warning",
-        title: "Photo upload missing",
-        status: 422,
-      },
-    );
+    throw await listingUnprocessableError(res);
   }
   if (res.status === 410) {
     throw new AppError(
@@ -231,12 +234,13 @@ export function PayPage() {
     <PayLayout title="Payment">
       <p className="text-intro m-0">Pay for {draft.title}.</p>
       {start.error && <ErrorMessage error={start.error} />}
+      {start.isPending ? <LoadingStatus label="Checking for spam…" /> : null}
       <div className="flex flex-wrap gap-3">
         <Button
           disabled={start.isPending}
           onClick={() => start.mutate(draft)}
         >
-          {start.isPending ? "Starting…" : "Continue to payment"}
+          {start.isPending ? "Checking for spam…" : "Continue to payment"}
         </Button>
         <Button to={draft.cancelTo} variant="secondary">
           Cancel
@@ -291,7 +295,7 @@ export function PaySuccessPage() {
   if (confirm.isIdle || confirm.isPending) {
     return (
       <PayLayout title="Payment">
-        <p className="text-intro m-0">Confirming payment…</p>
+        <LoadingStatus label="Confirming payment…" />
       </PayLayout>
     );
   }

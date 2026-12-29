@@ -164,11 +164,23 @@ func TestDefaultStack(t *testing.T) {
 				"Variables": map[string]any{
 					"PINS_ENABLED":          "false",
 					"POSTING_ENABLED":       "true",
+					"SPAM_CHECK_PROVIDER":   "none",
 					"ALERTS_TOPIC_ARN":      assertions.Match_AnyValue(),
 					"SES_CONFIGURATION_SET": assertions.Match_AnyValue(),
 				},
 			},
 		})
+
+		policies := template.FindResources(jsii.String("AWS::IAM::Policy"), nil)
+		for id, raw := range *policies {
+			b, err := json.Marshal(raw)
+			if err != nil {
+				t.Fatalf("marshal policy %s: %v", id, err)
+			}
+			if strings.Contains(string(b), "bedrock:InvokeModel") {
+				t.Fatalf("default stack should not grant bedrock:InvokeModel (policy %s)", id)
+			}
+		}
 	})
 
 	t.Run("report alert IAM publish policy", func(t *testing.T) {
@@ -642,6 +654,105 @@ func TestSpaRewriteCodeWithoutCanonicalHost(t *testing.T) {
 	}
 }
 
+func TestBedrockSpamCheckPolicy(t *testing.T) {
+	t.Run("global cross-region inference profile grants 3-part zero-wildcard policy", func(t *testing.T) {
+		cfg := defaultTestConfig(t)
+		cfg.SpamCheckProvider = "bedrock"
+		cfg.SpamCheckTimeoutMS = 6000
+
+		template := synthTestTemplate(t, cfg)
+
+		template.HasResourceProperties(jsii.String("AWS::Lambda::Function"), map[string]any{
+			"Environment": map[string]any{
+				"Variables": map[string]any{
+					"SPAM_CHECK_PROVIDER":   "bedrock",
+					"SPAM_CHECK_MODEL_ID":   "global.amazon.nova-2-lite-v1:0",
+					"SPAM_CHECK_TIMEOUT_MS": "6000",
+				},
+			},
+		})
+
+		template.HasResourceProperties(jsii.String("AWS::IAM::Policy"), map[string]any{
+			"PolicyDocument": map[string]any{
+				"Statement": assertions.Match_ArrayWith(&[]any{
+					assertions.Match_ObjectLike(&map[string]any{
+						"Effect": "Allow",
+						"Action": "bedrock:InvokeModel",
+						"Resource": map[string]any{
+							"Fn::Join": []any{
+								"",
+								assertions.Match_ArrayWith(&[]any{":inference-profile/global.amazon.nova-2-lite-v1:0"}),
+							},
+						},
+						"Condition": map[string]any{
+							"StringEquals": map[string]any{
+								"aws:RequestedRegion": assertions.Match_AnyValue(),
+							},
+						},
+					}),
+					assertions.Match_ObjectLike(&map[string]any{
+						"Effect": "Allow",
+						"Action": "bedrock:InvokeModel",
+						"Resource": map[string]any{
+							"Fn::Join": []any{
+								"",
+								assertions.Match_ArrayWith(&[]any{"::foundation-model/amazon.nova-2-lite-v1:0"}),
+							},
+						},
+						"Condition": map[string]any{
+							"StringEquals": map[string]any{
+								"aws:RequestedRegion":         assertions.Match_AnyValue(),
+								"bedrock:InferenceProfileArn": assertions.Match_AnyValue(),
+							},
+						},
+					}),
+					assertions.Match_ObjectLike(&map[string]any{
+						"Effect": "Allow",
+						"Action": "bedrock:InvokeModel",
+						"Resource": map[string]any{
+							"Fn::Join": []any{
+								"",
+								assertions.Match_ArrayWith(&[]any{":bedrock:::foundation-model/amazon.nova-2-lite-v1:0"}),
+							},
+						},
+						"Condition": map[string]any{
+							"StringEquals": map[string]any{
+								"aws:RequestedRegion":         "unspecified",
+								"bedrock:InferenceProfileArn": assertions.Match_AnyValue(),
+							},
+						},
+					}),
+				}),
+			},
+		})
+	})
+
+	t.Run("direct model ID grants single regional foundation-model policy", func(t *testing.T) {
+		cfg := defaultTestConfig(t)
+		cfg.SpamCheckProvider = "bedrock"
+		cfg.SpamCheckModelID = "amazon.nova-lite-v1:0"
+
+		template := synthTestTemplate(t, cfg)
+
+		template.HasResourceProperties(jsii.String("AWS::IAM::Policy"), map[string]any{
+			"PolicyDocument": map[string]any{
+				"Statement": assertions.Match_ArrayWith(&[]any{
+					assertions.Match_ObjectLike(&map[string]any{
+						"Effect": "Allow",
+						"Action": "bedrock:InvokeModel",
+						"Resource": map[string]any{
+							"Fn::Join": []any{
+								"",
+								assertions.Match_ArrayWith(&[]any{"::foundation-model/amazon.nova-lite-v1:0"}),
+							},
+						},
+					}),
+				}),
+			},
+		})
+	})
+}
+
 func TestCDKNag(t *testing.T) {
 	cfg := defaultTestConfig(t)
 	cfg.SiteDomain = "example.com"
@@ -649,6 +760,7 @@ func TestCDKNag(t *testing.T) {
 	cfg.AlertEmail = "alerts@example.com"
 	cfg.SESFromEmail = "noreply@example.com"
 	cfg.MailRelayDomain = "reply.example.com"
+	cfg.SpamCheckProvider = "bedrock"
 
 	app := awscdk.NewApp(nil)
 	stack := NewInfraStack(app, "TestStack", &InfraStackProps{

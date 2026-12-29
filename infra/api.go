@@ -17,6 +17,9 @@ import (
 type apiConfig struct {
 	botCheckProvider     string
 	mockBotCheckPassword string
+	spamCheckProvider    string
+	spamCheckModelID     string
+	spamCheckTimeoutMS   int
 	paymentProvider      string
 	sesFromEmail         string
 	mailOverrideTo       string
@@ -47,6 +50,9 @@ func newAPIResources(stack awscdk.Stack, storage storageResources, cfg apiConfig
 			"TABLE_NAME":              storage.table.TableName(),
 			"MOCK_BOT_CHECK_PASSWORD": jsii.String(cfg.mockBotCheckPassword),
 			"BOT_CHECK_PROVIDER":      jsii.String(cfg.botCheckProvider),
+			"SPAM_CHECK_PROVIDER":     jsii.String(cfg.spamCheckProvider),
+			"SPAM_CHECK_MODEL_ID":     jsii.String(cfg.spamCheckModelID),
+			"SPAM_CHECK_TIMEOUT_MS":   jsii.String(strconv.Itoa(cfg.spamCheckTimeoutMS)),
 			"PAYMENT_PROVIDER":        jsii.String(cfg.paymentProvider),
 			"SES_FROM_EMAIL":          jsii.String(cfg.sesFromEmail),
 			"MAIL_OVERRIDE_TO":        jsii.String(cfg.mailOverrideTo),
@@ -155,6 +161,119 @@ func grantSESPolicy(stack awscdk.Stack, fn awslambda.IFunction, sesFrom string, 
 			},
 		},
 	}))
+}
+
+func grantBedrockPolicy(stack awscdk.Stack, fn awslambda.IFunction, provider, modelID string) {
+	if provider != "bedrock" || modelID == "" {
+		return
+	}
+
+	prefix, baseModel, hasPrefix := strings.Cut(modelID, ".")
+	switch prefix {
+	case "global":
+		if !hasPrefix || baseModel == "" {
+			return
+		}
+		profileARN := stack.FormatArn(&awscdk.ArnComponents{
+			Service:      jsii.String("bedrock"),
+			Resource:     jsii.String("inference-profile"),
+			ResourceName: jsii.String(modelID),
+			ArnFormat:    awscdk.ArnFormat_SLASH_RESOURCE_NAME,
+		})
+		regionalModelARN := stack.FormatArn(&awscdk.ArnComponents{
+			Service:      jsii.String("bedrock"),
+			Account:      jsii.String(""),
+			Resource:     jsii.String("foundation-model"),
+			ResourceName: jsii.String(baseModel),
+			ArnFormat:    awscdk.ArnFormat_SLASH_RESOURCE_NAME,
+		})
+		globalModelARN := stack.FormatArn(&awscdk.ArnComponents{
+			Service:      jsii.String("bedrock"),
+			Region:       jsii.String(""),
+			Account:      jsii.String(""),
+			Resource:     jsii.String("foundation-model"),
+			ResourceName: jsii.String(baseModel),
+			ArnFormat:    awscdk.ArnFormat_SLASH_RESOURCE_NAME,
+		})
+		fn.AddToRolePolicy(awsiam.NewPolicyStatement(&awsiam.PolicyStatementProps{
+			Effect:    awsiam.Effect_ALLOW,
+			Actions:   jsii.Strings("bedrock:InvokeModel"),
+			Resources: &[]*string{profileARN},
+			Conditions: &map[string]any{
+				"StringEquals": map[string]any{
+					"aws:RequestedRegion": stack.Region(),
+				},
+			},
+		}))
+		fn.AddToRolePolicy(awsiam.NewPolicyStatement(&awsiam.PolicyStatementProps{
+			Effect:    awsiam.Effect_ALLOW,
+			Actions:   jsii.Strings("bedrock:InvokeModel"),
+			Resources: &[]*string{regionalModelARN},
+			Conditions: &map[string]any{
+				"StringEquals": map[string]any{
+					"aws:RequestedRegion":         stack.Region(),
+					"bedrock:InferenceProfileArn": profileARN,
+				},
+			},
+		}))
+		fn.AddToRolePolicy(awsiam.NewPolicyStatement(&awsiam.PolicyStatementProps{
+			Effect:    awsiam.Effect_ALLOW,
+			Actions:   jsii.Strings("bedrock:InvokeModel"),
+			Resources: &[]*string{globalModelARN},
+			Conditions: &map[string]any{
+				"StringEquals": map[string]any{
+					"aws:RequestedRegion":         "unspecified",
+					"bedrock:InferenceProfileArn": profileARN,
+				},
+			},
+		}))
+	case "us", "eu", "jp", "apac", "au":
+		if !hasPrefix || baseModel == "" {
+			return
+		}
+		profileARN := stack.FormatArn(&awscdk.ArnComponents{
+			Service:      jsii.String("bedrock"),
+			Resource:     jsii.String("inference-profile"),
+			ResourceName: jsii.String(modelID),
+			ArnFormat:    awscdk.ArnFormat_SLASH_RESOURCE_NAME,
+		})
+		crossRegionModelARN := stack.FormatArn(&awscdk.ArnComponents{
+			Service:      jsii.String("bedrock"),
+			Region:       jsii.String("*"),
+			Account:      jsii.String(""),
+			Resource:     jsii.String("foundation-model"),
+			ResourceName: jsii.String(baseModel),
+			ArnFormat:    awscdk.ArnFormat_SLASH_RESOURCE_NAME,
+		})
+		fn.AddToRolePolicy(awsiam.NewPolicyStatement(&awsiam.PolicyStatementProps{
+			Effect:    awsiam.Effect_ALLOW,
+			Actions:   jsii.Strings("bedrock:InvokeModel"),
+			Resources: &[]*string{profileARN},
+		}))
+		fn.AddToRolePolicy(awsiam.NewPolicyStatement(&awsiam.PolicyStatementProps{
+			Effect:    awsiam.Effect_ALLOW,
+			Actions:   jsii.Strings("bedrock:InvokeModel"),
+			Resources: &[]*string{crossRegionModelARN},
+			Conditions: &map[string]any{
+				"StringEquals": map[string]any{
+					"bedrock:InferenceProfileArn": profileARN,
+				},
+			},
+		}))
+	default:
+		modelARN := stack.FormatArn(&awscdk.ArnComponents{
+			Service:      jsii.String("bedrock"),
+			Account:      jsii.String(""),
+			Resource:     jsii.String("foundation-model"),
+			ResourceName: jsii.String(modelID),
+			ArnFormat:    awscdk.ArnFormat_SLASH_RESOURCE_NAME,
+		})
+		fn.AddToRolePolicy(awsiam.NewPolicyStatement(&awsiam.PolicyStatementProps{
+			Effect:    awsiam.Effect_ALLOW,
+			Actions:   jsii.Strings("bedrock:InvokeModel"),
+			Resources: &[]*string{modelARN},
+		}))
+	}
 }
 
 // configureAPIThrottling sets per-route write throttles on the default stage and

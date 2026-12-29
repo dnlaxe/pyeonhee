@@ -33,6 +33,9 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 	api := newAPIResources(stack, storage, apiConfig{
 		botCheckProvider:     cfg.BotCheckProvider,
 		mockBotCheckPassword: cfg.MockBotCheckPassword,
+		spamCheckProvider:    cfg.SpamCheckProvider,
+		spamCheckModelID:     cfg.SpamCheckModelID,
+		spamCheckTimeoutMS:   cfg.SpamCheckTimeoutMS,
 		paymentProvider:      cfg.PaymentProvider,
 		sesFromEmail:         cfg.SESFromEmail,
 		mailOverrideTo:       cfg.MailOverrideTo,
@@ -56,6 +59,7 @@ func NewInfraStack(scope constructs.Construct, id string, props *InfraStackProps
 	mailConfigSet := newMailConfigSet(stack, alertsTopic)
 	api.fn.AddEnvironment(jsii.String("SES_CONFIGURATION_SET"), mailConfigSet.ConfigurationSetName(), nil)
 	grantSESPolicy(stack, api.fn, cfg.SESFromEmail, mailConfigSet.ConfigurationSetName())
+	grantBedrockPolicy(stack, api.fn, cfg.SpamCheckProvider, cfg.SpamCheckModelID)
 
 	if ruleSet := newMailRelayResources(
 		stack,

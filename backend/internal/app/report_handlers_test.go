@@ -18,14 +18,22 @@ import (
 )
 
 type fakeNotifier struct {
-	alert notify.ReportAlert
-	calls int
-	err   error
+	alert     notify.ReportAlert
+	calls     int
+	spamAlert notify.SpamAlert
+	spamCalls int
+	err       error
 }
 
 func (f *fakeNotifier) NotifyReport(_ context.Context, alert notify.ReportAlert) error {
 	f.calls++
 	f.alert = alert
+	return f.err
+}
+
+func (f *fakeNotifier) NotifySpamFlag(_ context.Context, alert notify.SpamAlert) error {
+	f.spamCalls++
+	f.spamAlert = alert
 	return f.err
 }
 

@@ -12,10 +12,12 @@ import (
 
 // Default values applied when optional stack configuration fields are unset.
 const (
-	defaultFrontendDistPath = "../frontend/dist"
-	defaultBotCheckProvider = "mock"
-	defaultPaymentProvider  = "mock"
-	defaultMonthlyBudgetUSD = 5.0
+	defaultFrontendDistPath  = "../frontend/dist"
+	defaultBotCheckProvider  = "mock"
+	defaultSpamCheckProvider = "none"
+	defaultSpamCheckModelID  = "global.amazon.nova-2-lite-v1:0"
+	defaultPaymentProvider   = "mock"
+	defaultMonthlyBudgetUSD  = 5.0
 )
 
 // ErrInvalidConfig reports missing or malformed stack configuration.
@@ -38,6 +40,9 @@ type StackConfig struct {
 	// Optional: API Lambda auth and payment provider settings.
 	BotCheckProvider     string // default "mock"
 	MockBotCheckPassword string
+	SpamCheckProvider    string
+	SpamCheckModelID     string
+	SpamCheckTimeoutMS   int
 	PaymentProvider      string // default "mock"
 	PinsEnabled          bool   // default false
 	PostingEnabled       bool   // default true
@@ -57,12 +62,14 @@ type StackConfig struct {
 // before Validate succeeds.
 func DefaultStackConfig() StackConfig {
 	return StackConfig{
-		FrontendDistPath: defaultFrontendDistPath,
-		BotCheckProvider: defaultBotCheckProvider,
-		PaymentProvider:  defaultPaymentProvider,
-		PinsEnabled:      false,
-		PostingEnabled:   true,
-		MonthlyBudgetUSD: defaultMonthlyBudgetUSD,
+		FrontendDistPath:  defaultFrontendDistPath,
+		BotCheckProvider:  defaultBotCheckProvider,
+		SpamCheckProvider: defaultSpamCheckProvider,
+		SpamCheckModelID:  defaultSpamCheckModelID,
+		PaymentProvider:   defaultPaymentProvider,
+		PinsEnabled:       false,
+		PostingEnabled:    true,
+		MonthlyBudgetUSD:  defaultMonthlyBudgetUSD,
 	}
 }
 
@@ -94,6 +101,17 @@ func (c StackConfig) Validate() error {
 	if strings.TrimSpace(c.BotCheckProvider) == "" {
 		errs = append(errs, fmt.Errorf("%w: BOT_CHECK_PROVIDER must be set", ErrInvalidConfig))
 	}
+	switch c.SpamCheckProvider {
+	case "none", "mock", "bedrock":
+	default:
+		errs = append(errs, fmt.Errorf("%w: SPAM_CHECK_PROVIDER must be none, mock, or bedrock", ErrInvalidConfig))
+	}
+	if c.SpamCheckProvider == "bedrock" && strings.TrimSpace(c.SpamCheckModelID) == "" {
+		errs = append(errs, fmt.Errorf("%w: SPAM_CHECK_MODEL_ID must be set when SPAM_CHECK_PROVIDER is bedrock", ErrInvalidConfig))
+	}
+	if c.SpamCheckTimeoutMS < 0 {
+		errs = append(errs, fmt.Errorf("%w: SPAM_CHECK_TIMEOUT_MS must be non-negative", ErrInvalidConfig))
+	}
 	if strings.TrimSpace(c.PaymentProvider) == "" {
 		errs = append(errs, fmt.Errorf("%w: PAYMENT_PROVIDER must be set", ErrInvalidConfig))
 	}
@@ -114,6 +132,8 @@ func loadConfig(getenv func(string) string) (StackConfig, error) {
 	cfg.SiteCertificateARN = strings.TrimSpace(getenv("SITE_CERTIFICATE_ARN"))
 	cfg.BotCheckProvider = cmp.Or(strings.TrimSpace(getenv("BOT_CHECK_PROVIDER")), defaultBotCheckProvider)
 	cfg.MockBotCheckPassword = getenv("MOCK_BOT_CHECK_PASSWORD")
+	cfg.SpamCheckProvider = strings.ToLower(cmp.Or(strings.TrimSpace(getenv("SPAM_CHECK_PROVIDER")), defaultSpamCheckProvider))
+	cfg.SpamCheckModelID = cmp.Or(strings.TrimSpace(getenv("SPAM_CHECK_MODEL_ID")), defaultSpamCheckModelID)
 	cfg.PaymentProvider = cmp.Or(strings.TrimSpace(getenv("PAYMENT_PROVIDER")), defaultPaymentProvider)
 	cfg.SESFromEmail = strings.TrimSpace(getenv("SES_FROM_EMAIL"))
 	cfg.MailRelayDomain = strings.ToLower(strings.TrimSpace(getenv("MAIL_RELAY_DOMAIN")))
@@ -133,6 +153,13 @@ func loadConfig(getenv func(string) string) (StackConfig, error) {
 			return StackConfig{}, fmt.Errorf("%w: parse POSTING_ENABLED: %w", ErrInvalidConfig, err)
 		}
 		cfg.PostingEnabled = v
+	}
+	if raw := strings.TrimSpace(getenv("SPAM_CHECK_TIMEOUT_MS")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			return StackConfig{}, fmt.Errorf("%w: parse SPAM_CHECK_TIMEOUT_MS: %w", ErrInvalidConfig, err)
+		}
+		cfg.SpamCheckTimeoutMS = v
 	}
 	if raw := strings.TrimSpace(getenv("MONTHLY_BUDGET_USD")); raw != "" {
 		v, err := strconv.ParseFloat(raw, 64)

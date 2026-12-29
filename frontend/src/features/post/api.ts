@@ -1,4 +1,8 @@
-import { AppError, throwIfNotOk } from "../../lib/httpError";
+import {
+  AppError,
+  listingUnprocessableError,
+  throwIfNotOk,
+} from "../../lib/httpError";
 import type { ListingKind } from "../listings/types";
 
 type PhotoSpec = {
@@ -141,14 +145,7 @@ export async function publishListing(
     body: JSON.stringify({ kind, id }),
   });
   if (res.status === 422) {
-    throw new AppError(
-      "Your photo didn't finish uploading. Return to the form and try again.",
-      {
-        tone: "warning",
-        title: "Photo upload missing",
-        status: 422,
-      },
-    );
+    throw await listingUnprocessableError(res);
   }
   if (res.status === 410) {
     throw new AppError(

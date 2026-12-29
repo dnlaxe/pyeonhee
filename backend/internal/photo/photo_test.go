@@ -257,13 +257,14 @@ func TestStorePresignUpload(t *testing.T) {
 func TestStoreCheckUpload(t *testing.T) {
 	t.Parallel()
 	validUploads := []struct {
-		name string
-		key  string
-		body []byte
+		name   string
+		key    string
+		format string
+		body   []byte
 	}{
-		{"valid jpeg", "media/abc.jpg", makeTestJPEG(t, 4, 2)},
-		{"valid png", "media/abc.png", makeTestPNG(t, 4, 2)},
-		{"valid webp", "media/abc.webp", makeTestWebP(64, 128, 192, 255)},
+		{"valid jpeg", "media/abc.jpg", "jpeg", makeTestJPEG(t, 4, 2)},
+		{"valid png", "media/abc.png", "png", makeTestPNG(t, 4, 2)},
+		{"valid webp", "media/abc.webp", "webp", makeTestWebP(64, 128, 192, 255)},
 	}
 	for _, tt := range validUploads {
 		t.Run(tt.name, func(t *testing.T) {
@@ -271,8 +272,15 @@ func TestStoreCheckUpload(t *testing.T) {
 			fake := &fakeS3{getBody: tt.body}
 			st := mustNewStore(t, fake)
 
-			if err := st.CheckUpload(t.Context(), tt.key); err != nil {
+			img, err := st.CheckUpload(t.Context(), tt.key)
+			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
+			}
+			if img.Format != tt.format {
+				t.Fatalf("Format = %q, want %q", img.Format, tt.format)
+			}
+			if !bytes.Equal(img.Bytes, tt.body) {
+				t.Fatalf("Bytes len = %d, want %d matching uploaded bytes", len(img.Bytes), len(tt.body))
 			}
 			wantTmpKey := TmpPrefix + strings.TrimPrefix(tt.key, MediaPrefix)
 			if fake.getIn == nil ||
@@ -288,8 +296,8 @@ func TestStoreCheckUpload(t *testing.T) {
 		fake := &fakeS3{}
 		st := mustNewStore(t, fake)
 
-		if err := st.CheckUpload(t.Context(), "../evil.jpg"); !errors.Is(err, ErrBadPhoto) {
-			t.Fatalf("err = %v, want ErrBadPhoto", err)
+		if img, err := st.CheckUpload(t.Context(), "../evil.jpg"); !errors.Is(err, ErrBadPhoto) || img.Format != "" || len(img.Bytes) != 0 {
+			t.Fatalf("got (%+v, %v), want (zero Image, ErrBadPhoto)", img, err)
 		}
 		if fake.getIn != nil {
 			t.Fatal("expected GetObject not to be called")
@@ -301,8 +309,8 @@ func TestStoreCheckUpload(t *testing.T) {
 		fake := &fakeS3{getErr: &types.NoSuchKey{}}
 		st := mustNewStore(t, fake)
 
-		if err := st.CheckUpload(t.Context(), "media/abc.jpg"); !errors.Is(err, ErrBadPhoto) {
-			t.Fatalf("err = %v, want ErrBadPhoto", err)
+		if img, err := st.CheckUpload(t.Context(), "media/abc.jpg"); !errors.Is(err, ErrBadPhoto) || img.Format != "" || len(img.Bytes) != 0 {
+			t.Fatalf("got (%+v, %v), want (zero Image, ErrBadPhoto)", img, err)
 		}
 	})
 
@@ -312,9 +320,9 @@ func TestStoreCheckUpload(t *testing.T) {
 		fake := &fakeS3{getErr: boom}
 		st := mustNewStore(t, fake)
 
-		err := st.CheckUpload(t.Context(), "media/abc.jpg")
-		if !errors.Is(err, boom) || errors.Is(err, ErrBadPhoto) || err.Error() == boom.Error() {
-			t.Fatalf("err = %v, want wrapped %v", err, boom)
+		img, err := st.CheckUpload(t.Context(), "media/abc.jpg")
+		if !errors.Is(err, boom) || errors.Is(err, ErrBadPhoto) || err.Error() == boom.Error() || img.Format != "" || len(img.Bytes) != 0 {
+			t.Fatalf("got (%+v, %v), want (zero Image, wrapped %v)", img, err, boom)
 		}
 	})
 
@@ -341,8 +349,8 @@ func TestStoreCheckUpload(t *testing.T) {
 			fake := &fakeS3{getBody: tt.body, getLength: tt.getLength}
 			st := mustNewStore(t, fake)
 
-			if err := st.CheckUpload(t.Context(), tt.key); !errors.Is(err, ErrBadPhoto) {
-				t.Fatalf("err = %v, want ErrBadPhoto", err)
+			if img, err := st.CheckUpload(t.Context(), tt.key); !errors.Is(err, ErrBadPhoto) || img.Format != "" || len(img.Bytes) != 0 {
+				t.Fatalf("got (%+v, %v), want (zero Image, ErrBadPhoto)", img, err)
 			}
 		})
 	}
