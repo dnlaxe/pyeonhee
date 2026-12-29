@@ -80,7 +80,7 @@ export function ServicePostForm() {
     isPublishing,
     publishError,
     failedPublishId,
-  } = useFinalizeListing("service", "serviceDraft");
+  } = useFinalizeListing("service", "serviceDraft", () => setReady(false));
 
   const mutation = useMutation({
     mutationFn: async ({
@@ -204,6 +204,7 @@ export function ServicePostForm() {
             focusFirstInvalid(e.currentTarget);
             return;
           }
+          resetPublish();
           setFields({
             company: String(data.get("company") ?? ""),
             category: String(data.get("category") ?? ""),
@@ -453,6 +454,7 @@ export function ServicePostForm() {
 
         {!ready ? (
           <div className="mt-2 flex flex-col gap-2">
+            {publishError && <ErrorMessage error={publishError} />}
             <FormErrorSummary count={Object.keys(errors).length} />
             <Button type="submit">
               {pinsEnabled && pinned
@@ -465,13 +467,24 @@ export function ServicePostForm() {
       {ready && fields && failedPublishId ? (
         <div className="pt-6 flex flex-col gap-3" role="status">
           {publishError && <ErrorMessage error={publishError} />}
-          <div>
+          <div className="flex flex-wrap gap-3">
             <Button
               type="button"
               disabled={isPublishing}
               onClick={retryPublish}
             >
               {isPublishing ? "Publishing…" : "Retry publishing"}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={isPublishing}
+              onClick={() => {
+                resetPublish();
+                setReady(false);
+              }}
+            >
+              Edit post
             </Button>
           </div>
         </div>

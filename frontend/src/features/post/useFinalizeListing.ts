@@ -1,11 +1,20 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { AppError } from "../../lib/httpError";
 import { listingsQueryOptions } from "../listings";
 import type { ListingKind } from "../listings/types";
 import { publishListing } from "./api";
 
-export function useFinalizeListing(kind: ListingKind, draftKey: string) {
+export function isNonRetryablePublishError(err: unknown): boolean {
+  return err instanceof AppError && (err.status === 422 || err.status === 410);
+}
+
+export function useFinalizeListing(
+  kind: ListingKind,
+  draftKey: string,
+  onEditRequired?: () => void,
+) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [failedPublishId, setFailedPublishId] = useState<string | null>(null);
@@ -23,7 +32,12 @@ export function useFinalizeListing(kind: ListingKind, draftKey: string) {
       });
       navigate(`/post/published/${kind}/${id}`, { replace: true });
     },
-    onError: (_err, id) => {
+    onError: (err, id) => {
+      if (isNonRetryablePublishError(err)) {
+        setFailedPublishId(null);
+        onEditRequired?.();
+        return;
+      }
       setFailedPublishId(id);
     },
   });
