@@ -23,8 +23,20 @@ type ReportAlert struct {
 	Message       string
 }
 
+type SpamAlert struct {
+	ListingKind  string
+	ListingID    string
+	ListingTitle string
+	ListingURL   string
+	Decision     string
+	Confidence   float64
+	Reason       string
+	Err          string
+}
+
 type Notifier interface {
 	NotifyReport(ctx context.Context, alert ReportAlert) error
+	NotifySpamFlag(ctx context.Context, alert SpamAlert) error
 }
 
 type SNSClient interface {
@@ -65,8 +77,12 @@ func (Nop) NotifyReport(_ context.Context, _ ReportAlert) error {
 	return nil
 }
 
+func (Nop) NotifySpamFlag(_ context.Context, _ SpamAlert) error {
+	return nil
+}
+
 func (s SNS) NotifyReport(ctx context.Context, alert ReportAlert) error {
-	subject := formatReportSubject(alert.ListingKind, alert.ListingID)
+	subject := sanitizeSubject(fmt.Sprintf("Pyeonhee report: %s %s", alert.ListingKind, alert.ListingID))
 	body := fmt.Sprintf(
 		"New listing report on Pyeonhee\n\nReport ID: %s\nListing: %s (%s)\nTitle: %s\nLink: %s\nReporter: %s\n\nMessage:\n%s\n",
 		alert.ReportID, alert.ListingKind, alert.ListingID, alert.ListingTitle, alert.ListingURL, alert.ReporterEmail, alert.Message,
@@ -82,8 +98,27 @@ func (s SNS) NotifyReport(ctx context.Context, alert ReportAlert) error {
 	return nil
 }
 
-func formatReportSubject(kind, id string) string {
-	raw := fmt.Sprintf("Pyeonhee report: %s %s", kind, id)
+func (s SNS) NotifySpamFlag(ctx context.Context, alert SpamAlert) error {
+	subject := sanitizeSubject(fmt.Sprintf("Pyeonhee spam %s: %s %s", alert.Decision, alert.ListingKind, alert.ListingID))
+	body := fmt.Sprintf(
+		"Spam check flag on Pyeonhee\n\nListing: %s (%s)\nTitle: %s\nLink: %s\nDecision: %s\nConfidence: %.2f\nReason: %s\n",
+		alert.ListingKind, alert.ListingID, alert.ListingTitle, alert.ListingURL, alert.Decision, alert.Confidence, alert.Reason,
+	)
+	if alert.Err != "" {
+		body += fmt.Sprintf("\nError: %s\n", alert.Err)
+	}
+	_, err := s.client.Publish(ctx, &sns.PublishInput{
+		TopicArn: new(s.topicARN),
+		Subject:  new(subject),
+		Message:  new(body),
+	})
+	if err != nil {
+		return fmt.Errorf("publish spam alert: %w", err)
+	}
+	return nil
+}
+
+func sanitizeSubject(raw string) string {
 	var b strings.Builder
 	b.Grow(min(len(raw), maxSNSSubjectLen))
 	prevSpace := false

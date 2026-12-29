@@ -174,3 +174,135 @@ func TestSNSNotifyReport(t *testing.T) {
 		}
 	})
 }
+
+func TestNopNotifySpamFlag(t *testing.T) {
+	t.Parallel()
+	if err := (Nop{}).NotifySpamFlag(t.Context(), SpamAlert{ListingKind: "for_sale", ListingID: "F1"}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestSNSNotifySpamFlag(t *testing.T) {
+	t.Parallel()
+
+	t.Run("publishes formatted review alert", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeSNS{}
+		s, err := NewSNS(Config{
+			Client:   fake,
+			TopicARN: " arn:aws:sns:ap-northeast-2:123:alerts ",
+		})
+		if err != nil {
+			t.Fatalf("NewSNS() unexpected error: %v", err)
+		}
+
+		err = s.NotifySpamFlag(t.Context(), SpamAlert{
+			ListingKind:  "for_sale",
+			ListingID:    "F123",
+			ListingTitle: "Cheap iPhone bulk deal",
+			ListingURL:   "https://pyeonhee.com/for-sale/F123",
+			Decision:     "review",
+			Confidence:   0.62,
+			Reason:       "Possible commercial reseller spam.",
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if fake.in == nil {
+			t.Fatal("expected Publish to be called")
+		}
+		if got := aws.ToString(fake.in.TopicArn); got != "arn:aws:sns:ap-northeast-2:123:alerts" {
+			t.Fatalf("TopicArn = %q", got)
+		}
+		if got := aws.ToString(fake.in.Subject); got != "Pyeonhee spam review: for_sale F123" {
+			t.Fatalf("Subject = %q", got)
+		}
+		msg := aws.ToString(fake.in.Message)
+		for _, want := range []string{
+			"for_sale",
+			"F123",
+			"Cheap iPhone bulk deal",
+			"https://pyeonhee.com/for-sale/F123",
+			"review",
+			"0.62",
+			"Possible commercial reseller spam.",
+		} {
+			if !strings.Contains(msg, want) {
+				t.Errorf("Message missing %q:\n%s", want, msg)
+			}
+		}
+		if strings.Contains(msg, "Error:") {
+			t.Errorf("Message should omit Error line when Err is empty:\n%s", msg)
+		}
+	})
+
+	t.Run("includes error details on fail-open alert", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeSNS{}
+		s, err := NewSNS(Config{Client: fake, TopicARN: "arn:aws:sns:ap-northeast-2:123:alerts"})
+		if err != nil {
+			t.Fatalf("NewSNS() unexpected error: %v", err)
+		}
+
+		err = s.NotifySpamFlag(t.Context(), SpamAlert{
+			ListingKind:  "work",
+			ListingID:    "W9",
+			ListingTitle: "Barista",
+			ListingURL:   "https://pyeonhee.com/work/W9",
+			Decision:     "error",
+			Err:          "bedrock converse: context deadline exceeded",
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got := aws.ToString(fake.in.Subject); got != "Pyeonhee spam error: work W9" {
+			t.Fatalf("Subject = %q", got)
+		}
+		msg := aws.ToString(fake.in.Message)
+		if !strings.Contains(msg, "Error: bedrock converse: context deadline exceeded") {
+			t.Errorf("Message missing error detail:\n%s", msg)
+		}
+	})
+
+	t.Run("sanitizes and caps subject for SNS ASCII limit", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeSNS{}
+		s, err := NewSNS(Config{Client: fake, TopicARN: "arn:aws:sns:ap-northeast-2:123:alerts"})
+		if err != nil {
+			t.Fatalf("NewSNS() unexpected error: %v", err)
+		}
+
+		err = s.NotifySpamFlag(t.Context(), SpamAlert{
+			Decision:    "review\n한글",
+			ListingKind: "for_sale",
+			ListingID:   strings.Repeat("x", 150),
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		subj := aws.ToString(fake.in.Subject)
+		if subj == "" || len(subj) >= 100 {
+			t.Fatalf("Subject len = %d (%q), want 1..99", len(subj), subj)
+		}
+		for i := range len(subj) {
+			if subj[i] < 0x20 || subj[i] > 0x7e {
+				t.Fatalf("Subject contains non-printable-ASCII byte %#x in %q", subj[i], subj)
+			}
+		}
+	})
+
+	t.Run("sns error propagates wrapped", func(t *testing.T) {
+		t.Parallel()
+		boom := errors.New("sns down")
+		fake := &fakeSNS{err: boom}
+		s, err := NewSNS(Config{Client: fake, TopicARN: "arn:aws:sns:ap-northeast-2:123:alerts"})
+		if err != nil {
+			t.Fatalf("NewSNS() unexpected error: %v", err)
+		}
+
+		err = s.NotifySpamFlag(t.Context(), SpamAlert{ListingKind: "work", ListingID: "W1", Decision: "review"})
+		if !errors.Is(err, boom) || err.Error() == boom.Error() {
+			t.Fatalf("err = %v, want wrapped %v", err, boom)
+		}
+	})
+}
