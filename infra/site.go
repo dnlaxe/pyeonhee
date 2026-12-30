@@ -37,6 +37,14 @@ func newSiteResources(stack awscdk.Stack, storage storageResources, httpApi awsa
 		awscloudfront.HeadersReferrerPolicy_STRICT_ORIGIN_WHEN_CROSS_ORIGIN,
 		siteCSP,
 	)
+	siteNoIndexHeadersPolicy := newSecurityHeadersPolicy(
+		stack,
+		"SiteNoIndexResponseHeadersPolicy",
+		"Security headers, strict CSP, and X-Robots-Tag noindex for non-public SPA routes",
+		awscloudfront.HeadersReferrerPolicy_STRICT_ORIGIN_WHEN_CROSS_ORIGIN,
+		siteCSP,
+		noIndexCustomHeader(),
+	)
 	mediaHeadersPolicy := newSecurityHeadersPolicy(
 		stack,
 		"MediaResponseHeadersPolicy",
@@ -50,23 +58,27 @@ func newSiteResources(stack awscdk.Stack, storage storageResources, httpApi awsa
 		"Security headers for API responses",
 		awscloudfront.HeadersReferrerPolicy_NO_REFERRER,
 		jsii.String("default-src 'none'; frame-ancestors 'none'"),
+		noIndexCustomHeader(),
 	)
+
+	siteOrigin := awscloudfrontorigins.S3BucketOrigin_WithOriginAccessControl(
+		storage.siteBucket,
+		nil,
+	)
+	spaRewriteAssociations := &[]*awscloudfront.FunctionAssociation{
+		{
+			EventType: awscloudfront.FunctionEventType_VIEWER_REQUEST,
+			Function:  spaRewriteFn,
+		},
+	}
 
 	distProps := &awscloudfront.DistributionProps{
 		DefaultRootObject: jsii.String("index.html"),
 		DefaultBehavior: &awscloudfront.BehaviorOptions{
-			Origin: awscloudfrontorigins.S3BucketOrigin_WithOriginAccessControl(
-				storage.siteBucket,
-				nil,
-			),
+			Origin:                siteOrigin,
 			ViewerProtocolPolicy:  awscloudfront.ViewerProtocolPolicy_REDIRECT_TO_HTTPS,
 			ResponseHeadersPolicy: siteHeadersPolicy,
-			FunctionAssociations: &[]*awscloudfront.FunctionAssociation{
-				{
-					EventType: awscloudfront.FunctionEventType_VIEWER_REQUEST,
-					Function:  spaRewriteFn,
-				},
-			},
+			FunctionAssociations:  spaRewriteAssociations,
 		},
 	}
 	if cfg.domain != "" {
@@ -80,6 +92,18 @@ func newSiteResources(stack awscdk.Stack, storage storageResources, httpApi awsa
 	}
 
 	distribution := awscloudfront.NewDistribution(stack, jsii.String("SiteDistribution"), distProps)
+
+	for _, path := range []string{"/report/*", "/manage/*", "/pay", "/pay/*", "/post", "/post/*"} {
+		distribution.AddBehavior(
+			jsii.String(path),
+			siteOrigin,
+			&awscloudfront.AddBehaviorOptions{
+				ViewerProtocolPolicy:  awscloudfront.ViewerProtocolPolicy_REDIRECT_TO_HTTPS,
+				ResponseHeadersPolicy: siteNoIndexHeadersPolicy,
+				FunctionAssociations:  spaRewriteAssociations,
+			},
+		)
+	}
 
 	uploadsOrigin := awscloudfrontorigins.S3BucketOrigin_WithOriginAccessControl(
 		storage.uploadsBucket,
@@ -142,8 +166,9 @@ func newSecurityHeadersPolicy(
 	comment string,
 	referrerPolicy awscloudfront.HeadersReferrerPolicy,
 	csp *string,
+	extraHeaders ...*awscloudfront.ResponseCustomHeader,
 ) awscloudfront.ResponseHeadersPolicy {
-	return awscloudfront.NewResponseHeadersPolicy(stack, jsii.String(id), &awscloudfront.ResponseHeadersPolicyProps{
+	props := &awscloudfront.ResponseHeadersPolicyProps{
 		Comment: jsii.String(comment),
 		SecurityHeadersBehavior: &awscloudfront.ResponseSecurityHeadersBehavior{
 			ContentSecurityPolicy: &awscloudfront.ResponseHeadersContentSecurityPolicy{
@@ -167,7 +192,21 @@ func newSecurityHeadersPolicy(
 				Override:            jsii.Bool(true),
 			},
 		},
-	})
+	}
+	if len(extraHeaders) > 0 {
+		props.CustomHeadersBehavior = &awscloudfront.ResponseCustomHeadersBehavior{
+			CustomHeaders: &extraHeaders,
+		}
+	}
+	return awscloudfront.NewResponseHeadersPolicy(stack, jsii.String(id), props)
+}
+
+func noIndexCustomHeader() *awscloudfront.ResponseCustomHeader {
+	return &awscloudfront.ResponseCustomHeader{
+		Header:   jsii.String("X-Robots-Tag"),
+		Value:    jsii.String("noindex, nofollow"),
+		Override: jsii.Bool(true),
+	}
 }
 
 func spaRewriteCode(canonicalHost string) string {

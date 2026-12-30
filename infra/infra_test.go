@@ -280,7 +280,7 @@ func TestDefaultStack(t *testing.T) {
 	})
 
 	t.Run("CloudFront security headers policies attached to all behaviors", func(t *testing.T) {
-		template.ResourceCountIs(jsii.String("AWS::CloudFront::ResponseHeadersPolicy"), jsii.Number(3))
+		template.ResourceCountIs(jsii.String("AWS::CloudFront::ResponseHeadersPolicy"), jsii.Number(4))
 
 		commonSecurity := func(referrerPolicy string, csp any) map[string]any {
 			return map[string]any{
@@ -307,21 +307,38 @@ func TestDefaultStack(t *testing.T) {
 			}
 		}
 
+		siteCSP := map[string]any{
+			"Fn::Join": []any{
+				"",
+				assertions.Match_ArrayWith(&[]any{
+					"default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' blob:; connect-src 'self' https://",
+					"; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests",
+				}),
+			},
+		}
+		noIndexCustomHeaders := map[string]any{
+			"Items": []any{
+				map[string]any{
+					"Header":   "X-Robots-Tag",
+					"Value":    "noindex, nofollow",
+					"Override": true,
+				},
+			},
+		}
+
 		// Site (/*) policy
 		template.HasResourceProperties(jsii.String("AWS::CloudFront::ResponseHeadersPolicy"), map[string]any{
 			"ResponseHeadersPolicyConfig": map[string]any{
-				"SecurityHeadersConfig": commonSecurity(
-					"strict-origin-when-cross-origin",
-					map[string]any{
-						"Fn::Join": []any{
-							"",
-							assertions.Match_ArrayWith(&[]any{
-								"default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' blob:; connect-src 'self' https://",
-								"; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests",
-							}),
-						},
-					},
-				),
+				"SecurityHeadersConfig": commonSecurity("strict-origin-when-cross-origin", siteCSP),
+				"CustomHeadersConfig":   assertions.Match_Absent(),
+			},
+		})
+
+		// Site noindex policy
+		template.HasResourceProperties(jsii.String("AWS::CloudFront::ResponseHeadersPolicy"), map[string]any{
+			"ResponseHeadersPolicyConfig": map[string]any{
+				"SecurityHeadersConfig": commonSecurity("strict-origin-when-cross-origin", siteCSP),
+				"CustomHeadersConfig":   noIndexCustomHeaders,
 			},
 		})
 
@@ -336,6 +353,7 @@ func TestDefaultStack(t *testing.T) {
 		template.HasResourceProperties(jsii.String("AWS::CloudFront::ResponseHeadersPolicy"), map[string]any{
 			"ResponseHeadersPolicyConfig": map[string]any{
 				"SecurityHeadersConfig": commonSecurity("no-referrer", "default-src 'none'; frame-ancestors 'none'"),
+				"CustomHeadersConfig":   noIndexCustomHeaders,
 			},
 		})
 
@@ -355,6 +373,43 @@ func TestDefaultStack(t *testing.T) {
 						"ResponseHeadersPolicyId": assertions.Match_AnyValue(),
 					}),
 				}),
+			},
+		})
+	})
+
+	t.Run("CloudFront noindex policy attached to non-public SPA routes", func(t *testing.T) {
+		var siteNoIndexPolicyID string
+		policies := template.FindResources(jsii.String("AWS::CloudFront::ResponseHeadersPolicy"), nil)
+		for logicalID := range *policies {
+			if strings.HasPrefix(logicalID, "SiteNoIndexResponseHeadersPolicy") {
+				siteNoIndexPolicyID = logicalID
+				break
+			}
+		}
+		if siteNoIndexPolicyID == "" {
+			t.Fatal("expected SiteNoIndexResponseHeadersPolicy resource")
+		}
+
+		var expectedBehaviors []any
+		for _, path := range []string{"/report/*", "/manage/*", "/pay", "/pay/*", "/post", "/post/*"} {
+			expectedBehaviors = append(expectedBehaviors, assertions.Match_ObjectLike(&map[string]any{
+				"PathPattern":          path,
+				"ViewerProtocolPolicy": "redirect-to-https",
+				"ResponseHeadersPolicyId": map[string]any{
+					"Ref": siteNoIndexPolicyID,
+				},
+				"FunctionAssociations": assertions.Match_ArrayWith(&[]any{
+					assertions.Match_ObjectLike(&map[string]any{
+						"EventType":   "viewer-request",
+						"FunctionARN": assertions.Match_AnyValue(),
+					}),
+				}),
+			}))
+		}
+
+		template.HasResourceProperties(jsii.String("AWS::CloudFront::Distribution"), map[string]any{
+			"DistributionConfig": map[string]any{
+				"CacheBehaviors": assertions.Match_ArrayWith(&expectedBehaviors),
 			},
 		})
 	})
