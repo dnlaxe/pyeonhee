@@ -1,5 +1,5 @@
 import { Navigate, useParams } from "react-router";
-import { Button, Container } from "../../shared";
+import { Button, Container, usePageMeta } from "../../shared";
 
 const liveCopy = {
   work: { label: "work post", path: "/work" },
@@ -9,6 +9,7 @@ const liveCopy = {
 
 export function PostPublishedPage() {
   const { kind, id } = useParams<{ kind?: string; id?: string }>();
+  usePageMeta({ title: "Your post is live", noIndex: true });
   if (!id || (kind !== "work" && kind !== "for-sale" && kind !== "service")) {
     return <Navigate to="/post" replace />;
   }

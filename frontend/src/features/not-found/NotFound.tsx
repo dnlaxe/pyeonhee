@@ -1,5 +1,5 @@
 import { AppError } from "../../lib/httpError";
-import { ErrorMessage, useDocumentTitle } from "../../shared";
+import { ErrorMessage, usePageMeta } from "../../shared";
 
 const pageNotFoundError = new AppError("Page not found.", {
   tone: "neutral",
@@ -9,7 +9,7 @@ const pageNotFoundError = new AppError("Page not found.", {
 });
 
 export function NotFound() {
-  useDocumentTitle("Page not found");
+  usePageMeta({ title: "Page not found", noIndex: true });
 
   return (
     <main>

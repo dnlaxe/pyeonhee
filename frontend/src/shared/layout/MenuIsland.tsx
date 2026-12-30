@@ -8,21 +8,12 @@ type IslandProps = {
   onClose: () => void;
 };
 
-function isCurrentNavLink(path: string, pathname: string, search: string): boolean {
-  if (path === "/") {
-    return pathname === "/" && !new URLSearchParams(search).get("kind");
-  }
-  if (path.startsWith("/?kind=")) {
-    return (
-      pathname === "/" &&
-      new URLSearchParams(search).get("kind") === path.slice("/?kind=".length)
-    );
-  }
+function isCurrentNavLink(path: string, pathname: string): boolean {
   return pathname === path;
 }
 
 export function MenuIsland({ open, onClose }: IslandProps) {
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
 
   function handleClick(e: MouseEvent<HTMLAnchorElement>) {
     if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
@@ -38,7 +29,7 @@ export function MenuIsland({ open, onClose }: IslandProps) {
     >
       <ul className={menu.list}>
         {navLinks.map((l) => {
-          const isCurrent = isCurrentNavLink(l.path, pathname, search);
+          const isCurrent = isCurrentNavLink(l.path, pathname);
           return (
             <li key={l.path}>
               <Link

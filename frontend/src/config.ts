@@ -273,9 +273,9 @@ type NavLink = {
 
 export const navLinks: NavLink[] = [
   { path: "/", label: "Latest posts" },
-  { path: "/?kind=work", label: "Work", accent: true },
-  { path: "/?kind=for-sale", label: "For Sale", accent: true },
-  { path: "/?kind=service", label: "Services", accent: true },
+  { path: "/work", label: "Work", accent: true },
+  { path: "/for-sale", label: "For Sale", accent: true },
+  { path: "/services", label: "Services", accent: true },
   { path: "/post", label: "Post", primary: true },
   { path: "/faq", label: "FAQ" },
 ];

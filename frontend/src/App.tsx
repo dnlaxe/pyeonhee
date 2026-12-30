@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from "react-router";
+import { Route, Routes } from "react-router";
 import { WorkDetail, ForSaleDetail, ServiceDetail } from "./features/listings";
 import { ScrollToTop } from "./shared/layout/ScrollToTop";
 import { Navbar } from "./shared/layout/Navbar";
@@ -24,18 +24,18 @@ export function App() {
       <div className="flex flex-1 flex-col">
         <Routes>
           <Route path="/" element={<FeedPage />} />
-          <Route path="/work/:id" element={<WorkDetail />} />
-          <Route path="/work" element={<Navigate to="/?kind=work" replace />} />
-          <Route path="/for-sale/:id" element={<ForSaleDetail />} />
-          <Route
-            path="/for-sale"
-            element={<Navigate to="/?kind=for-sale" replace />}
-          />
-          <Route path="/services/:id" element={<ServiceDetail />} />
-          <Route
-            path="/services"
-            element={<Navigate to="/?kind=service" replace />}
-          />
+          <Route path="work">
+            <Route index element={<FeedPage routeKind="work" />} />
+            <Route path=":id" element={<WorkDetail />} />
+          </Route>
+          <Route path="for-sale">
+            <Route index element={<FeedPage routeKind="for-sale" />} />
+            <Route path=":id" element={<ForSaleDetail />} />
+          </Route>
+          <Route path="services">
+            <Route index element={<FeedPage routeKind="service" />} />
+            <Route path=":id" element={<ServiceDetail />} />
+          </Route>
           <Route path="/post" element={<PostPage />} />
           <Route path="/post/:kind" element={<PostFormPage />} />
           <Route

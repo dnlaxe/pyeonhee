@@ -9,7 +9,7 @@ import {
   ErrorMessage,
   formatTimeSince,
   Skeleton,
-  useDocumentTitle,
+  usePageMeta,
 } from "../../shared";
 import {
   fetchManageListing,
@@ -85,7 +85,7 @@ export function ManageListingPage() {
           ? `Manage ${data.title}`
           : "Manage post";
 
-  useDocumentTitle(pageTitle);
+  usePageMeta({ title: pageTitle, noIndex: true });
 
   if (!hasValidParams) {
     return (

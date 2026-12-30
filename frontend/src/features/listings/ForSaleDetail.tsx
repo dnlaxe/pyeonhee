@@ -7,7 +7,7 @@ import {
   ErrorMessage,
   formatTimeSince,
   PinIcon,
-  useDocumentTitle,
+  usePageMeta,
 } from "../../shared";
 import { ContactForm } from "./ContactForm";
 import { forSaleDetailQueryOptions } from "./queries";
@@ -28,7 +28,16 @@ export function ForSaleDetail() {
     refetch,
   } = useQuery(forSaleDetailQueryOptions(queryClient, id));
 
-  useDocumentTitle(item?.title);
+  usePageMeta({
+    title: item?.title,
+    description: item
+      ? [item.price, item.location, item.description]
+          .filter(Boolean)
+          .join(" — ")
+      : undefined,
+    canonicalPath: id ? `/for-sale/${id}` : undefined,
+    noIndex: Boolean(error),
+  });
 
   if (isPending) {
     return <DetailSkeleton kind="for-sale" />;
@@ -49,7 +58,7 @@ export function ForSaleDetail() {
   }
 
   if (!item) {
-    return <Navigate to="/?kind=for-sale" replace />;
+    return <Navigate to="/for-sale" replace />;
   }
 
   const paragraphs = item.description.split("\n").filter(Boolean);

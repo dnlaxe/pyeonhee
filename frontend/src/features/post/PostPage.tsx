@@ -5,7 +5,7 @@ import {
   Container,
   FaqLink,
   PageHeader,
-  useDocumentTitle,
+  usePageMeta,
   UsersIcon,
 } from "../../shared";
 import { config, postCopy } from "../../config";
@@ -18,7 +18,7 @@ const kindIcons = {
 } as const;
 
 export function PostPage() {
-  useDocumentTitle("Create a post");
+  usePageMeta({ title: "Create a post", canonicalPath: "/post", noIndex: true });
 
   return (
     <main>

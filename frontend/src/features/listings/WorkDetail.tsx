@@ -8,7 +8,7 @@ import {
   formatTimeSince,
   ErrorMessage,
   PinIcon,
-  useDocumentTitle,
+  usePageMeta,
 } from "../../shared";
 import { ContactForm } from "./ContactForm";
 import { workDetailQueryOptions } from "./queries";
@@ -28,7 +28,14 @@ export function WorkDetail() {
     refetch,
   } = useQuery(workDetailQueryOptions(queryClient, id));
 
-  useDocumentTitle(work?.title);
+  usePageMeta({
+    title: work?.title,
+    description: work
+      ? [work.location, work.description].filter(Boolean).join(" — ")
+      : undefined,
+    canonicalPath: id ? `/work/${id}` : undefined,
+    noIndex: Boolean(error),
+  });
 
   if (isPending) {
     return <DetailSkeleton kind="work" />;
@@ -49,7 +56,7 @@ export function WorkDetail() {
   }
 
   if (!work) {
-    return <Navigate to="/?kind=work" replace />;
+    return <Navigate to="/work" replace />;
   }
 
   const paragraphs = work.description.split("\n").filter(Boolean);
