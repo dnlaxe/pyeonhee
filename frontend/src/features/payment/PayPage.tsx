@@ -6,7 +6,7 @@ import {
   Container,
   ErrorMessage,
   LoadingStatus,
-  useDocumentTitle,
+  usePageMeta,
 } from "../../shared";
 import {
   AppError,
@@ -175,7 +175,7 @@ function confirmPaymentOnce(body: ConfirmVars): Promise<ListingKind> {
 }
 
 function PayLayout({ title, children }: { title: string; children: ReactNode }) {
-  useDocumentTitle(title);
+  usePageMeta({ title, noIndex: true });
 
   return (
     <main>

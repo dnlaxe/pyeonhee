@@ -1,9 +1,14 @@
-import { Container, useDocumentTitle } from "../../shared";
+import { Container, usePageMeta } from "../../shared";
 import { faqSections } from "./constants";
 import { FaqList } from "./FaqItem";
 
 export function FaqPage() {
-  useDocumentTitle("FAQs");
+  usePageMeta({
+    title: "FAQs",
+    description:
+      "Answers to common questions about posting jobs, secondhand items, and English-friendly services on Pyeonhee.",
+    canonicalPath: "/faq",
+  });
 
   return (
     <main>

@@ -17,7 +17,7 @@ import {
   Skeleton,
   TextareaInput,
   TextInput,
-  useDocumentTitle,
+  usePageMeta,
 } from "../../shared";
 
 type ReportErrors = {
@@ -138,13 +138,14 @@ export function ReportPage() {
     },
   });
 
-  useDocumentTitle(
-    sent
+  usePageMeta({
+    title: sent
       ? "Report received"
       : data
         ? `Reporting ${data.title ?? data.company}`
         : "Report post",
-  );
+    noIndex: true,
+  });
 
   if (!path) {
     return <Navigate to="/" replace />;

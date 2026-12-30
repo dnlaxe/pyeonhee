@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { Navigate, useNavigate, useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { usePageMeta } from "../../shared";
 import { listingsQueryOptions } from "../listings";
 import { listingKindLabel, type FeedKindFilter } from "../listings/types";
-import { buildFeedUrl, feedPathForKind, parseKindParam } from "./feedFilters";
+import { buildFeedUrl, feedPathForKind } from "./feedFilters";
 import { Hero } from "./Hero";
 import { LatestPostsSection } from "./LatestPostsSection";
 
@@ -25,8 +25,7 @@ export function FeedPage({ routeKind }: FeedPageProps = {}) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const legacyKind = routeKind ? "" : parseKindParam(searchParams.get("kind"));
-  const kind: FeedKindFilter = routeKind ?? legacyKind;
+  const kind: FeedKindFilter = routeKind ?? "";
   const query = searchParams.get("q") ?? "";
 
   usePageMeta({
@@ -36,10 +35,6 @@ export function FeedPage({ routeKind }: FeedPageProps = {}) {
   });
 
   const listingsQuery = useQuery(listingsQueryOptions());
-
-  if (legacyKind) {
-    return <Navigate to={buildFeedUrl(legacyKind, query)} replace />;
-  }
 
   function handleKindChange(nextKind: FeedKindFilter) {
     void navigate(buildFeedUrl(nextKind, query), {
