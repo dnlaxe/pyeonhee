@@ -60,6 +60,13 @@ func newSiteResources(stack awscdk.Stack, storage storageResources, httpApi awsa
 		jsii.String("default-src 'none'; frame-ancestors 'none'"),
 		noIndexCustomHeader(),
 	)
+	sitemapHeadersPolicy := newSecurityHeadersPolicy(
+		stack,
+		"SitemapResponseHeadersPolicy",
+		"Security headers for sitemap.xml responses",
+		awscloudfront.HeadersReferrerPolicy_NO_REFERRER,
+		jsii.String("default-src 'none'; frame-ancestors 'none'"),
+	)
 
 	siteOrigin := awscloudfrontorigins.S3BucketOrigin_WithOriginAccessControl(
 		storage.siteBucket,
@@ -134,6 +141,28 @@ func newSiteResources(stack awscdk.Stack, storage storageResources, httpApi awsa
 			OriginRequestPolicy:   awscloudfront.OriginRequestPolicy_ALL_VIEWER_EXCEPT_HOST_HEADER(),
 			ViewerProtocolPolicy:  awscloudfront.ViewerProtocolPolicy_REDIRECT_TO_HTTPS,
 			ResponseHeadersPolicy: apiHeadersPolicy,
+		},
+	)
+
+	sitemapCachePolicy := awscloudfront.NewCachePolicy(stack, jsii.String("SitemapCachePolicy"), &awscloudfront.CachePolicyProps{
+		Comment:                    jsii.String("Short-lived cache for dynamic sitemap.xml"),
+		MinTtl:                     awscdk.Duration_Seconds(jsii.Number(0)),
+		DefaultTtl:                 awscdk.Duration_Minutes(jsii.Number(15)),
+		MaxTtl:                     awscdk.Duration_Hours(jsii.Number(1)),
+		CookieBehavior:             awscloudfront.CacheCookieBehavior_None(),
+		HeaderBehavior:             awscloudfront.CacheHeaderBehavior_None(),
+		QueryStringBehavior:        awscloudfront.CacheQueryStringBehavior_None(),
+		EnableAcceptEncodingGzip:   jsii.Bool(true),
+		EnableAcceptEncodingBrotli: jsii.Bool(true),
+	})
+	distribution.AddBehavior(
+		jsii.String("/sitemap.xml"),
+		apiOrigin,
+		&awscloudfront.AddBehaviorOptions{
+			AllowedMethods:        awscloudfront.AllowedMethods_ALLOW_GET_HEAD(),
+			CachePolicy:           sitemapCachePolicy,
+			ViewerProtocolPolicy:  awscloudfront.ViewerProtocolPolicy_REDIRECT_TO_HTTPS,
+			ResponseHeadersPolicy: sitemapHeadersPolicy,
 		},
 	)
 

@@ -280,7 +280,7 @@ func TestDefaultStack(t *testing.T) {
 	})
 
 	t.Run("CloudFront security headers policies attached to all behaviors", func(t *testing.T) {
-		template.ResourceCountIs(jsii.String("AWS::CloudFront::ResponseHeadersPolicy"), jsii.Number(4))
+		template.ResourceCountIs(jsii.String("AWS::CloudFront::ResponseHeadersPolicy"), jsii.Number(5))
 
 		commonSecurity := func(referrerPolicy string, csp any) map[string]any {
 			return map[string]any{
@@ -357,6 +357,14 @@ func TestDefaultStack(t *testing.T) {
 			},
 		})
 
+		// Sitemap (/sitemap.xml) policy (no X-Robots-Tag)
+		template.HasResourceProperties(jsii.String("AWS::CloudFront::ResponseHeadersPolicy"), map[string]any{
+			"ResponseHeadersPolicyConfig": map[string]any{
+				"SecurityHeadersConfig": commonSecurity("no-referrer", "default-src 'none'; frame-ancestors 'none'"),
+				"CustomHeadersConfig":   assertions.Match_Absent(),
+			},
+		})
+
 		// Distribution attaches policies to /*, /media/*, and /api/*
 		template.HasResourceProperties(jsii.String("AWS::CloudFront::Distribution"), map[string]any{
 			"DistributionConfig": map[string]any{
@@ -410,6 +418,75 @@ func TestDefaultStack(t *testing.T) {
 		template.HasResourceProperties(jsii.String("AWS::CloudFront::Distribution"), map[string]any{
 			"DistributionConfig": map[string]any{
 				"CacheBehaviors": assertions.Match_ArrayWith(&expectedBehaviors),
+			},
+		})
+	})
+
+	t.Run("CloudFront caches sitemap.xml against API Gateway origin", func(t *testing.T) {
+		template.HasResourceProperties(jsii.String("AWS::ApiGatewayV2::Route"), map[string]any{
+			"RouteKey": "GET /sitemap.xml",
+		})
+
+		template.HasResourceProperties(jsii.String("AWS::CloudFront::CachePolicy"), map[string]any{
+			"CachePolicyConfig": map[string]any{
+				"MinTTL":     0,
+				"DefaultTTL": 900,
+				"MaxTTL":     3600,
+				"ParametersInCacheKeyAndForwardedToOrigin": map[string]any{
+					"CookiesConfig": map[string]any{
+						"CookieBehavior": "none",
+					},
+					"HeadersConfig": map[string]any{
+						"HeaderBehavior": "none",
+					},
+					"QueryStringsConfig": map[string]any{
+						"QueryStringBehavior": "none",
+					},
+					"EnableAcceptEncodingGzip":   true,
+					"EnableAcceptEncodingBrotli": true,
+				},
+			},
+		})
+
+		var sitemapCachePolicyID string
+		cachePolicies := template.FindResources(jsii.String("AWS::CloudFront::CachePolicy"), nil)
+		for logicalID := range *cachePolicies {
+			if strings.HasPrefix(logicalID, "SitemapCachePolicy") {
+				sitemapCachePolicyID = logicalID
+				break
+			}
+		}
+		if sitemapCachePolicyID == "" {
+			t.Fatal("expected SitemapCachePolicy resource")
+		}
+
+		var sitemapHeadersPolicyID string
+		headerPolicies := template.FindResources(jsii.String("AWS::CloudFront::ResponseHeadersPolicy"), nil)
+		for logicalID := range *headerPolicies {
+			if strings.HasPrefix(logicalID, "SitemapResponseHeadersPolicy") {
+				sitemapHeadersPolicyID = logicalID
+				break
+			}
+		}
+		if sitemapHeadersPolicyID == "" {
+			t.Fatal("expected SitemapResponseHeadersPolicy resource")
+		}
+
+		template.HasResourceProperties(jsii.String("AWS::CloudFront::Distribution"), map[string]any{
+			"DistributionConfig": map[string]any{
+				"CacheBehaviors": assertions.Match_ArrayWith(&[]any{
+					assertions.Match_ObjectLike(&map[string]any{
+						"PathPattern":          "/sitemap.xml",
+						"AllowedMethods":       []any{"GET", "HEAD"},
+						"ViewerProtocolPolicy": "redirect-to-https",
+						"CachePolicyId": map[string]any{
+							"Ref": sitemapCachePolicyID,
+						},
+						"ResponseHeadersPolicyId": map[string]any{
+							"Ref": sitemapHeadersPolicyID,
+						},
+					}),
+				}),
 			},
 		})
 	})

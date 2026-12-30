@@ -80,6 +80,7 @@ func newAPIResources(stack awscdk.Stack, storage storageResources, cfg apiConfig
 	)
 
 	readPaths := []string{
+		"/sitemap.xml",
 		"/api/listings",
 		"/api/work/{id}",
 		"/api/services/{id}",
