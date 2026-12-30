@@ -25,6 +25,11 @@ export { FaqLink } from "./ui/FaqLink.tsx";
 export { formatTimeSince } from "./helpers/time.ts";
 export { useImageStatus } from "./helpers/useImageStatus";
 export { useDocumentTitle } from "./helpers/useDocumentTitle";
+export {
+  usePageMeta,
+  truncateDescription,
+  type PageMeta,
+} from "./helpers/usePageMeta";
 export { richText } from "./helpers/richText";
 
 export { PinIcon } from "./icons/PinIcon";

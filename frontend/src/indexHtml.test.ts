@@ -14,4 +14,28 @@ describe("index.html pre-launch SEO guard", () => {
     expect(directives).toContain("noindex");
     expect(directives).toContain("nofollow");
   });
+
+  it("includes default description, canonical link, and base Open Graph tags", () => {
+    expect(indexHtml).toMatch(
+      /<meta\s+name="description"\s+content="[^"]+"\s*\/?>/i,
+    );
+    expect(indexHtml).toMatch(
+      /<link\s+rel="canonical"\s+href="https:\/\/pyeonhee\.com\/"\s*\/?>/i,
+    );
+    expect(indexHtml).toMatch(
+      /<meta\s+property="og:site_name"\s+content="Pyeonhee"\s*\/?>/i,
+    );
+    expect(indexHtml).toMatch(
+      /<meta\s+property="og:type"\s+content="website"\s*\/?>/i,
+    );
+    expect(indexHtml).toMatch(
+      /<meta\s+property="og:title"\s+content="Pyeonhee"\s*\/?>/i,
+    );
+    expect(indexHtml).toMatch(
+      /<meta\s+property="og:description"\s+content="[^"]+"\s*\/?>/i,
+    );
+    expect(indexHtml).toMatch(
+      /<meta\s+property="og:url"\s+content="https:\/\/pyeonhee\.com\/"\s*\/?>/i,
+    );
+  });
 });
