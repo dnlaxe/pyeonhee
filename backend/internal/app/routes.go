@@ -10,6 +10,7 @@ import (
 
 func (a *App) NewRouter() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /sitemap.xml", a.sitemap)
 	mux.HandleFunc("GET /api/listings", a.listListings)
 
 	mux.HandleFunc("GET /api/work/{id}", a.getWork)
