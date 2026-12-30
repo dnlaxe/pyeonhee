@@ -5,6 +5,7 @@ import { LogoPlaceholder } from "../../shared/icons/LogoPlaceholder.tsx";
 import { PinIcon } from "../../shared/icons/PinIcon.tsx";
 import { formatTimeSince } from "../../shared/helpers/time.ts";
 import styles from "./ListingCard.module.css";
+import { isFeedPath } from "../feed/feedFilters.ts";
 import { type FeedItem, listingKindLabel } from "./types.ts";
 
 function readBackTo(state: unknown): string | undefined {
@@ -21,7 +22,9 @@ function readBackTo(state: unknown): string | undefined {
 
 export function ListingCard({ item }: { item: FeedItem }) {
   const { pathname, search, state } = useLocation();
-  const backTo = pathname === "/" ? `/${search}` : readBackTo(state);
+  const backTo = isFeedPath(pathname)
+    ? `${pathname}${search}`
+    : readBackTo(state);
 
   const thumbUrl = item.thumbUrl ?? "";
   const { status, imgRef, onLoad, onError } = useImageStatus(thumbUrl);

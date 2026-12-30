@@ -8,7 +8,7 @@ import {
   TagList,
   formatTimeSince,
   ErrorMessage,
-  useDocumentTitle,
+  usePageMeta,
 } from "../../shared";
 import { serviceDetailQueryOptions } from "./queries";
 import { DetailSkeleton } from "./DetailSkeleton";
@@ -33,7 +33,14 @@ export function ServiceDetail() {
     refetch,
   } = useQuery(serviceDetailQueryOptions(queryClient, id));
 
-  useDocumentTitle(service?.company);
+  usePageMeta({
+    title: service?.company,
+    description: service
+      ? [service.location, service.blurb].filter(Boolean).join(" — ")
+      : undefined,
+    canonicalPath: id ? `/services/${id}` : undefined,
+    noIndex: Boolean(error),
+  });
 
   if (isPending) {
     return <DetailSkeleton kind="service" />;
@@ -54,7 +61,7 @@ export function ServiceDetail() {
   }
 
   if (!service) {
-    return <Navigate to="/?kind=service" replace />;
+    return <Navigate to="/services" replace />;
   }
 
   const paragraphs = service.blurb.split("\n").filter(Boolean);

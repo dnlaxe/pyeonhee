@@ -6,6 +6,16 @@ import { Container } from "./Container";
 import { Hamburger } from "./Hamburger";
 import { MenuIsland, MenuOverlay } from "./MenuIsland";
 
+function isFeedBackTarget(target: string): boolean {
+  const [base] = target.split("?");
+  return (
+    base === "/" ||
+    base === "/work" ||
+    base === "/for-sale" ||
+    base === "/services"
+  );
+}
+
 function detailBackTo(pathname: string, state: unknown): string | null {
   const isDetail =
     /^\/work\/[^/]+$/.test(pathname) ||
@@ -18,14 +28,14 @@ function detailBackTo(pathname: string, state: unknown): string | null {
     state !== null &&
     "backTo" in state &&
     typeof state.backTo === "string" &&
-    (state.backTo === "/" || state.backTo.startsWith("/?"))
+    isFeedBackTarget(state.backTo)
   ) {
     return state.backTo;
   }
 
-  if (/^\/work\/[^/]+$/.test(pathname)) return "/?kind=work";
-  if (/^\/for-sale\/[^/]+$/.test(pathname)) return "/?kind=for-sale";
-  return "/?kind=service";
+  if (/^\/work\/[^/]+$/.test(pathname)) return "/work";
+  if (/^\/for-sale\/[^/]+$/.test(pathname)) return "/for-sale";
+  return "/services";
 }
 
 export function Navbar() {

@@ -8,36 +8,42 @@ import {
   type WorkItem,
 } from "../listings/types";
 
+const FEED_PATHS: ReadonlySet<string> = new Set([
+  "/",
+  "/work",
+  "/for-sale",
+  "/services",
+]);
+
+export function isFeedPath(pathname: string): boolean {
+  return FEED_PATHS.has(pathname);
+}
+
+export function feedPathForKind(kind: FeedKindFilter): string {
+  switch (kind) {
+    case "work":
+      return "/work";
+    case "for-sale":
+      return "/for-sale";
+    case "service":
+      return "/services";
+    case "":
+      return "/";
+  }
+}
+
+export function buildFeedUrl(kind: FeedKindFilter, query = ""): string {
+  const path = feedPathForKind(kind);
+  if (query.length === 0) return path;
+  const params = new URLSearchParams({ q: query });
+  return `${path}?${params.toString()}`;
+}
+
 export function parseKindParam(value: string | null): FeedKindFilter {
   if (value === "work" || value === "for-sale" || value === "service") {
     return value;
   }
   return "";
-}
-
-export function buildFeedSearchParams(
-  current: URLSearchParams,
-  patch: { kind?: FeedKindFilter; q?: string },
-): URLSearchParams {
-  const next = new URLSearchParams(current);
-
-  if (patch.kind !== undefined) {
-    if (patch.kind) {
-      next.set("kind", patch.kind);
-    } else {
-      next.delete("kind");
-    }
-  }
-
-  if (patch.q !== undefined) {
-    if (patch.q.length > 0) {
-      next.set("q", patch.q);
-    } else {
-      next.delete("q");
-    }
-  }
-
-  return next;
 }
 
 export function toFeedItems(
